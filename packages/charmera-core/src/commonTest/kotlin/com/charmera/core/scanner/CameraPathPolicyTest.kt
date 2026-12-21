@@ -1,15 +1,17 @@
-package com.charmera.app.domain.scanner
+package com.charmera.core.scanner
 
-import com.charmera.app.domain.model.CameraMediaItem
-import com.charmera.app.domain.model.MediaFilter
-import com.charmera.app.domain.model.MediaType
-import java.time.LocalDate
-import java.time.ZoneOffset
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaFilter
+import com.charmera.core.model.MediaType
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 class CameraPathPolicyTest {
 
@@ -57,9 +59,10 @@ class CameraPathPolicyTest {
 
   @Test
   fun groupsChronologicallyNewestFirstAndFiltersCorrectly() {
-    val dec22Morning = LocalDate.of(2026, 12, 22).atTime(9, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
-    val dec22Noon = LocalDate.of(2026, 12, 22).atTime(12, 36).toInstant(ZoneOffset.UTC).toEpochMilli()
-    val dec21Evening = LocalDate.of(2026, 12, 21).atTime(19, 12).toInstant(ZoneOffset.UTC).toEpochMilli()
+    val utc = TimeZone.UTC
+    val dec22Morning = LocalDateTime(2026, 12, 22, 9, 0).toInstant(utc).toEpochMilliseconds()
+    val dec22Noon = LocalDateTime(2026, 12, 22, 12, 36).toInstant(utc).toEpochMilliseconds()
+    val dec21Evening = LocalDateTime(2026, 12, 21, 19, 12).toInstant(utc).toEpochMilliseconds()
 
     val items = listOf(
       CameraMediaItem("1", "PICT0000.jpg", "DCIM/PICT0000.jpg", "u1", MediaType.Photo, 100, dec21Evening, isSynced = true),
@@ -67,11 +70,11 @@ class CameraPathPolicyTest {
       CameraMediaItem("3", "MOVI0004.avi", "DCIM/MOVI0004.avi", "u3", MediaType.Video, 300, dec22Noon, isSynced = false),
     )
 
-    val groups = CameraPathPolicy.groupChronologically(items, ZoneOffset.UTC)
+    val groups = CameraPathPolicy.groupChronologically(items, utc)
     assertEquals(2, groups.size)
-    assertEquals(LocalDate.of(2026, 12, 22), groups[0].date)
+    assertEquals(LocalDate(2026, 12, 22), groups[0].date)
     assertEquals(listOf("MOVI0004.avi", "PICT0003.jpg"), groups[0].items.map { it.displayName })
-    assertEquals(LocalDate.of(2026, 12, 21), groups[1].date)
+    assertEquals(LocalDate(2026, 12, 21), groups[1].date)
 
     assertEquals(2, CameraPathPolicy.filterItems(items, MediaFilter.Photos).size)
     assertEquals(1, CameraPathPolicy.filterItems(items, MediaFilter.Videos).size)

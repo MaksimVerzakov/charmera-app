@@ -33,3 +33,5 @@ plugins {
 rootProject.name = "Charmera Companion"
 
 include(":app")
+include(":charmera-core")
+project(":charmera-core").projectDir = file("../../packages/charmera-core")

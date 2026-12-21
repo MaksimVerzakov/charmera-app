@@ -23,12 +23,13 @@ keystore.properties
 local.properties
 google-services.json
 
-# Android / Gradle
+# Android / Gradle / KMP
 apps/android/.gradle/
 apps/android/build/
 apps/android/*/build/
 apps/android/captures/
 apps/android/.cxx/
+packages/*/build/
 *.apk
 *.aab
 *.ap_

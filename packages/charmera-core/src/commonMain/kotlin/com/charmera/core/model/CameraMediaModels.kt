@@ -1,6 +1,6 @@
-package com.charmera.app.domain.model
+package com.charmera.core.model
 
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 enum class MediaType {
   Photo,

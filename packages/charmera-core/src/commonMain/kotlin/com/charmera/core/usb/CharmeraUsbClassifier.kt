@@ -1,7 +1,7 @@
-package com.charmera.app.domain.usb
+package com.charmera.core.usb
 
 /**
- * Pure-Kotlin USB hardware classifier verified against a physical Kodak Charmera
+ * Pure Kotlin Multiplatform USB hardware classifier verified against a physical Kodak Charmera
  * (docs/HARDWARE.md §2: VID 0x1b3f, PID 0x8301, Mass Storage class 0x08).
  */
 object CharmeraUsbConstants {
@@ -38,6 +38,9 @@ object CharmeraUsbClassifier {
     return UsbDeviceMatch.Unsupported
   }
 
-  fun formatVidPid(vendorId: Int, productId: Int): String =
-    "0x%04X:0x%04X".format(vendorId and 0xFFFF, productId and 0xFFFF)
+  fun formatVidPid(vendorId: Int, productId: Int): String {
+    val vid = (vendorId and 0xFFFF).toString(16).uppercase().padStart(4, '0')
+    val pid = (productId and 0xFFFF).toString(16).uppercase().padStart(4, '0')
+    return "0x$vid:0x$pid"
+  }
 }

@@ -71,7 +71,7 @@ jobs:
         if: steps.check-android.outputs.exists == 'true'
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Android Unit Tests & Debug Assemble
+      - name: Run Shared KMP Core & Android Unit Tests + Debug Assemble
         if: steps.check-android.outputs.exists == 'true'
         working-directory: apps/android
-        run: ./gradlew testDebugUnitTest assembleDebug
+        run: ./gradlew :charmera-core:jvmTest :app:testDebugUnitTest :app:assembleDebug

@@ -7,9 +7,9 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import androidx.core.content.ContextCompat
-import com.charmera.app.domain.usb.CharmeraUsbClassifier
-import com.charmera.app.domain.usb.UsbDeviceDescriptor
-import com.charmera.app.domain.usb.UsbDeviceMatch
+import com.charmera.core.usb.CharmeraUsbClassifier
+import com.charmera.core.usb.UsbDeviceDescriptor
+import com.charmera.core.usb.UsbDeviceMatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

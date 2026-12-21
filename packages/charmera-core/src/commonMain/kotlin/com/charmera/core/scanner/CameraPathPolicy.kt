@@ -1,15 +1,15 @@
-package com.charmera.app.domain.scanner
+package com.charmera.core.scanner
 
-import com.charmera.app.domain.model.CameraMediaItem
-import com.charmera.app.domain.model.MediaDateGroup
-import com.charmera.app.domain.model.MediaFilter
-import com.charmera.app.domain.model.MediaType
-import java.time.Instant
-import java.time.ZoneId
-import java.util.Locale
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaDateGroup
+import com.charmera.core.model.MediaFilter
+import com.charmera.core.model.MediaType
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /**
- * Pure-Kotlin path validation, directory filtering, and chronological grouping rules
+ * Pure Kotlin Multiplatform path validation, directory filtering, and chronological grouping rules
  * enforcing SECURITY.md §4 (path traversal rejection) and docs/HARDWARE.md §3 (/DCIM/ priority).
  */
 object CameraPathPolicy {
@@ -43,12 +43,12 @@ object CameraPathPolicy {
   fun shouldIgnoreEntry(name: String): Boolean {
     if (!isSafeName(name)) return true
     if (name.startsWith(".")) return true
-    return name.lowercase(Locale.ROOT) in ignoredDirectoryNames
+    return name.lowercase() in ignoredDirectoryNames
   }
 
   fun classifyMediaType(fileName: String): MediaType? {
     if (shouldIgnoreEntry(fileName)) return null
-    val lower = fileName.lowercase(Locale.ROOT)
+    val lower = fileName.lowercase()
     return when {
       lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> MediaType.Photo
       lower.endsWith(".avi") -> MediaType.Video
@@ -57,7 +57,7 @@ object CameraPathPolicy {
   }
 
   fun directoryScanPriority(dirName: String): Int {
-    val idx = priorityDirectories.indexOf(dirName.lowercase(Locale.ROOT))
+    val idx = priorityDirectories.indexOf(dirName.lowercase())
     return if (idx >= 0) idx else priorityDirectories.size
   }
 
@@ -71,15 +71,17 @@ object CameraPathPolicy {
 
   fun groupChronologically(
     items: List<CameraMediaItem>,
-    zoneId: ZoneId = ZoneId.systemDefault(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
   ): List<MediaDateGroup> {
     val sorted = items.sortedWith(
       compareByDescending<CameraMediaItem> { it.lastModifiedEpochMs }
-        .thenByDescending { it.displayName.lowercase(Locale.ROOT) },
+        .thenByDescending { it.displayName.lowercase() },
     )
     return sorted
       .groupBy { item ->
-        Instant.ofEpochMilli(item.lastModifiedEpochMs).atZone(zoneId).toLocalDate()
+        Instant.fromEpochMilliseconds(item.lastModifiedEpochMs)
+          .toLocalDateTime(timeZone)
+          .date
       }
       .entries
       .sortedByDescending { it.key }
