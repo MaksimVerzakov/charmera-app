@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.usb.UsbConnectionState
+import com.charmera.core.date.CaptureDateSource
+import com.charmera.core.exif.JpegExifInspection
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaFilter
 import com.charmera.core.model.MediaSourceKind
@@ -95,7 +97,8 @@ fun CameraGalleryScreen(
   onSelectAll: () -> Unit,
   onClearSelection: () -> Unit,
   onInspectItem: (CameraMediaItem?) -> Unit,
-  onSaveSelected: (Int) -> Unit,
+  onSaveSingleItem: (CameraMediaItem) -> Unit,
+  onSaveSelected: () -> Unit,
   onDismissBanner: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -239,10 +242,12 @@ fun CameraGalleryScreen(
     ) {
       MediaDetailSheetContent(
         item = inspected,
+        exifInspection = uiState.inspectedExif,
         thumbnailLoader = thumbnailLoader,
+        isImporting = uiState.isImporting,
         onSaveClick = {
           onInspectItem(null)
-          onSaveSelected(1)
+          onSaveSingleItem(inspected)
         },
         onClose = { onInspectItem(null) },
       )
@@ -320,7 +325,7 @@ private fun ConnectedGalleryHeader(
   onDisconnect: () -> Unit,
   onSelectAll: () -> Unit,
   onClearSelection: () -> Unit,
-  onSaveSelected: (Int) -> Unit,
+  onSaveSelected: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
 
@@ -369,8 +374,9 @@ private fun ConnectedGalleryHeader(
             variant = CharmeraButtonVariant.Outlined,
           )
           CharmeraPillButton(
-            text = "Save (${uiState.selectedIds.size})",
-            onClick = { onSaveSelected(uiState.selectedIds.size) },
+            text = if (uiState.isImporting) "Saving..." else "Save (${uiState.selectedIds.size})",
+            onClick = onSaveSelected,
+            enabled = !uiState.isImporting,
             variant = CharmeraButtonVariant.Primary,
           )
         }
@@ -587,7 +593,9 @@ private fun MediaGridTile(
 @Composable
 private fun MediaDetailSheetContent(
   item: CameraMediaItem,
+  exifInspection: JpegExifInspection?,
   thumbnailLoader: ThumbnailLoader?,
+  isImporting: Boolean,
   onSaveClick: () -> Unit,
   onClose: () -> Unit,
 ) {
@@ -645,19 +653,48 @@ private fun MediaDetailSheetContent(
       }
     }
 
-    val formattedTime = Instant.ofEpochMilli(item.lastModifiedEpochMs)
-      .atZone(ZoneId.systemDefault())
-      .format(TimestampFormatter)
+    val formattedTime = exifInspection?.resolvedDate?.exifFormatted
+      ?: Instant.ofEpochMilli(item.lastModifiedEpochMs)
+        .atZone(ZoneId.systemDefault())
+        .format(TimestampFormatter)
+
+    val dateSourceLabel = when (exifInspection?.resolvedDate?.source) {
+      CaptureDateSource.ExifRepairedColon -> "EXIF Fixed (Extra Colon)"
+      CaptureDateSource.ExifOriginal -> "EXIF Original"
+      CaptureDateSource.Filename -> "Filename Timestamp"
+      CaptureDateSource.FileMtime -> "FAT32 File Time"
+      else -> "FAT32 File Time"
+    }
+
+    val specRows = buildList {
+      add(SpecRow("Path", item.relativePath, monoValue = true))
+      add(
+        SpecRow(
+          "Type",
+          if (item.type == MediaType.Photo) {
+            val dims = if (exifInspection != null && exifInspection.width > 0) {
+              "${exifInspection.width} × ${exifInspection.height}"
+            } else {
+              "1440 × 1080"
+            }
+            "JPEG Photo ($dims)"
+          } else {
+            "MJPEG + PCM AVI"
+          },
+        ),
+      )
+      add(SpecRow("Shot Date", formattedTime, monoValue = true))
+      add(SpecRow("Date Source", dateSourceLabel))
+      if (exifInspection?.needsRepair == true) {
+        add(SpecRow("EXIF Health", "Will repair losslessly on save"))
+      }
+      add(SpecRow("Size", formatFileSize(item.sizeBytes), monoValue = true))
+      add(SpecRow("Source", if (item.sourceKind == MediaSourceKind.DemoRoll) "Demo Roll" else "Camera Volume (Read-Only)"))
+    }
 
     CharmeraSpecCard(
       title = item.displayName,
-      rows = listOf(
-        SpecRow("Path", item.relativePath, monoValue = true),
-        SpecRow("Type", if (item.type == MediaType.Photo) "JPEG Photo (1440 × 1080)" else "MJPEG + PCM AVI"),
-        SpecRow("File Timestamp", formattedTime, monoValue = true),
-        SpecRow("Size", formatFileSize(item.sizeBytes), monoValue = true),
-        SpecRow("Source", if (item.sourceKind == MediaSourceKind.DemoRoll) "Demo Roll" else "Camera Volume (Read-Only)"),
-      ),
+      rows = specRows,
     )
 
     Row(
@@ -675,6 +712,7 @@ private fun MediaDetailSheetContent(
       CharmeraPillButton(
         text = if (item.type == MediaType.Photo) "Save Photo" else "Transcode & Save",
         onClick = onSaveClick,
+        enabled = !isImporting,
         variant = CharmeraButtonVariant.Primary,
         modifier = Modifier.weight(1f),
       )
@@ -751,6 +789,7 @@ fun ConnectedGalleryPreview() {
       onSelectAll = {},
       onClearSelection = {},
       onInspectItem = {},
+      onSaveSingleItem = {},
       onSaveSelected = {},
       onDismissBanner = {},
     )

@@ -94,7 +94,8 @@ fun CharmeraApp(
     onSelectAll = galleryViewModel::selectAllVisible,
     onClearSelection = galleryViewModel::clearSelection,
     onInspectItem = galleryViewModel::inspectItem,
-    onSaveSelected = galleryViewModel::notifyImportQueuedPreview,
+    onSaveSingleItem = galleryViewModel::saveSingleItem,
+    onSaveSelected = galleryViewModel::saveSelectedItems,
     onDismissBanner = galleryViewModel::dismissBanner,
   )
 }
@@ -114,7 +115,8 @@ fun CharmeraAppShell(
   onSelectAll: () -> Unit = {},
   onClearSelection: () -> Unit = {},
   onInspectItem: (com.charmera.core.model.CameraMediaItem?) -> Unit = {},
-  onSaveSelected: (Int) -> Unit = {},
+  onSaveSingleItem: (com.charmera.core.model.CameraMediaItem) -> Unit = {},
+  onSaveSelected: () -> Unit = {},
   onDismissBanner: () -> Unit = {},
 ) {
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
@@ -197,6 +199,7 @@ fun CharmeraAppShell(
             onSelectAll = onSelectAll,
             onClearSelection = onClearSelection,
             onInspectItem = onInspectItem,
+            onSaveSingleItem = onSaveSingleItem,
             onSaveSelected = onSaveSelected,
             onDismissBanner = onDismissBanner,
           )

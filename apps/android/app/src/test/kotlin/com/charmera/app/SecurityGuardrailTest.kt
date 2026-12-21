@@ -66,4 +66,16 @@ class SecurityGuardrailTest {
       violations.isEmpty(),
     )
   }
+
+  @Test
+  fun photoImporterUsesAtomicMediaStorePendingCommits() {
+    val importer = File(
+      findRepoRoot(),
+      "apps/android/app/src/main/kotlin/com/charmera/app/data/media/MediaStorePhotoImporter.kt",
+    ).readText()
+
+    assertTrue("SECURITY.md §5: photo importer must set IS_PENDING = 1 before writing", importer.contains("IS_PENDING, 1"))
+    assertTrue("SECURITY.md §5: photo importer must commit IS_PENDING = 0 after flush", importer.contains("IS_PENDING, 0"))
+    assertTrue("SECURITY.md §5: photo importer must clean up pending rows on error", importer.contains("resolver.delete(insertedUri"))
+  }
 }
