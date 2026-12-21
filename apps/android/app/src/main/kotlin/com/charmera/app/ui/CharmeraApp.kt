@@ -109,11 +109,11 @@ fun CharmeraAppShell(
   onOpenDemoRoll: () -> Unit = {},
   onRefresh: () -> Unit = {},
   onDisconnect: () -> Unit = {},
-  onSelectFilter: (com.charmera.app.domain.model.MediaFilter) -> Unit = {},
+  onSelectFilter: (com.charmera.core.model.MediaFilter) -> Unit = {},
   onToggleSelection: (String) -> Unit = {},
   onSelectAll: () -> Unit = {},
   onClearSelection: () -> Unit = {},
-  onInspectItem: (com.charmera.app.domain.model.CameraMediaItem?) -> Unit = {},
+  onInspectItem: (com.charmera.core.model.CameraMediaItem?) -> Unit = {},
   onSaveSelected: (Int) -> Unit = {},
   onDismissBanner: () -> Unit = {},
 ) {

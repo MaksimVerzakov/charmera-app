@@ -26,8 +26,9 @@ charmera-app/
 │   ├── HARDWARE.md             # Real-device verified USB VID/PID, EXIF & AVI specs
 │   └── ARCHITECTURE.md         # Cross-platform monorepo & Android technical architecture
 ├── packages/
-│   └── design-tokens/
-│       └── tokens.json         # Single source of truth for colors, type, radii & spacing
+│   ├── design-tokens/
+│   │   └── tokens.json         # Single source of truth for colors, type, radii & spacing
+│   └── charmera-core/          # Kotlin Multiplatform (commonMain) shared EXIF/AVI/sync core
 ├── apps/
 │   ├── android/                # Kotlin + Jetpack Compose + Material 3 (Active v1.0 target)
 │   ├── ios/                    # SwiftUI companion (Planned)

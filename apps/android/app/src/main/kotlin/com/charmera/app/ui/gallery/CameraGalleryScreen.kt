@@ -53,11 +53,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.usb.UsbConnectionState
-import com.charmera.app.domain.model.CameraMediaItem
-import com.charmera.app.domain.model.MediaFilter
-import com.charmera.app.domain.model.MediaSourceKind
-import com.charmera.app.domain.model.MediaType
-import com.charmera.app.domain.usb.UsbDeviceMatch
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaFilter
+import com.charmera.core.model.MediaSourceKind
+import com.charmera.core.model.MediaType
+import com.charmera.core.usb.UsbDeviceMatch
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraEmptyState
 import com.charmera.app.ui.components.CharmeraPillButton
@@ -70,10 +70,11 @@ import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import java.time.Instant
-import java.time.LocalDate
+import java.time.LocalDate as JavaLocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.datetime.LocalDate
 
 private val DateHeaderFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
@@ -459,6 +460,7 @@ private fun DateSectionHeader(
   count: Int,
 ) {
   val colors = CharmeraTheme.colors
+  val formattedDate = JavaLocalDate.of(date.year, date.monthNumber, date.dayOfMonth).format(DateHeaderFormatter)
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -467,7 +469,7 @@ private fun DateSectionHeader(
     verticalAlignment = Alignment.Bottom,
   ) {
     Text(
-      text = date.format(DateHeaderFormatter),
+      text = formattedDate,
       style = CharmeraTheme.type.title,
       color = colors.inkPrimary,
     )

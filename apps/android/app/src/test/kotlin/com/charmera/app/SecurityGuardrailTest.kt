@@ -43,4 +43,27 @@ class SecurityGuardrailTest {
     assertFalse("SECURITY.md §1 violation: camera SAF repo must never call delete()", safRepo.contains(".delete("))
     assertFalse("SECURITY.md §1 violation: camera SAF repo must never call renameTo()", safRepo.contains(".renameTo("))
   }
+
+  @Test
+  fun sharedCoreCommonMainHasZeroJvmOrAndroidImports() {
+    val commonMain = File(findRepoRoot(), "packages/charmera-core/src/commonMain")
+    assertTrue("Expected packages/charmera-core/src/commonMain to exist", commonMain.exists())
+
+    val violations = mutableListOf<String>()
+    commonMain.walkTopDown()
+      .filter { it.isFile && it.extension == "kt" }
+      .forEach { file ->
+        file.readLines().forEachIndexed { idx, line ->
+          val trimmed = line.trim()
+          if (trimmed.startsWith("import java.") || trimmed.startsWith("import android.")) {
+            violations += "${file.name}:${idx + 1}: $trimmed"
+          }
+        }
+      }
+
+    assertTrue(
+      "packages/charmera-core commonMain must remain 100% platform-agnostic:\n${violations.joinToString("\n")}",
+      violations.isEmpty(),
+    )
+  }
 }

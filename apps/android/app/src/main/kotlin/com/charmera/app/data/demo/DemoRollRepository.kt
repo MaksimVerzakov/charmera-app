@@ -6,9 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
 import androidx.compose.ui.graphics.toArgb
-import com.charmera.app.domain.model.CameraMediaItem
-import com.charmera.app.domain.model.MediaSourceKind
-import com.charmera.app.domain.model.MediaType
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaSourceKind
+import com.charmera.core.model.MediaType
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraColors
 import java.io.File

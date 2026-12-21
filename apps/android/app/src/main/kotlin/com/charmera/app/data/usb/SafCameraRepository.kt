@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import com.charmera.app.domain.model.CameraMediaItem
-import com.charmera.app.domain.model.MediaSourceKind
-import com.charmera.app.domain.scanner.CameraPathPolicy
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaSourceKind
+import com.charmera.core.scanner.CameraPathPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

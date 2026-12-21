@@ -48,6 +48,10 @@ dependencies {
   implementation(composeBom)
   androidTestImplementation(composeBom)
 
+  // Shared Kotlin Multiplatform core
+  implementation(project(":charmera-core"))
+  implementation(libs.kotlinx.datetime)
+
   // Core Android
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.documentfile)
