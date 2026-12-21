@@ -1,5 +1,7 @@
 package com.charmera.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +29,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraEmptyState
 import com.charmera.app.ui.components.CharmeraPillButton
@@ -46,7 +51,9 @@ import com.charmera.app.ui.components.CharmeraTopBar
 import com.charmera.app.ui.components.SpecRow
 import com.charmera.app.ui.components.StatusBadgeTone
 import com.charmera.app.ui.components.StatusTickerStrip
-import com.charmera.app.ui.components.TickerTone
+import com.charmera.app.ui.gallery.CameraGalleryScreen
+import com.charmera.app.ui.gallery.CameraGalleryUiState
+import com.charmera.app.ui.gallery.CameraGalleryViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
@@ -64,8 +71,51 @@ enum class CharmeraTab(
 
 @Composable
 fun CharmeraApp(
+  galleryViewModel: CameraGalleryViewModel = viewModel(),
+) {
+  val galleryState by galleryViewModel.uiState.collectAsState()
+  val folderPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocumentTree(),
+  ) { treeUri ->
+    if (treeUri != null) {
+      galleryViewModel.onFolderSelected(treeUri)
+    }
+  }
+
+  CharmeraAppShell(
+    galleryState = galleryState,
+    thumbnailLoader = galleryViewModel.thumbnailLoader,
+    onSelectCameraFolder = { folderPickerLauncher.launch(null) },
+    onOpenDemoRoll = galleryViewModel::openDemoRoll,
+    onRefresh = galleryViewModel::refreshCurrentSource,
+    onDisconnect = galleryViewModel::disconnectSource,
+    onSelectFilter = galleryViewModel::selectFilter,
+    onToggleSelection = galleryViewModel::toggleItemSelection,
+    onSelectAll = galleryViewModel::selectAllVisible,
+    onClearSelection = galleryViewModel::clearSelection,
+    onInspectItem = galleryViewModel::inspectItem,
+    onSaveSelected = galleryViewModel::notifyImportQueuedPreview,
+    onDismissBanner = galleryViewModel::dismissBanner,
+  )
+}
+
+@Composable
+fun CharmeraAppShell(
+  galleryState: CameraGalleryUiState = CameraGalleryUiState(),
+  thumbnailLoader: ThumbnailLoader? = null,
   initialTab: CharmeraTab = CharmeraTab.Camera,
   initialEdition: BlindBoxEdition = BlindBoxEdition.FLING_1987,
+  onSelectCameraFolder: () -> Unit = {},
+  onOpenDemoRoll: () -> Unit = {},
+  onRefresh: () -> Unit = {},
+  onDisconnect: () -> Unit = {},
+  onSelectFilter: (com.charmera.app.domain.model.MediaFilter) -> Unit = {},
+  onToggleSelection: (String) -> Unit = {},
+  onSelectAll: () -> Unit = {},
+  onClearSelection: () -> Unit = {},
+  onInspectItem: (com.charmera.app.domain.model.CameraMediaItem?) -> Unit = {},
+  onSaveSelected: (Int) -> Unit = {},
+  onDismissBanner: () -> Unit = {},
 ) {
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
   var selectedEdition by rememberSaveable { mutableStateOf(initialEdition) }
@@ -77,8 +127,8 @@ fun CharmeraApp(
       topBar = {
         Column(modifier = Modifier.fillMaxWidth()) {
           StatusTickerStrip(
-            message = "CHARMERA STANDBY · PLUG IN USB-C · READ-ONLY MODE",
-            tone = TickerTone.Disconnected,
+            message = galleryState.tickerMessage,
+            tone = galleryState.tickerTone,
           )
           CharmeraTopBar(
             title = when (selectedTab) {
@@ -135,7 +185,21 @@ fun CharmeraApp(
           .padding(innerPadding),
       ) {
         when (selectedTab) {
-          CharmeraTab.Camera -> CameraShellScreen()
+          CharmeraTab.Camera -> CameraGalleryScreen(
+            uiState = galleryState,
+            thumbnailLoader = thumbnailLoader,
+            onSelectCameraFolder = onSelectCameraFolder,
+            onOpenDemoRoll = onOpenDemoRoll,
+            onRefresh = onRefresh,
+            onDisconnect = onDisconnect,
+            onSelectFilter = onSelectFilter,
+            onToggleSelection = onToggleSelection,
+            onSelectAll = onSelectAll,
+            onClearSelection = onClearSelection,
+            onInspectItem = onInspectItem,
+            onSaveSelected = onSaveSelected,
+            onDismissBanner = onDismissBanner,
+          )
           CharmeraTab.Sync -> SyncShellScreen()
           CharmeraTab.Settings -> SettingsShellScreen(
             selectedEdition = selectedEdition,
@@ -144,45 +208,6 @@ fun CharmeraApp(
         }
       }
     }
-  }
-}
-
-@Composable
-private fun CameraShellScreen() {
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(CharmeraSpacing.Lg),
-    verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
-  ) {
-    CharmeraEmptyState(
-      headline = "Connect your Charmera",
-      body = "Plug in via USB-C or insert your microSD reader to browse photos, play AVI clips, and save with accurate shot dates.",
-      badgeText = "USB-C MASS STORAGE · READ-ONLY",
-      primaryActionLabel = "Select Camera Folder",
-      onPrimaryAction = { /* Wired in Milestone 3 (TES-13) */ },
-      secondaryActionLabel = "Open Demo Roll",
-      onSecondaryAction = { /* Wired in Milestone 3 (TES-14) */ },
-    )
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-    ) {
-      CharmeraStatusBadge(label = "EXIF Date Fix", tone = StatusBadgeTone.Success, showDot = true)
-      CharmeraStatusBadge(label = "AVI → MP4", tone = StatusBadgeTone.Video, showDot = true)
-    }
-
-    CharmeraSpecCard(
-      title = "Verified Hardware Profile",
-      rows = listOf(
-        SpecRow("USB ID", "0x1B3F : 0x8301", monoValue = true),
-        SpecRow("Photos", "1440 × 1080 JPEG · Lossless EXIF"),
-        SpecRow("Videos", "1440 × 1080 30fps MJPEG + 16kHz PCM"),
-        SpecRow("Camera Safety", "Strict Read-Only Volume"),
-      ),
-    )
   }
 }
 
@@ -309,19 +334,19 @@ private fun SettingsShellScreen(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun CameraTabPreview() {
-  CharmeraApp(initialTab = CharmeraTab.Camera)
+  CharmeraAppShell(initialTab = CharmeraTab.Camera)
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun SyncTabPreview() {
-  CharmeraApp(initialTab = CharmeraTab.Sync)
+  CharmeraAppShell(initialTab = CharmeraTab.Sync)
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun SettingsTabPreview() {
-  CharmeraApp(initialTab = CharmeraTab.Settings)
+  CharmeraAppShell(initialTab = CharmeraTab.Settings)
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

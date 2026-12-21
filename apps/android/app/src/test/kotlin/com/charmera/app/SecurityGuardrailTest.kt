@@ -6,28 +6,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Enforces SECURITY.md §2 & §3:
+ * Enforces SECURITY.md §1, §2 & §3:
+ * - Camera volume is strictly read-only (zero write flags or deletes in SAF repository).
  * - Offline-first / zero telemetry: never declare INTERNET or ACCESS_NETWORK_STATE.
  * - Least-privilege storage: never declare broad MANAGE_EXTERNAL_STORAGE.
  */
 class SecurityGuardrailTest {
 
-  private fun findManifest(): File {
+  private fun findRepoRoot(): File {
     var dir = File(System.getProperty("user.dir") ?: ".").canonicalFile
     repeat(6) {
-      val candidate = File(dir, "apps/android/app/src/main/AndroidManifest.xml")
-      if (candidate.exists()) return candidate
+      if (File(dir, "apps/android/app/src/main/AndroidManifest.xml").exists()) return dir
       dir = dir.parentFile ?: return@repeat
     }
-    error("Could not locate AndroidManifest.xml")
+    error("Could not locate monorepo root")
   }
 
   @Test
   fun manifestEnforcesOfflineFirstAndLeastPrivilege() {
-    val manifest = findManifest().readText()
+    val manifest = File(findRepoRoot(), "apps/android/app/src/main/AndroidManifest.xml").readText()
     assertTrue("Manifest should declare an <application> block", manifest.contains("<application"))
     assertFalse("SECURITY.md §2 violation: android.permission.INTERNET is forbidden", manifest.contains("android.permission.INTERNET"))
     assertFalse("SECURITY.md §2 violation: ACCESS_NETWORK_STATE is forbidden", manifest.contains("ACCESS_NETWORK_STATE"))
     assertFalse("SECURITY.md §3 violation: MANAGE_EXTERNAL_STORAGE is forbidden", manifest.contains("MANAGE_EXTERNAL_STORAGE"))
+  }
+
+  @Test
+  fun safCameraRepositoryEnforcesStrictReadOnlyInvariant() {
+    val safRepo = File(
+      findRepoRoot(),
+      "apps/android/app/src/main/kotlin/com/charmera/app/data/usb/SafCameraRepository.kt",
+    ).readText()
+
+    assertTrue("SafCameraRepository must request FLAG_GRANT_READ_URI_PERMISSION", safRepo.contains("FLAG_GRANT_READ_URI_PERMISSION"))
+    assertFalse("SECURITY.md §1 violation: camera SAF repo must never request write permission", safRepo.contains("FLAG_GRANT_WRITE_URI_PERMISSION"))
+    assertFalse("SECURITY.md §1 violation: camera SAF repo must never call delete()", safRepo.contains(".delete("))
+    assertFalse("SECURITY.md §1 violation: camera SAF repo must never call renameTo()", safRepo.contains(".renameTo("))
   }
 }
