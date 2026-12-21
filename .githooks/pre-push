@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Enforces AGENTS.md §2: never push directly to main and require standard branch prefixes.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ "$remote_ref" == "refs/heads/main" ]]; then
+    echo "ERROR: Direct pushes to 'main' are blocked by .githooks/pre-push." >&2
+    echo "Create a feature branch (e.g. feat/tes-xx-short-name) and open a Pull Request instead." >&2
+    exit 1
+  fi
+
+  if [[ "$remote_ref" == refs/heads/* ]]; then
+    branch="${remote_ref#refs/heads/}"
+    if [[ "$branch" != "pr-assets" ]] && ! [[ "$branch" =~ ^(feat|fix|chore|docs|refactor|test)/[a-z0-9._-]+$ ]]; then
+      echo "ERROR: Branch '$branch' does not match required prefix pattern:" >&2
+      echo "  (feat|fix|chore|docs|refactor|test)/<short-name> (or 'pr-assets')" >&2
+      exit 1
+    fi
+  fi
+done
+
+exit 0

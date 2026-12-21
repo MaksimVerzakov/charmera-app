@@ -1,0 +1,53 @@
+# Security & Data-Safety Policy
+
+Charmera App handles personal photos, videos, and removable USB/microSD hardware. Every agent and contributor must uphold these invariants without exception.
+
+---
+
+## 1. Strict Camera Read-Only Invariant (Zero Data Loss)
+
+- The Kodak Charmera / microSD storage volume MUST be treated as **strictly read-only**.
+- Never request write/delete access to camera SAF tree URIs (`FLAG_GRANT_READ_URI_PERMISSION` only).
+- Never delete, rename, move, or modify files on the camera or microSD card.
+- **One-Way Sync Guarantee:** Connecting an empty, swapped, or formatted microSD card MUST NEVER delete or alter photos or videos already saved on the user's phone.
+
+---
+
+## 2. Offline-First & Zero Telemetry
+
+- **No Internet Permission:** The Android app MUST NOT declare `android.permission.INTERNET` or `ACCESS_NETWORK_STATE`.
+- Zero analytics, crash-reporting SDKs, ad networks, or external API calls. All EXIF repair, AVI decoding, MP4 transcoding, and sync ledger indexing run **100% locally on-device**.
+- This invariant directly backs our Google Play Data Safety declaration (*"No data collected, no data shared"*).
+
+---
+
+## 3. Least-Privilege Android Permissions
+
+- Use **Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`)** with persisted read-only grants and **USB Host attach intents (`ACTION_USB_DEVICE_ATTACHED`)** scoped to USB Mass Storage / Kodak Charmera (`VID 0x1b3f`, `PID 0x8301`).
+- Use scoped **`MediaStore`** APIs (`Pictures/Charmera`, `Movies/Charmera`) to save imported media — never request broad `MANAGE_EXTERNAL_STORAGE`.
+- Request `POST_NOTIFICATIONS` (Android 13+) only for foreground auto-sync progress notifications.
+
+---
+
+## 4. Untrusted External Media Hardening
+
+FAT32 microSD cards and USB Mass Storage volumes may contain corrupted, truncated, or maliciously crafted files. All binary parsers (JPEG segment walker, EXIF TIFF/IFD parser, RIFF/AVI demuxer) MUST enforce:
+- **Strict bounds checks** before every buffer slice, offset seek, or allocation (real Charmera JPEGs already contain out-of-bounds `MakerNote` & `InteropIFD` offsets!).
+- **Integer overflow guards** on RIFF chunk sizes, `idx1` entry counts, and TIFF tag counts (`cnt * typeSize`).
+- **Memory caps** on single JPEG frames, EXIF APP1 payloads (max `64 KB`), and `idx1` index tables to prevent OOM crashes.
+- **Path-traversal rejection:** Reject or sanitize relative paths containing `..`, leading `/`, NUL bytes, or control characters before deriving `MediaStore` display names.
+- **No shell interpolation:** Never invoke shell commands with file names or URIs.
+
+---
+
+## 5. Atomic Phone Storage Commits
+
+- All imports to Android `MediaStore` MUST set `IS_PENDING = 1` before writing bytes, verify stream flush/close, and flip `IS_PENDING = 0` only after complete success.
+- On cancellation, USB disconnect, or I/O error, delete the pending `MediaStore` row and any temporary cache file, and do NOT mark the item as synced in the Room ledger.
+
+---
+
+## 6. Secret & Personal Media Hygiene
+
+- Never commit `.env`, `.env.local`, Android signing keystores (`*.jks`, `*.keystore`, `*.p12`), `keystore.properties`, or tokens. Local `.githooks/pre-commit` enforces this.
+- Never commit personal photos or videos taken on a user's camera into git or PR assets. Unit and integration tests MUST use minimal, programmatically generated synthetic JPEG/AVI fixtures that reproduce the exact Charmera byte quirks documented in [`docs/HARDWARE.md`](./docs/HARDWARE.md).

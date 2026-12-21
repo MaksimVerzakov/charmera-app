@@ -1,0 +1,80 @@
+# Agent Rules
+
+**Read this file first before making any change in this repository.** These rules apply uniformly to every AI coding agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI) and human contributor so outputs remain consistent, secure, and mergeable.
+
+---
+
+## 1. Worktree Isolation (One Chat = One Worktree)
+
+- Maintain **one worktree per chat/session** under `.worktrees/<branch-name>`. Do all branch work and revisions for a task inside that single worktree instead of spawning parallel worktrees.
+- Configure tracked repository hooks once per clone/worktree:
+  ```bash
+  git config core.hooksPath .githooks
+  ```
+- Copy `.env` / `.env.local` (if present in the repository root) into any newly created worktree. Never commit `.env*` files.
+- Clean up merged or abandoned worktrees promptly:
+  ```bash
+  git worktree remove --force .worktrees/<name> && git worktree prune
+  ```
+
+---
+
+## 2. Branch & Pull Request Workflow (Never Push to `main`)
+
+- **NEVER commit or push directly to `main`.** Local `.githooks/pre-push` enforces this, and CI validates PRs targeting `main`.
+- Always create a descriptive branch referencing the Linear issue ID when applicable:
+  - `feat/<id>-<short-name>` — new features (triggers a **minor** version bump `x.Y.0` on merge)
+  - `fix/<id>-<short-name>` — bug fixes or UI/media adjustments (triggers a **patch** version bump `x.y.Z` on merge)
+  - `chore/<id>-<short-name>`, `docs/<id>-<short-name>`, `refactor/<id>-<short-name>`, `test/<id>-<short-name>` — maintenance, docs, or tooling
+- Push the branch (`git push -u origin <branch-name>`) and **always open the Pull Request yourself** using `gh pr create` with:
+  - A Conventional Commit PR title (`feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`)
+  - The Linear issue identifier (e.g., `TES-10`)
+  - A concise summary, verification commands run, and any screenshots
+- **UI PRs require Before/After screenshots:** Whenever a PR changes Android (or future iOS/Web) UI, capture Before (`main`) and After (branch) screenshots on a phone viewport, store them on the dedicated `pr-assets` branch (e.g., `pr-<number>/before.png` and `pr-<number>/after.png`) so `main` stays free of binary assets, and embed a Before/After table in the PR description.
+
+---
+
+## 3. Conventional Commits & Tag-Driven Semantic Versioning
+
+- Use Conventional Commits for all commits and PR titles (`feat:`, `fix:`, `feat!:`, `chore:`, `docs:`, `refactor:`, `test:`).
+- Do **not** manually bump hardcoded version strings inside feature branches (avoids merge conflicts across PRs).
+- Merging to `main` triggers `.github/workflows/release.yml`, which inspects the latest `vX.Y.Z` Git tag and the merged commit message to tag and push the next semantic version automatically.
+
+---
+
+## 4. Incremental, Quota-Conscious Delivery (One Milestone = One PR)
+
+- Break multi-step work into small, self-contained milestones tracked in Linear (`P-TES-1`, workspace `testing-ws-726`).
+- **Never bundle multiple milestones into one monolithic PR.**
+- Complete, test, push, and open the PR for **one milestone at a time**, update the corresponding Linear issue status/link, and end every session with a clear **Next Step** so work can resume seamlessly across sessions or agents.
+
+---
+
+## 5. Design System Gate (Read `DESIGN.md` Before Any UI Work)
+
+- Before adding or modifying any screen, component, dialog, or control, read [`DESIGN.md`](./DESIGN.md).
+- **Single Source of Truth:** All colors, type scales, radii, and spacing originate in [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json).
+- **Order of preference:** Reusable UI component → Theme style/recipe → Design token. Never hardcode hex literals (`Color(0x...)`, `#...`), ad-hoc corner radii, or off-scale font sizes in feature screens.
+- Automated guardrail tests enforce token sync, forbid raw hex/radii outside theme packages, and require every reusable UI component to be documented in `DESIGN.md`. A drifting change must fail CI.
+
+---
+
+## 6. Security & Media Data Safety (Read `SECURITY.md`)
+
+- **Camera Volume Is Strictly Read-Only:** Never write, rename, or delete files on the Kodak Charmera / microSD volume. One-way sync must never delete phone media if the camera is empty or cleared.
+- **Offline-First / Zero Telemetry:** Do not add `android.permission.INTERNET`, analytics SDKs, or network calls without explicit user approval and an update to `SECURITY.md` and the Play Store Privacy Policy.
+- **Untrusted USB Media Hardening:** Treat every JPEG, EXIF block, and RIFF/AVI file from FAT32 USB storage as untrusted binary input. Enforce strict bounds checks, integer-overflow guards, and path-traversal sanitization (`..`, absolute paths).
+- **Atomic Phone Writes:** Always commit `MediaStore` writes using `IS_PENDING = 1` → write & flush → `IS_PENDING = 0`, deleting pending rows on failure or USB disconnect.
+- **Secret Hygiene:** Never commit `.env*`, signing keystores (`*.jks`, `*.keystore`, `*.p12`), API tokens, or personal user photos/videos from a real camera. Use synthetic test fixtures only.
+
+---
+
+## 7. Hardware & Architecture References
+
+- Real Kodak Charmera USB VID/PID, FAT32 layout, JPEG EXIF defects, and `Generalplus AviPackerV3` `idx1` frame-hold behavior are documented in [`docs/HARDWARE.md`](./docs/HARDWARE.md).
+- Monorepo layout and platform pipelines are documented in [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
+- Always run repository validation before committing:
+  ```bash
+  node scripts/validate-repo.mjs
+  ```
+  *(Once `apps/android` is scaffolded in M2+, also run `./gradlew testDebugUnitTest lintDebug` inside `apps/android`.)*

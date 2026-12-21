@@ -1,0 +1,77 @@
+name: PR Check (Governance, Tokens & Build)
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-discipline:
+    name: Branch & Conventional Commit Title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR title and branch name
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if ! [[ "$HEAD_REF" =~ ^(feat|fix|chore|docs|refactor|test)/[a-z0-9._-]+$ ]]; then
+            echo "ERROR: Branch '$HEAD_REF' must match (feat|fix|chore|docs|refactor|test)/<short-name>" >&2
+            exit 1
+          fi
+          if ! [[ "$PR_TITLE" =~ ^(feat|fix|chore|docs|refactor|test)(\([a-z0-9_-]+\))?!?:[[:space:]].+ ]]; then
+            echo "ERROR: PR title '$PR_TITLE' must follow Conventional Commits (e.g. 'feat: ...')" >&2
+            exit 1
+          fi
+          echo "✓ Branch '$HEAD_REF' and PR title follow repository conventions."
+
+  validate-repo:
+    name: Repo, Docs & Design Tokens
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Repository Validation
+        run: node scripts/validate-repo.mjs
+
+  android-check:
+    name: Android Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check if Android Gradle project exists
+        id: check-android
+        run: |
+          if [ -f apps/android/gradlew ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup JDK 17
+        if: steps.check-android.outputs.exists == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        if: steps.check-android.outputs.exists == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Android Unit Tests & Debug Assemble
+        if: steps.check-android.outputs.exists == 'true'
+        working-directory: apps/android
+        run: ./gradlew testDebugUnitTest assembleDebug

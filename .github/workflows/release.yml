@@ -1,0 +1,67 @@
+name: Tag Semantic Version on Merge
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: semver-tag
+  cancel-in-progress: false
+
+jobs:
+  tag-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate Repository
+        run: node scripts/validate-repo.mjs
+
+      - name: Compute and Push Next SemVer Tag
+        run: |
+          LATEST_TAG=$(git tag -l "v[0-9]*.[0-9]*.[0-9]*" --sort=-v:refname | head -n 1)
+          LAST_MSG=$(git log -1 --pretty=%B)
+          echo "Latest tag: ${LATEST_TAG:-none}"
+          echo "Commit message: $LAST_MSG"
+
+          # Skip tagging the empty root bootstrap commit
+          if echo "$LAST_MSG" | grep -q "^chore: initialize repository"; then
+            echo "Skipping SemVer tag for initial empty repository commit."
+            exit 0
+          fi
+
+          if [ -z "$LATEST_TAG" ]; then
+            NEXT_VER="0.1.0"
+          else
+            VER="${LATEST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+            if echo "$LAST_MSG" | grep -qE "(BREAKING CHANGE|^[a-zA-Z]+(\([^)]+\))?!:)"; then
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+            elif echo "$LAST_MSG" | grep -qE "(^feat(\([^)]+\))?:|from [^/]+/feat[-/])"; then
+              MINOR=$((MINOR + 1))
+              PATCH=0
+            else
+              PATCH=$((PATCH + 1))
+            fi
+            NEXT_VER="${MAJOR}.${MINOR}.${PATCH}"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${NEXT_VER}" -m "Release v${NEXT_VER}"
+          git push origin "v${NEXT_VER}"
+          echo "Tagged and pushed v${NEXT_VER}"
