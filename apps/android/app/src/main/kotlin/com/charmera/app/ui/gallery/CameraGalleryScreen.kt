@@ -71,6 +71,7 @@ import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.app.ui.viewer.AviVideoPlayerPanel
 import java.time.Instant
 import java.time.LocalDate as JavaLocalDate
 import java.time.ZoneId
@@ -503,8 +504,12 @@ private fun MediaGridTile(
   }
 
   LaunchedEffect(item.uriString, item.type) {
-    if (item.type == MediaType.Photo && thumbnail == null && thumbnailLoader != null) {
-      thumbnail = thumbnailLoader.loadThumbnail(item.uriString)
+    if (thumbnail == null && thumbnailLoader != null) {
+      thumbnail = if (item.type == MediaType.Photo) {
+        thumbnailLoader.loadThumbnail(item.uriString)
+      } else {
+        thumbnailLoader.loadVideoThumbnail(item.uriString)
+      }
     }
   }
 
@@ -523,13 +528,26 @@ private fun MediaGridTile(
         onLongClick = onLongClick,
       ),
   ) {
-    if (item.type == MediaType.Photo && thumbnail != null) {
+    if (thumbnail != null) {
       Image(
         bitmap = thumbnail!!,
         contentDescription = item.displayName,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )
+      if (item.type == MediaType.Video) {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.PlayCircleOutline,
+            contentDescription = "Play AVI video ${item.displayName}",
+            tint = colors.brandYellow,
+            modifier = Modifier.size(CharmeraSpacing.Xxl),
+          )
+        }
+      }
     } else if (item.type == MediaType.Video) {
       Box(
         modifier = Modifier.fillMaxSize(),
@@ -617,85 +635,69 @@ private fun MediaDetailSheetContent(
       .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
     verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
   ) {
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .aspectRatio(4f / 3f)
-        .clip(CharmeraShapes.Panel)
-        .background(if (item.type == MediaType.Video) colors.surfaceTicker else colors.surfaceSpec)
-        .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Panel),
-      contentAlignment = Alignment.Center,
-    ) {
-      if (item.type == MediaType.Photo && previewBitmap != null) {
-        Image(
-          bitmap = previewBitmap!!,
-          contentDescription = item.displayName,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
-      } else {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-        ) {
-          Icon(
-            imageVector = Icons.Outlined.Videocam,
-            contentDescription = "AVI clip",
-            tint = colors.brandYellow,
-            modifier = Modifier.size(CharmeraSpacing.Xxl),
-          )
-          CharmeraStatusBadge(
-            label = "AVI PLAYBACK ARRIVES IN M5",
-            tone = StatusBadgeTone.Video,
-            showDot = true,
-          )
-        }
-      }
-    }
-
     val formattedTime = exifInspection?.resolvedDate?.exifFormatted
       ?: Instant.ofEpochMilli(item.lastModifiedEpochMs)
         .atZone(ZoneId.systemDefault())
         .format(TimestampFormatter)
 
-    val dateSourceLabel = when (exifInspection?.resolvedDate?.source) {
-      CaptureDateSource.ExifRepairedColon -> "EXIF Fixed (Extra Colon)"
-      CaptureDateSource.ExifOriginal -> "EXIF Original"
-      CaptureDateSource.Filename -> "Filename Timestamp"
-      CaptureDateSource.FileMtime -> "FAT32 File Time"
-      else -> "FAT32 File Time"
-    }
-
-    val specRows = buildList {
-      add(SpecRow("Path", item.relativePath, monoValue = true))
-      add(
-        SpecRow(
-          "Type",
-          if (item.type == MediaType.Photo) {
-            val dims = if (exifInspection != null && exifInspection.width > 0) {
-              "${exifInspection.width} × ${exifInspection.height}"
-            } else {
-              "1440 × 1080"
-            }
-            "JPEG Photo ($dims)"
-          } else {
-            "MJPEG + PCM AVI"
-          },
-        ),
+    if (item.type == MediaType.Video) {
+      AviVideoPlayerPanel(
+        item = item,
+        formattedShotDate = formattedTime,
+        formattedSize = formatFileSize(item.sizeBytes),
       )
-      add(SpecRow("Shot Date", formattedTime, monoValue = true))
-      add(SpecRow("Date Source", dateSourceLabel))
-      if (exifInspection?.needsRepair == true) {
-        add(SpecRow("EXIF Health", "Will repair losslessly on save"))
+    } else {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .aspectRatio(4f / 3f)
+          .clip(CharmeraShapes.Panel)
+          .background(colors.surfaceSpec)
+          .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Panel),
+        contentAlignment = Alignment.Center,
+      ) {
+        if (previewBitmap != null) {
+          Image(
+            bitmap = previewBitmap!!,
+            contentDescription = item.displayName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else {
+          CircularProgressIndicator(color = colors.inkPrimary)
+        }
       }
-      add(SpecRow("Size", formatFileSize(item.sizeBytes), monoValue = true))
-      add(SpecRow("Source", if (item.sourceKind == MediaSourceKind.DemoRoll) "Demo Roll" else "Camera Volume (Read-Only)"))
-    }
 
-    CharmeraSpecCard(
-      title = item.displayName,
-      rows = specRows,
-    )
+      val dateSourceLabel = when (exifInspection?.resolvedDate?.source) {
+        CaptureDateSource.ExifRepairedColon -> "EXIF Fixed (Extra Colon)"
+        CaptureDateSource.ExifOriginal -> "EXIF Original"
+        CaptureDateSource.Filename -> "Filename Timestamp"
+        CaptureDateSource.FileMtime -> "FAT32 File Time"
+        else -> "FAT32 File Time"
+      }
+
+      val specRows = buildList {
+        add(SpecRow("Path", item.relativePath, monoValue = true))
+        val dims = if (exifInspection != null && exifInspection.width > 0) {
+          "${exifInspection.width} × ${exifInspection.height}"
+        } else {
+          "1440 × 1080"
+        }
+        add(SpecRow("Type", "JPEG Photo ($dims)"))
+        add(SpecRow("Shot Date", formattedTime, monoValue = true))
+        add(SpecRow("Date Source", dateSourceLabel))
+        if (exifInspection?.needsRepair == true) {
+          add(SpecRow("EXIF Health", "Will repair losslessly on save"))
+        }
+        add(SpecRow("Size", formatFileSize(item.sizeBytes), monoValue = true))
+        add(SpecRow("Source", if (item.sourceKind == MediaSourceKind.DemoRoll) "Demo Roll" else "Camera Volume (Read-Only)"))
+      }
+
+      CharmeraSpecCard(
+        title = item.displayName,
+        rows = specRows,
+      )
+    }
 
     Row(
       modifier = Modifier
