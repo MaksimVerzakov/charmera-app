@@ -78,4 +78,17 @@ class SecurityGuardrailTest {
     assertTrue("SECURITY.md §5: photo importer must commit IS_PENDING = 0 after flush", importer.contains("IS_PENDING, 0"))
     assertTrue("SECURITY.md §5: photo importer must clean up pending rows on error", importer.contains("resolver.delete(insertedUri"))
   }
+
+  @Test
+  fun videoImporterUsesAtomicMediaStorePendingCommitsAndCleansTempFiles() {
+    val importer = File(
+      findRepoRoot(),
+      "apps/android/app/src/main/kotlin/com/charmera/app/data/media/MediaStoreVideoImporter.kt",
+    ).readText()
+
+    assertTrue("SECURITY.md §5: video importer must set IS_PENDING = 1 before writing", importer.contains("IS_PENDING, 1"))
+    assertTrue("SECURITY.md §5: video importer must commit IS_PENDING = 0 after flush", importer.contains("IS_PENDING, 0"))
+    assertTrue("SECURITY.md §5: video importer must clean up pending rows on error", importer.contains("resolver.delete(insertedUri"))
+    assertTrue("SECURITY.md §5: video importer must clean up temp MP4 files in finally", importer.contains("tempMp4.delete()"))
+  }
 }

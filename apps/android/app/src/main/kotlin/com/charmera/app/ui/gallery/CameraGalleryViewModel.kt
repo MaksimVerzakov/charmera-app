@@ -6,8 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.demo.DemoRollRepository
 import com.charmera.app.data.media.MediaStorePhotoImporter
+import com.charmera.app.data.media.MediaStoreVideoImporter
 import com.charmera.app.data.media.PhotoImportResult
 import com.charmera.app.data.media.ThumbnailLoader
+import com.charmera.app.data.media.VideoImportResult
 import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.SafCameraRepository
 import com.charmera.app.data.usb.UsbConnectionState
@@ -30,6 +32,8 @@ data class ImportProgress(
   val completed: Int,
   val total: Int,
   val currentFileName: String,
+  val isVideoTranscode: Boolean = false,
+  val itemPercent: Int? = null,
 )
 
 data class CameraGalleryUiState(
@@ -66,8 +70,15 @@ data class CameraGalleryUiState(
 
   val tickerMessage: String
     get() = when {
-      importProgress != null ->
-        "SAVING ${importProgress.completed + 1}/${importProgress.total} · REPAIRING EXIF (${importProgress.currentFileName})"
+      importProgress != null -> {
+        val step = "${importProgress.completed + 1}/${importProgress.total}"
+        if (importProgress.isVideoTranscode) {
+          val pct = importProgress.itemPercent?.let { " · $it%" } ?: ""
+          "TRANSCODING $step · ${importProgress.currentFileName} → MP4$pct"
+        } else {
+          "SAVING $step · REPAIRING EXIF (${importProgress.currentFileName})"
+        }
+      }
       isScanning -> "SCANNING CHARMERA VOLUME · READ-ONLY..."
       activeSource == MediaSourceKind.SafCameraVolume ->
         "CHARMERA CONNECTED · $photoCount PHOTOS · $videoCount VIDEOS · READ-ONLY"
@@ -101,6 +112,7 @@ class CameraGalleryViewModel(
   private val safRepository = SafCameraRepository(application)
   private val demoRepository = DemoRollRepository(application)
   private val photoImporter = MediaStorePhotoImporter(application)
+  private val videoImporter = MediaStoreVideoImporter(application)
   val thumbnailLoader = ThumbnailLoader(application)
 
   private val _uiState = MutableStateFlow(CameraGalleryUiState())
@@ -231,59 +243,71 @@ class CameraGalleryViewModel(
   private fun saveItems(items: List<CameraMediaItem>) {
     if (items.isEmpty() || _uiState.value.isImporting) return
 
-    val photos = items.filter { it.type == MediaType.Photo }
-    val videos = items.filter { it.type == MediaType.Video }
-
-    if (photos.isEmpty()) {
-      _uiState.update {
-        it.copy(
-          selectedIds = emptySet(),
-          statusBannerMessage = "${videos.size} AVI video(s) selected — hardware AVI→MP4 transcoding arrives in Milestone 6.",
-        )
-      }
-      return
-    }
-
     viewModelScope.launch {
       val savedIds = mutableSetOf<String>()
+      var savedPhotoCount = 0
+      var savedVideoCount = 0
       var repairedDateCount = 0
       val failures = mutableListOf<String>()
 
-      photos.forEachIndexed { idx, photo ->
+      items.forEachIndexed { idx, item ->
+        val isVideo = item.type == MediaType.Video
         _uiState.update {
           it.copy(
             importProgress = ImportProgress(
               completed = idx,
-              total = photos.size,
-              currentFileName = photo.displayName,
+              total = items.size,
+              currentFileName = item.displayName,
+              isVideoTranscode = isVideo,
+              itemPercent = if (isVideo) 0 else null,
             ),
             errorMessage = null,
             statusBannerMessage = null,
           )
         }
-        when (val result = photoImporter.importPhoto(photo)) {
-          is PhotoImportResult.Saved -> {
-            savedIds += photo.id
-            if (result.inspection.needsRepair) repairedDateCount++
+
+        if (isVideo) {
+          when (
+            val result = videoImporter.importVideo(item) { frac ->
+              val pct = (frac * 100f).toInt().coerceIn(0, 100)
+              _uiState.update { st ->
+                st.copy(
+                  importProgress = st.importProgress?.copy(itemPercent = pct),
+                )
+              }
+            }
+          ) {
+            is VideoImportResult.Saved -> {
+              savedIds += item.id
+              savedVideoCount++
+            }
+            is VideoImportResult.Failed -> {
+              failures += "${item.displayName}: ${result.reason}"
+            }
           }
-          is PhotoImportResult.Failed -> {
-            failures += "${photo.displayName}: ${result.reason}"
+        } else {
+          when (val result = photoImporter.importPhoto(item)) {
+            is PhotoImportResult.Saved -> {
+              savedIds += item.id
+              savedPhotoCount++
+              if (result.inspection.needsRepair) repairedDateCount++
+            }
+            is PhotoImportResult.Failed -> {
+              failures += "${item.displayName}: ${result.reason}"
+            }
           }
         }
       }
 
-      val summary = buildString {
-        if (savedIds.isNotEmpty()) {
-          append("Saved ${savedIds.size} photo(s) to Pictures/Charmera")
-          if (repairedDateCount > 0) {
-            append(" · $repairedDateCount EXIF repaired")
-          }
+      val summaryParts = buildList {
+        if (savedPhotoCount > 0) {
+          val repairedSuffix = if (repairedDateCount > 0) " ($repairedDateCount EXIF repaired)" else ""
+          add("Saved $savedPhotoCount photo(s) to Pictures/Charmera$repairedSuffix")
         }
-        if (videos.isNotEmpty()) {
-          if (isNotEmpty()) append(" · ")
-          append("${videos.size} AVI clip(s) queued for M6 MP4 transcoder")
+        if (savedVideoCount > 0) {
+          add("Transcoded $savedVideoCount MP4 video(s) to Movies/Charmera")
         }
-      }.ifBlank { null }
+      }
 
       _uiState.update { state ->
         state.copy(
@@ -292,7 +316,7 @@ class CameraGalleryViewModel(
           allItems = state.allItems.map { item ->
             if (item.id in savedIds) item.copy(isSynced = true) else item
           },
-          statusBannerMessage = summary,
+          statusBannerMessage = summaryParts.joinToString(" · ").ifBlank { null },
           errorMessage = failures.firstOrNull(),
         )
       }
