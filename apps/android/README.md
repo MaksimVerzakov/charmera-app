@@ -2,6 +2,20 @@
 
 Native **Kotlin + Jetpack Compose + Material 3** companion app for the Kodak Charmera keychain digital camera.
 
-- **Status:** Active v1.0 target (scaffolded in Milestone 2 — `TES-11` / `TES-12`).
-- **Requirements:** `minSdk 26`, `targetSdk 35`, zero `INTERNET` permission (offline-first).
-- **References:** See [`../../DESIGN.md`](../../DESIGN.md), [`../../docs/HARDWARE.md`](../../docs/HARDWARE.md), and [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md).
+- **Status:** Active v1.0 target (`minSdk 26`, `targetSdk 35`, `compileSdk 35`).
+- **Offline-First:** Declares zero `INTERNET` permission (enforced by `SecurityGuardrailTest`).
+- **Design System:** Mapped 1:1 from [`../../packages/design-tokens/tokens.json`](../../packages/design-tokens/tokens.json) and enforced by `DesignSystemGuardrailTest`.
+
+## Local Commands
+
+```bash
+cd apps/android
+./gradlew testDebugUnitTest   # Unit + design-system & security guardrail tests
+./gradlew assembleDebug       # Build debug APK
+```
+
+## References
+- [`../../DESIGN.md`](../../DESIGN.md)
+- [`../../SECURITY.md`](../../SECURITY.md)
+- [`../../docs/HARDWARE.md`](../../docs/HARDWARE.md)
+- [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)

@@ -1,0 +1,217 @@
+package com.charmera.app
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraBorders
+import com.charmera.app.ui.theme.CharmeraColors
+import com.charmera.app.ui.theme.CharmeraRadii
+import com.charmera.app.ui.theme.CharmeraSpacing
+import com.charmera.app.ui.theme.CharmeraTypeSpecs
+import com.charmera.app.ui.theme.TypeScaleSpec
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Enforces DESIGN.md & AGENTS.md §5 (modeled after EP2350-FX-Tool Suites 18–19b):
+ * 1. Kotlin theme tokens match `packages/design-tokens/tokens.json` 1:1.
+ * 2. Zero raw hex Color(0x...), hardcoded RoundedCornerShape(...), or raw .sp literals outside `ui/theme/`.
+ * 3. Every public reusable @Composable in `ui/components/` is documented in `DESIGN.md`.
+ */
+class DesignSystemGuardrailTest {
+
+  private fun findRepoRoot(): File {
+    var dir = File(System.getProperty("user.dir") ?: ".").canonicalFile
+    repeat(6) {
+      if (File(dir, "packages/design-tokens/tokens.json").exists()) {
+        return dir
+      }
+      dir = dir.parentFile ?: return@repeat
+    }
+    error("Could not locate monorepo root containing packages/design-tokens/tokens.json from ${System.getProperty("user.dir")}")
+  }
+
+  private fun parseHexColorToArgb(hex: String): Int {
+    val clean = hex.removePrefix("#")
+    return when (clean.length) {
+      6 -> (0xFF000000L or clean.toLong(16)).toInt()
+      8 -> clean.toLong(16).toInt()
+      else -> error("Invalid hex color: $hex")
+    }
+  }
+
+  private fun assertTokenColor(label: String, expectedHex: String, actual: Color) {
+    assertEquals(
+      "Color token mismatch for $label (expected $expectedHex)",
+      parseHexColorToArgb(expectedHex),
+      actual.toArgb(),
+    )
+  }
+
+  private fun loadTokens(): JsonObject {
+    val tokensFile = File(findRepoRoot(), "packages/design-tokens/tokens.json")
+    return Json.parseToJsonElement(tokensFile.readText()).jsonObject
+  }
+
+  @Test
+  fun colorsMatchDesignTokensJson() {
+    val color = loadTokens()["color"]!!.jsonObject
+    val brand = color["brand"]!!.jsonObject
+    val surface = color["surface"]!!.jsonObject
+    val ink = color["ink"]!!.jsonObject
+    val border = color["border"]!!.jsonObject
+    val status = color["status"]!!.jsonObject
+
+    assertTokenColor("brand.yellow", brand["yellow"]!!.jsonPrimitive.content, CharmeraColors.BrandYellow)
+    assertTokenColor("brand.gold", brand["gold"]!!.jsonPrimitive.content, CharmeraColors.BrandGold)
+    assertTokenColor("brand.red", brand["red"]!!.jsonPrimitive.content, CharmeraColors.BrandRed)
+
+    assertTokenColor("surface.canvas", surface["canvas"]!!.jsonPrimitive.content, CharmeraColors.SurfaceCanvas)
+    assertTokenColor("surface.spec", surface["spec"]!!.jsonPrimitive.content, CharmeraColors.SurfaceSpec)
+    assertTokenColor("surface.ticker", surface["ticker"]!!.jsonPrimitive.content, CharmeraColors.SurfaceTicker)
+
+    assertTokenColor("ink.primary", ink["primary"]!!.jsonPrimitive.content, CharmeraColors.InkPrimary)
+    assertTokenColor("ink.secondary", ink["secondary"]!!.jsonPrimitive.content, CharmeraColors.InkSecondary)
+    assertTokenColor("ink.inverse", ink["inverse"]!!.jsonPrimitive.content, CharmeraColors.InkInverse)
+
+    assertTokenColor("border.hairline", border["hairline"]!!.jsonPrimitive.content, CharmeraColors.BorderHairline)
+
+    assertTokenColor("status.success", status["success"]!!.jsonPrimitive.content, CharmeraColors.StatusSuccess)
+    assertTokenColor("status.successBg", status["successBg"]!!.jsonPrimitive.content, CharmeraColors.StatusSuccessBg)
+    assertTokenColor("status.warning", status["warning"]!!.jsonPrimitive.content, CharmeraColors.StatusWarning)
+    assertTokenColor("status.warningBg", status["warningBg"]!!.jsonPrimitive.content, CharmeraColors.StatusWarningBg)
+    assertTokenColor("status.error", status["error"]!!.jsonPrimitive.content, CharmeraColors.StatusError)
+    assertTokenColor("status.errorBg", status["errorBg"]!!.jsonPrimitive.content, CharmeraColors.StatusErrorBg)
+  }
+
+  @Test
+  fun blindBoxEditionsMatchDesignTokensJson() {
+    val editionsJson = loadTokens()["color"]!!.jsonObject["editions"]!!.jsonObject
+    assertEquals(editionsJson.size, BlindBoxEdition.entries.size)
+
+    for (edition in BlindBoxEdition.entries) {
+      val jsonObj = editionsJson[edition.tokenKey]?.jsonObject
+        ?: error("BlindBoxEdition.${edition.name} key '${edition.tokenKey}' missing from tokens.json")
+      assertEquals(jsonObj["name"]!!.jsonPrimitive.content, edition.displayName)
+      assertTokenColor("editions.${edition.tokenKey}.headerBg", jsonObj["headerBg"]!!.jsonPrimitive.content, edition.headerBg)
+      assertTokenColor("editions.${edition.tokenKey}.headerContent", jsonObj["headerContent"]!!.jsonPrimitive.content, edition.headerContent)
+    }
+  }
+
+  @Test
+  fun typographySpacingRadiiAndBordersMatchDesignTokensJson() {
+    val tokens = loadTokens()
+    val scale = tokens["typography"]!!.jsonObject["scale"]!!.jsonObject
+
+    fun assertTypeSpec(key: String, actual: TypeScaleSpec) {
+      val expected = scale[key]!!.jsonObject
+      assertEquals("typography.$key.family", expected["family"]!!.jsonPrimitive.content, actual.family)
+      assertEquals("typography.$key.weight", expected["weight"]!!.jsonPrimitive.int, actual.weight)
+      assertEquals("typography.$key.sizeSp", expected["sizeSp"]!!.jsonPrimitive.int, actual.sizeSp)
+      assertEquals("typography.$key.lineHeightSp", expected["lineHeightSp"]!!.jsonPrimitive.int, actual.lineHeightSp)
+      assertEquals("typography.$key.letterSpacingEm", expected["letterSpacingEm"]!!.jsonPrimitive.double, actual.letterSpacingEm, 0.0001)
+    }
+
+    assertTypeSpec("display", CharmeraTypeSpecs.Display)
+    assertTypeSpec("headline", CharmeraTypeSpecs.Headline)
+    assertTypeSpec("title", CharmeraTypeSpecs.Title)
+    assertTypeSpec("body", CharmeraTypeSpecs.Body)
+    assertTypeSpec("label", CharmeraTypeSpecs.Label)
+    assertTypeSpec("monoMeta", CharmeraTypeSpecs.MonoMeta)
+
+    val spacing = tokens["spacingDp"]!!.jsonObject
+    assertEquals(spacing["xs"]!!.jsonPrimitive.int.toFloat(), CharmeraSpacing.Xs.value, 0.001f)
+    assertEquals(spacing["sm"]!!.jsonPrimitive.int.toFloat(), CharmeraSpacing.Sm.value, 0.001f)
+    assertEquals(spacing["md"]!!.jsonPrimitive.int.toFloat(), CharmeraSpacing.Md.value, 0.001f)
+    assertEquals(spacing["lg"]!!.jsonPrimitive.int.toFloat(), CharmeraSpacing.Lg.value, 0.001f)
+    assertEquals(spacing["xl"]!!.jsonPrimitive.int.toFloat(), CharmeraSpacing.Xl.value, 0.001f)
+    assertEquals(spacing["xxl"]!!.jsonPrimitive.int.toFloat(), CharmeraSpacing.Xxl.value, 0.001f)
+
+    val radii = tokens["radiusDp"]!!.jsonObject
+    assertEquals(radii["xs"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Xs.value, 0.001f)
+    assertEquals(radii["sm"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Sm.value, 0.001f)
+    assertEquals(radii["input"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Input.value, 0.001f)
+    assertEquals(radii["card"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Card.value, 0.001f)
+    assertEquals(radii["panel"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Panel.value, 0.001f)
+    assertEquals(radii["pill"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Pill.value, 0.001f)
+    assertEquals(radii["full"]!!.jsonPrimitive.int.toFloat(), CharmeraRadii.Full.value, 0.001f)
+
+    val borders = tokens["borderWidthDp"]!!.jsonObject
+    assertEquals(borders["hairline"]!!.jsonPrimitive.int.toFloat(), CharmeraBorders.Hairline.value, 0.001f)
+    assertEquals(borders["emphasis"]!!.jsonPrimitive.int.toFloat(), CharmeraBorders.Emphasis.value, 0.001f)
+  }
+
+  @Test
+  fun forbidRawColorsHardcodedRadiiAndRawSpOutsideThemePackage() {
+    val srcDir = File(findRepoRoot(), "apps/android/app/src/main/kotlin")
+    val violations = mutableListOf<String>()
+
+    val rawColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
+    val rawShapeRegex = Regex("""RoundedCornerShape\s*\(""")
+    val rawSpRegex = Regex("""\b\d+(\.\d+)?\.sp\b""")
+
+    srcDir.walkTopDown()
+      .filter { it.isFile && it.extension == "kt" }
+      .filterNot { it.invariantSeparatorsPath.contains("/ui/theme/") }
+      .forEach { file ->
+        val relPath = file.relativeTo(srcDir).invariantSeparatorsPath
+        file.readLines().forEachIndexed { idx, line ->
+          val trimmed = line.trim()
+          if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+          if (rawColorRegex.containsMatchIn(trimmed)) {
+            violations += "$relPath:${idx + 1}: raw Color(0x...) literal forbidden outside ui/theme/"
+          }
+          if (rawShapeRegex.containsMatchIn(trimmed)) {
+            violations += "$relPath:${idx + 1}: hardcoded RoundedCornerShape(...) forbidden; use CharmeraShapes.*"
+          }
+          if (rawSpRegex.containsMatchIn(trimmed)) {
+            violations += "$relPath:${idx + 1}: raw .sp font size forbidden; use CharmeraTheme.type.*"
+          }
+        }
+      }
+
+    assertTrue(
+      "Design-system violations found:\n${violations.joinToString("\n")}",
+      violations.isEmpty(),
+    )
+  }
+
+  @Test
+  fun everyReusableComponentIsDocumentedInDesignMd() {
+    val repoRoot = findRepoRoot()
+    val designMd = File(repoRoot, "DESIGN.md").readText()
+    val componentsDir = File(repoRoot, "apps/android/app/src/main/kotlin/com/charmera/app/ui/components")
+    assertTrue("Expected ui/components directory to exist", componentsDir.exists())
+
+    val composableDecl = Regex("""@Composable\s+fun\s+([A-Z][A-Za-z0-9_]*)\s*\(""")
+    val undocumented = mutableListOf<String>()
+    var foundCount = 0
+
+    componentsDir.walkTopDown()
+      .filter { it.isFile && it.extension == "kt" }
+      .forEach { file ->
+        val text = file.readText()
+        composableDecl.findAll(text).forEach { match ->
+          val componentName = match.groupValues[1]
+          foundCount++
+          if (!designMd.contains("`$componentName`")) {
+            undocumented += "$componentName (in ${file.name}) is missing from DESIGN.md"
+          }
+        }
+      }
+
+    assertTrue("Expected at least 6 registered UI components, found $foundCount", foundCount >= 6)
+    assertTrue(
+      "Undocumented reusable UI components:\n${undocumented.joinToString("\n")}",
+      undocumented.isEmpty(),
+    )
+  }
+}
