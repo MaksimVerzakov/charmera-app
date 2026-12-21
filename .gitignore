@@ -1,0 +1,51 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Worktrees & local scratch
+.worktrees/
+tmp/
+
+# Environment & Secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+local.properties
+google-services.json
+
+# Android / Gradle
+apps/android/.gradle/
+apps/android/build/
+apps/android/*/build/
+apps/android/captures/
+apps/android/.cxx/
+*.apk
+*.aab
+*.ap_
+
+# iOS / Xcode
+apps/ios/DerivedData/
+apps/ios/build/
+apps/ios/*.xcworkspace/xcuserdata/
+apps/ios/*.xcodeproj/xcuserdata/
+
+# Web / Node
+node_modules/
+dist/
+coverage/
+*.log
+
+# Personal camera media (never commit real user photos/videos)
+*.AVI
+*.avi
+DCIM/

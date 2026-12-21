@@ -1,0 +1,134 @@
+# Charmera App — Design System
+
+**Read this before adding any screen, component, dialog, or styling.** Do not invent ad-hoc styles. Every color, radius, spacing step, and typography role is defined in [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json) and mapped into platform theme files (`apps/android` Compose theme first; iOS SwiftUI and Web CSS tokens in future milestones).
+
+**Order of preference:** Reusable UI component → Theme style/recipe → Design token.
+
+---
+
+## 1. Visual Identity in One Paragraph
+
+Charmera App channels the official **Kodak Charmera** (1987 Kodak Fling homage) product design from `kodak.com` and `kodak.retopro.co`:
+- **Color Blocking:** High-contrast **Kodak Amber Yellow (`#FFB700`)** top brand chrome, **Pure Black (`#000000`)** status ticker strip, crisp **Pure White (`#FFFFFF`)** gallery canvas, **Spec Gray (`#F4F4F4`)** metadata/settings cards, and **Deep Ink (`#1A1A1A`)** typography and solid pill buttons.
+- **Accents with Purpose:** **Kodak Red (`#E30613`)** signals video/recording badges and Kodak heritage accents; **Success Green (`#00A341`)** signals synced media; **Warning Amber (`#FFB74A`)** flags unset camera clocks or fallback dates.
+- **Typography:** Bold, tight-tracked **Barlow** (`700 Bold`, `-0.02em`) headlines paired with clean **Barlow** (`500 Medium`) body copy and tabular monospace numerals for capture dates, `1987` retro labels, resolutions, and EXIF tags.
+- **Flat, Tactile Geometry:** Flat surfaces separated by `1dp` hairline borders (`rgba(26, 26, 26, 0.12)`), generous `24dp` card rounding on hero/spec panels, `12dp` media grid tiles, and full-pill `60dp` action buttons. Soft shadows are reserved strictly for floating menus/popovers.
+- **Trademark-Safe Publishing Rule:** Use the Kodak Charmera visual language (palette, typography, retro 1987 Fling geometric striping, 35mm sprocket motifs) while positioning the app clearly as an **unofficial companion app** and using an original camera icon (never copying Kodak's trademarked K-logo verbatim).
+
+---
+
+## 2. Hard Rules (Enforced by Automated Guardrail Tests)
+
+1. **Tokens only — zero raw colors in feature code.**
+   - No `Color(0x...)` literals or hex strings outside the generated/mapped theme package (`ui/theme/`).
+   - Every color token in `ui/theme/` must match [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json) exactly.
+2. **Type scale only.**
+   - Use only the semantic typography roles defined in §4 (`display`, `headline`, `title`, `body`, `label`, `monoMeta`). Never pass raw `sp` values directly in feature screens.
+3. **Radius tokens only.**
+   - Use only `radius.xs` (`4dp`), `radius.sm` (`6dp`), `radius.input` (`8dp`), `radius.card` (`12dp`), `radius.panel` (`24dp`), `radius.pill` (`60dp`), and `radius.full` (`999dp`). No hardcoded `RoundedCornerShape(14.dp)` etc. in feature screens.
+4. **Flat hairline hierarchy.**
+   - Use `border.hairline` (`1dp` at `12%` ink opacity) and `#F4F4F4` surface contrast for cards and EXIF spec rows. Reserve elevation shadows strictly for floating sheets/tooltips.
+5. **Document every reusable UI component.**
+   - Every component added to `ui/components/` must have a row in §6 of this file. Guardrail tests fail if an undocumented component is added.
+
+---
+
+## 3. Color Tokens
+
+Canonical source: [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json).
+
+| Token | Hex / Value | Role |
+| :--- | :--- | :--- |
+| `brand.yellow` | `#FFB700` | Sticky top bar, primary brand chrome, active brand highlights |
+| `brand.gold` | `#F0C417` | Secondary CTA fill, warm retro accent |
+| `brand.red` | `#E30613` | Video indicator dot, record accent, heritage stripe |
+| `surface.canvas` | `#FFFFFF` | Primary app canvas, gallery background, dialogs |
+| `surface.spec` | `#F4F4F4` | EXIF/AVI spec table cards, grouped settings panels, empty states |
+| `surface.ticker` | `#000000` | Top connection/sync status ticker bar, dark badges |
+| `ink.primary` | `#1A1A1A` | Primary headings, body text, solid primary pill button fill |
+| `ink.secondary` | `#74788D` | Secondary descriptions, timestamps, helper captions |
+| `ink.inverse` | `#FFFFFF` | Text on `surface.ticker` or `ink.primary` fills |
+| `border.hairline` | `#1F1A1A1A` (`rgba(26,26,26,0.12)`) | Card borders and `1dp` horizontal dividers inside spec cards |
+| `status.success` | `#00A341` | Synced checkmark icon & success text |
+| `status.successBg` | `#E0F4E8` | Synced pill badge background |
+| `status.warning` | `#FFB74A` | Unset RTC / date-fallback warning icon & accent |
+| `status.warningBg` | `#FFF6E9` | Warning banner background |
+| `status.error` | `#F83A3A` | Error text, failed transfer badge |
+| `status.errorBg` | `#FEE7E7` | Error banner background |
+
+### Blind-Box Colorway Accent Themes (Milestone 8)
+Optional user-selectable accent themes modeled after the 7 real Kodak Charmera blind-box editions, overriding only `brand.headerBg` and `brand.headerContent` while keeping all semantic ink/surface/status tokens intact:
+
+| Edition Token | Header Fill | Header Ink | Inspiration |
+| :--- | :--- | :--- | :--- |
+| `edition.fling1987` (Default) | `#FFB700` | `#1A1A1A` | 1987 Yellow Fling Stripe |
+| `edition.redWordmark` | `#E30613` | `#FFFFFF` | Red Bold Wordmark |
+| `edition.blackRainbow` | `#1A1A1A` | `#FFFFFF` | Black Rainbow Flare |
+| `edition.retroBlue` | `#1E64C8` | `#FFFFFF` | Blue Retro Print |
+| `edition.classicGray` | `#D9D9D9` | `#1A1A1A` | Classic Light Gray Stripe |
+| `edition.creamGeometric` | `#F5EFE0` | `#1A1A1A` | White/Cream Geometric |
+| `edition.secretClear` | `#E8EDF2` | `#1A1A1A` | Secret Transparent Shell |
+
+---
+
+## 4. Typography
+
+- **Primary Font Family:** `Barlow` (`Bold 700` for headings/buttons; `Medium 500` for body/labels).
+- **Monospace Family:** Tabular monospace (`JetBrains Mono` or platform `FontFamily.Monospace` with `tnum`) for dates, frame counters, file sizes, EXIF tags, and `1987` badges.
+
+| Token | Font & Weight | Size | Line Height | Tracking | Usage |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `type.display` | Barlow Bold (700) | `32sp` | `36sp` | `-0.02em` | Onboarding hero headlines, empty-state display |
+| `type.headline` | Barlow Bold (700) | `24sp` | `28sp` | `-0.02em` | Screen titles, date group section headers |
+| `type.title` | Barlow Bold (700) | `18sp` | `24sp` | `-0.01em` | Card titles, spec sheet titles, dialog headers |
+| `type.body` | Barlow Medium (500) | `15sp` | `22sp` | `0em` | Descriptions, body copy, spec row values |
+| `type.label` | Barlow Bold (700) | `13sp` | `16sp` | `0.02em` | Pill button labels, filter chips, nav items |
+| `type.monoMeta` | Monospace Medium (500) | `11sp` | `15sp` | `0.04em` | Top black status ticker, EXIF keys/dates, video durations, `1987` badges |
+
+---
+
+## 5. Geometry & Spacing
+
+- **4dp Base Grid:** `spacing.xs = 4dp`, `spacing.sm = 8dp`, `spacing.md = 12dp`, `spacing.lg = 16dp`, `spacing.xl = 24dp`, `spacing.xxl = 32dp`.
+- **Corner Radii:**
+  - `radius.xs` = `4dp` (micro tags)
+  - `radius.sm` = `6dp` (thumbnail inner badges)
+  - `radius.input` = `8dp` (inputs, search boxes)
+  - `radius.card` = `12dp` (gallery photo/video tiles)
+  - `radius.panel` = `24dp` (hero banners, `#F4F4F4` EXIF spec sheets, bottom sheets, empty states)
+  - `radius.pill` = `60dp` (primary/secondary buttons, filter chips, status pills)
+  - `radius.full` = `999dp` (circular play/close/hotspot buttons, status dots)
+- **Touch Targets:** Minimum `48dp × 48dp` for all interactive controls.
+
+---
+
+## 6. Core UI Component Registry
+
+*(Components implemented starting in Milestone 2; every reusable component in `apps/android/.../ui/components/` must be registered here.)*
+
+| Component | Role & Visual Pattern |
+| :--- | :--- |
+| `StatusTickerStrip` | Full-width `#000000` bar at top of screen with uppercase `type.monoMeta` inverse text (`CHARMERA CONNECTED · 14 NEW`) and live status dot |
+| `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) sticky header bar with bold `Barlow` title and action pills |
+| `CharmeraPillButton` | `60dp` pill CTA in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
+| `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
+| `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
+| `CharmeraEmptyState` | Centered `#F4F4F4` `24dp` panel with bold `Barlow` headline, retro `1987` badge, helper copy, and primary pill CTA |
+
+---
+
+## 7. Extending the Design System
+
+1. Add or update the token in [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json).
+2. Map the token in platform theme code (`apps/android/.../ui/theme/`).
+3. Update the matching table in this `DESIGN.md`.
+4. Run `node scripts/validate-repo.mjs` and the Android design-system guardrail tests.
+
+---
+
+## 8. Before Opening Any UI PR
+
+- [ ] Used registered components first, then tokens from `packages/design-tokens/tokens.json`.
+- [ ] Zero hardcoded hex colors, corner radii, or off-scale font sizes in feature code.
+- [ ] Verified phone portrait viewport and accessible touch targets (`>= 48dp`) + content descriptions.
+- [ ] Captured Before/After screenshots on the `pr-assets` branch and linked them in the PR description.
