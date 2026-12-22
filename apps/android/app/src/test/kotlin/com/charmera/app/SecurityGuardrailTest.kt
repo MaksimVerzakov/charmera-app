@@ -91,4 +91,15 @@ class SecurityGuardrailTest {
     assertTrue("SECURITY.md §5: video importer must clean up pending rows on error", importer.contains("resolver.delete(insertedUri"))
     assertTrue("SECURITY.md §5: video importer must clean up temp MP4 files in finally", importer.contains("tempMp4.delete()"))
   }
+
+  @Test
+  fun oneWaySyncEngineNeverDeletesCameraOrPhoneMedia() {
+    val engine = File(
+      findRepoRoot(),
+      "apps/android/app/src/main/kotlin/com/charmera/app/data/sync/OneWaySyncEngine.kt",
+    ).readText()
+
+    assertFalse("SECURITY.md §1 violation: OneWaySyncEngine must never call contentResolver.delete", engine.contains("contentResolver.delete"))
+    assertFalse("SECURITY.md §1 violation: OneWaySyncEngine must never call .delete(", engine.contains(".delete("))
+  }
 }

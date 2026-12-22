@@ -54,7 +54,11 @@ import com.charmera.app.ui.components.StatusTickerStrip
 import com.charmera.app.ui.gallery.CameraGalleryScreen
 import com.charmera.app.ui.gallery.CameraGalleryUiState
 import com.charmera.app.ui.gallery.CameraGalleryViewModel
+import com.charmera.app.ui.sync.SyncScreen
+import com.charmera.app.ui.sync.SyncUiState
+import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.core.model.MediaSourceKind
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
@@ -72,8 +76,10 @@ enum class CharmeraTab(
 @Composable
 fun CharmeraApp(
   galleryViewModel: CameraGalleryViewModel = viewModel(),
+  syncViewModel: SyncViewModel = viewModel(),
 ) {
   val galleryState by galleryViewModel.uiState.collectAsState()
+  val syncState by syncViewModel.uiState.collectAsState()
   val folderPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocumentTree(),
   ) { treeUri ->
@@ -84,6 +90,7 @@ fun CharmeraApp(
 
   CharmeraAppShell(
     galleryState = galleryState,
+    syncState = syncState,
     thumbnailLoader = galleryViewModel.thumbnailLoader,
     onSelectCameraFolder = { folderPickerLauncher.launch(null) },
     onOpenDemoRoll = galleryViewModel::openDemoRoll,
@@ -97,12 +104,18 @@ fun CharmeraApp(
     onSaveSingleItem = galleryViewModel::saveSingleItem,
     onSaveSelected = galleryViewModel::saveSelectedItems,
     onDismissBanner = galleryViewModel::dismissBanner,
+    onToggleAutoSync = syncViewModel::setAutoSyncOnConnect,
+    onToggleSkipDeleted = syncViewModel::setSkipDeletedFromPhone,
+    onSyncNow = { syncViewModel.startSyncNow(useDemoRoll = galleryState.activeSource == MediaSourceKind.DemoRoll) },
+    onCancelSync = syncViewModel::cancelSync,
+    onClearSyncHistory = syncViewModel::clearLedgerHistory,
   )
 }
 
 @Composable
 fun CharmeraAppShell(
   galleryState: CameraGalleryUiState = CameraGalleryUiState(),
+  syncState: SyncUiState = SyncUiState(),
   thumbnailLoader: ThumbnailLoader? = null,
   initialTab: CharmeraTab = CharmeraTab.Camera,
   initialEdition: BlindBoxEdition = BlindBoxEdition.FLING_1987,
@@ -118,6 +131,11 @@ fun CharmeraAppShell(
   onSaveSingleItem: (com.charmera.core.model.CameraMediaItem) -> Unit = {},
   onSaveSelected: () -> Unit = {},
   onDismissBanner: () -> Unit = {},
+  onToggleAutoSync: (Boolean) -> Unit = {},
+  onToggleSkipDeleted: (Boolean) -> Unit = {},
+  onSyncNow: () -> Unit = {},
+  onCancelSync: () -> Unit = {},
+  onClearSyncHistory: () -> Unit = {},
 ) {
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
   var selectedEdition by rememberSaveable { mutableStateOf(initialEdition) }
@@ -203,7 +221,16 @@ fun CharmeraAppShell(
             onSaveSelected = onSaveSelected,
             onDismissBanner = onDismissBanner,
           )
-          CharmeraTab.Sync -> SyncShellScreen()
+          CharmeraTab.Sync -> SyncScreen(
+            uiState = syncState,
+            activeCameraSource = galleryState.activeSource,
+            onToggleAutoSync = onToggleAutoSync,
+            onToggleSkipDeleted = onToggleSkipDeleted,
+            onSyncNow = onSyncNow,
+            onCancelSync = onCancelSync,
+            onSelectCameraFolder = onSelectCameraFolder,
+            onClearHistory = onClearSyncHistory,
+          )
           CharmeraTab.Settings -> SettingsShellScreen(
             selectedEdition = selectedEdition,
             onSelectEdition = { selectedEdition = it },
@@ -211,35 +238,6 @@ fun CharmeraAppShell(
         }
       }
     }
-  }
-}
-
-@Composable
-private fun SyncShellScreen() {
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(CharmeraSpacing.Lg),
-    verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
-  ) {
-    CharmeraEmptyState(
-      headline = "One-Way Auto-Sync",
-      body = "Automatically imports new shots when Charmera connects. Already-saved files are skipped, and clearing the camera never deletes photos on your phone.",
-      badgeText = "NON-DESTRUCTIVE LEDGER",
-      primaryActionLabel = "Sync Ready in M7",
-      onPrimaryAction = { /* Wired in Milestone 7 (TES-20) */ },
-    )
-
-    CharmeraSpecCard(
-      title = "Sync Guarantees",
-      rows = listOf(
-        SpecRow("Direction", "Camera → Phone (One-Way)"),
-        SpecRow("Deduplication", "SHA-256 Content Fingerprint"),
-        SpecRow("Empty Card Rule", "Never Deletes Phone Media"),
-        SpecRow("Network", "100% Offline · Zero Telemetry"),
-      ),
-    )
   }
 }
 

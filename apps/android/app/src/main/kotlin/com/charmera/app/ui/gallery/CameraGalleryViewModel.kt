@@ -4,15 +4,20 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.charmera.app.data.db.SyncHistoryEntry
+import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.demo.DemoRollRepository
 import com.charmera.app.data.media.MediaStorePhotoImporter
 import com.charmera.app.data.media.MediaStoreVideoImporter
 import com.charmera.app.data.media.PhotoImportResult
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.media.VideoImportResult
+import com.charmera.app.data.sync.OneWaySyncEngine
+import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.SafCameraRepository
 import com.charmera.app.data.usb.UsbConnectionState
+import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import com.charmera.app.ui.components.TickerTone
 import com.charmera.core.exif.JpegExifInspection
 import com.charmera.core.model.CameraMediaItem
@@ -113,6 +118,9 @@ class CameraGalleryViewModel(
   private val demoRepository = DemoRollRepository(application)
   private val photoImporter = MediaStorePhotoImporter(application)
   private val videoImporter = MediaStoreVideoImporter(application)
+  private val syncLedger = SyncLedgerDatabase.getInstance(application)
+  private val syncPrefs = SyncPreferences.getInstance(application)
+  private val syncEngine = OneWaySyncEngine(application)
   val thumbnailLoader = ThumbnailLoader(application)
 
   private val _uiState = MutableStateFlow(CameraGalleryUiState())
@@ -124,16 +132,21 @@ class CameraGalleryViewModel(
       usbMonitor.state.collect { usb ->
         _uiState.update { it.copy(usbState = usb) }
         if (usb is UsbConnectionState.Attached && _uiState.value.activeSource == null) {
-          tryRestorePersistedFolder()
+          tryRestorePersistedFolder(triggerAutoSyncIfEnabled = true)
         }
       }
     }
-    tryRestorePersistedFolder()
+    viewModelScope.launch {
+      syncLedger.history.collect {
+        hydrateSyncedBadgesFromLedger()
+      }
+    }
+    tryRestorePersistedFolder(triggerAutoSyncIfEnabled = false)
   }
 
   fun onFolderSelected(treeUri: Uri) {
     safRepository.persistReadOnlyTreeUri(treeUri)
-    scanSafFolder(treeUri)
+    scanSafFolder(treeUri, triggerAutoSyncIfEnabled = true)
   }
 
   fun refreshCurrentSource() {
@@ -160,7 +173,7 @@ class CameraGalleryViewModel(
           statusBannerMessage = null,
         )
       }
-      val items = demoRepository.loadOrCreateDemoRoll()
+      val items = annotateSynced(demoRepository.loadOrCreateDemoRoll())
       _uiState.update {
         it.copy(
           isScanning = false,
@@ -280,6 +293,20 @@ class CameraGalleryViewModel(
             is VideoImportResult.Saved -> {
               savedIds += item.id
               savedVideoCount++
+              syncEngine.computeFingerprint(item)?.let { fp ->
+                syncLedger.recordSynced(
+                  SyncHistoryEntry(
+                    fingerprint = fp,
+                    displayName = result.outputFileName,
+                    relativePath = item.relativePath,
+                    type = MediaType.Video,
+                    sizeBytes = item.sizeBytes,
+                    shotEpochMs = result.resolvedDate.epochMillis,
+                    syncedEpochMs = System.currentTimeMillis(),
+                    savedUri = result.savedUri,
+                  ),
+                )
+              }
             }
             is VideoImportResult.Failed -> {
               failures += "${item.displayName}: ${result.reason}"
@@ -291,6 +318,20 @@ class CameraGalleryViewModel(
               savedIds += item.id
               savedPhotoCount++
               if (result.inspection.needsRepair) repairedDateCount++
+              syncEngine.computeFingerprint(item)?.let { fp ->
+                syncLedger.recordSynced(
+                  SyncHistoryEntry(
+                    fingerprint = fp,
+                    displayName = item.displayName,
+                    relativePath = item.relativePath,
+                    type = MediaType.Photo,
+                    sizeBytes = item.sizeBytes,
+                    shotEpochMs = result.inspection.resolvedDate.epochMillis,
+                    syncedEpochMs = System.currentTimeMillis(),
+                    savedUri = result.savedUri,
+                  ),
+                )
+              }
             }
             is PhotoImportResult.Failed -> {
               failures += "${item.displayName}: ${result.reason}"
@@ -327,12 +368,15 @@ class CameraGalleryViewModel(
     _uiState.update { it.copy(statusBannerMessage = null, errorMessage = null) }
   }
 
-  private fun tryRestorePersistedFolder() {
+  private fun tryRestorePersistedFolder(triggerAutoSyncIfEnabled: Boolean = false) {
     val persisted = safRepository.getPersistedTreeUri() ?: return
-    scanSafFolder(persisted)
+    scanSafFolder(persisted, triggerAutoSyncIfEnabled = triggerAutoSyncIfEnabled)
   }
 
-  private fun scanSafFolder(treeUri: Uri) {
+  private fun scanSafFolder(
+    treeUri: Uri,
+    triggerAutoSyncIfEnabled: Boolean = false,
+  ) {
     viewModelScope.launch {
       _uiState.update {
         it.copy(
@@ -345,13 +389,24 @@ class CameraGalleryViewModel(
       val result = safRepository.scanTreeReadOnly(treeUri)
       result.fold(
         onSuccess = { items ->
+          val annotated = annotateSynced(items)
           _uiState.update {
             it.copy(
               isScanning = false,
               activeSource = MediaSourceKind.SafCameraVolume,
               connectedFolderLabel = treeUri.lastPathSegment ?: "USB Camera Volume",
-              allItems = items,
+              allItems = annotated,
             )
+          }
+          if (triggerAutoSyncIfEnabled && syncPrefs.settings.value.autoSyncOnConnect && annotated.any { !it.isSynced }) {
+            CharmeraAutoSyncWorker.enqueue(
+              context = getApplication(),
+              treeUri = treeUri,
+              useDemoRoll = false,
+            )
+            _uiState.update {
+              it.copy(statusBannerMessage = "Auto-Sync started in background · check Sync tab or notification.")
+            }
           }
         },
         onFailure = { err ->
@@ -364,6 +419,21 @@ class CameraGalleryViewModel(
         },
       )
     }
+  }
+
+  private suspend fun annotateSynced(items: List<CameraMediaItem>): List<CameraMediaItem> {
+    val keys = syncLedger.getSyncedRelativePathsAndSizes()
+    return items.map { item ->
+      val key = "${item.relativePath}|${item.sizeBytes}"
+      if (key in keys) item.copy(isSynced = true) else item
+    }
+  }
+
+  private suspend fun hydrateSyncedBadgesFromLedger() {
+    val current = _uiState.value.allItems
+    if (current.isEmpty()) return
+    val updated = annotateSynced(current)
+    _uiState.update { it.copy(allItems = updated) }
   }
 
   override fun onCleared() {
