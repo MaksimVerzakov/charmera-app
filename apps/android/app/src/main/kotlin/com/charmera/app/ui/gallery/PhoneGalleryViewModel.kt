@@ -10,16 +10,31 @@ import com.charmera.app.data.media.PhoneMediaDateGroup
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
+import com.charmera.app.data.usb.CameraCleanupPlan
 import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import com.charmera.core.model.MediaType
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+sealed interface CameraCleanupUiState {
+  data object Idle : CameraCleanupUiState
+  data object Scanning : CameraCleanupUiState
+  data class ConfirmReady(val plan: CameraCleanupPlan) : CameraCleanupUiState
+  data class Cleaning(
+    val done: Int,
+    val total: Int,
+    val currentFileName: String,
+  ) : CameraCleanupUiState
+  data class Completed(val message: String) : CameraCleanupUiState
+  data class Error(val message: String) : CameraCleanupUiState
+}
 
 data class PhoneGalleryUiState(
   val usbState: UsbConnectionState = UsbConnectionState.Disconnected,
@@ -28,6 +43,7 @@ data class PhoneGalleryUiState(
   val cameraLabel: String? = null,
   val isLoadingGallery: Boolean = true,
   val allMedia: List<PhoneMediaItem> = emptyList(),
+  val cleanupState: CameraCleanupUiState = CameraCleanupUiState.Idle,
   val statusBannerMessage: String? = null,
   val errorMessage: String? = null,
 ) {
@@ -102,6 +118,105 @@ class PhoneGalleryViewModel(
 
   fun dismissBanner() {
     _uiState.update { it.copy(statusBannerMessage = null, errorMessage = null) }
+  }
+
+  fun prepareCleanup() {
+    if (_uiState.value.cleanupState is CameraCleanupUiState.Scanning ||
+      _uiState.value.cleanupState is CameraCleanupUiState.Cleaning
+    ) {
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(cleanupState = CameraCleanupUiState.Scanning) }
+      val syncedFingerprints = syncLedger.getSyncedLedgerMap().keys
+      val planResult = usbSession.planSyncedCleanup(syncedFingerprints)
+      planResult.fold(
+        onSuccess = { plan ->
+          if (plan.syncedItems.isEmpty()) {
+            val unsyncedNote = if (plan.unsyncedCount > 0) {
+              " ${plan.unsyncedCount} unsynced file(s) kept safe."
+            } else {
+              ""
+            }
+            _uiState.update {
+              it.copy(
+                cleanupState = CameraCleanupUiState.Completed(
+                  "No already-synced files to remove on Charmera.$unsyncedNote",
+                ),
+              )
+            }
+          } else {
+            _uiState.update { it.copy(cleanupState = CameraCleanupUiState.ConfirmReady(plan)) }
+          }
+        },
+        onFailure = { err ->
+          _uiState.update {
+            it.copy(
+              cleanupState = CameraCleanupUiState.Error(
+                err.message ?: "Unable to inspect Charmera files for cleanup.",
+              ),
+            )
+          }
+        },
+      )
+    }
+  }
+
+  fun confirmCleanup() {
+    val confirmState = _uiState.value.cleanupState as? CameraCleanupUiState.ConfirmReady ?: return
+    val itemsToDelete = confirmState.plan.syncedItems
+    if (itemsToDelete.isEmpty()) {
+      dismissCleanup()
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          cleanupState = CameraCleanupUiState.Cleaning(
+            done = 0,
+            total = itemsToDelete.size,
+            currentFileName = itemsToDelete.first().displayName,
+          ),
+        )
+      }
+      val execResult = usbSession.executeSyncedCleanup(itemsToDelete) { done, total, name ->
+        _uiState.update {
+          it.copy(
+            cleanupState = CameraCleanupUiState.Cleaning(
+              done = done,
+              total = total,
+              currentFileName = name,
+            ),
+          )
+        }
+      }
+      execResult.fold(
+        onSuccess = { report ->
+          val freedLabel = formatCleanupBytes(report.freedBytes)
+          val failSuffix = if (report.failedCount > 0) " (${report.failedCount} failed)" else ""
+          _uiState.update {
+            it.copy(
+              cleanupState = CameraCleanupUiState.Completed(
+                "Removed ${report.deletedCount} synced file(s) ($freedLabel freed)$failSuffix. Phone gallery untouched.",
+              ),
+            )
+          }
+        },
+        onFailure = { err ->
+          _uiState.update {
+            it.copy(
+              cleanupState = CameraCleanupUiState.Error(
+                err.message ?: "Cleanup interrupted. Keep Charmera connected and try again.",
+              ),
+            )
+          }
+        },
+      )
+    }
+  }
+
+  fun dismissCleanup() {
+    _uiState.update { it.copy(cleanupState = CameraCleanupUiState.Idle) }
   }
 
   fun onMediaDeletedInApp(item: PhoneMediaItem) {
@@ -188,6 +303,7 @@ class PhoneGalleryViewModel(
                   isCameraMounted = false,
                   isMountingCamera = false,
                   cameraLabel = null,
+                  cleanupState = CameraCleanupUiState.Idle,
                 )
               }
             }
@@ -235,5 +351,15 @@ class PhoneGalleryViewModel(
   override fun onCleared() {
     usbMonitor.stop()
     super.onCleared()
+  }
+}
+
+fun formatCleanupBytes(bytes: Long): String {
+  val b = bytes.coerceAtLeast(0L)
+  return when {
+    b >= 1_000_000_000L -> String.format(Locale.US, "%.2f GB", b / 1_000_000_000.0)
+    b >= 1_000_000L -> String.format(Locale.US, "%.1f MB", b / 1_000_000.0)
+    b >= 1_000L -> String.format(Locale.US, "%.0f KB", b / 1_000.0)
+    else -> "$b B"
   }
 }

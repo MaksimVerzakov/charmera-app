@@ -6,12 +6,18 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
+data class Fat32DirEntrySlot(
+  val lba: Long,
+  val byteOffset: Int,
+)
+
 data class Fat32FileEntry(
   val displayName: String,
   val relativePath: String,
   val sizeBytes: Long,
   val firstCluster: Long,
   val lastModifiedEpochMs: Long,
+  val dirEntrySlots: List<Fat32DirEntrySlot> = emptyList(),
 )
 
 sealed interface Fat32MountResult {
@@ -19,12 +25,19 @@ sealed interface Fat32MountResult {
   data class Failure(val reason: String) : Fat32MountResult
 }
 
+sealed interface Fat32DeleteResult {
+  data class Deleted(val freedClusters: Int) : Fat32DeleteResult
+  data class Failed(val reason: String) : Fat32DeleteResult
+}
+
 /**
- * Pure Kotlin Multiplatform, strictly read-only, bounds-checked FAT32 filesystem parser
- * built for Kodak Charmera microSD volumes over USB Mass Storage.
+ * Pure Kotlin Multiplatform, bounds-checked FAT32 filesystem driver built for Kodak Charmera
+ * microSD volumes over USB Mass Storage.
  *
  * Security hardening (SECURITY.md §1 & §4):
- * - Strictly read-only: operates solely on [ReadOnlyBlockDevice].
+ * - Normal scanning and streaming reads use only [ReadOnlyBlockDevice].
+ * - Opt-in [deleteFile] requires a [WritableBlockDevice], unlinks directory entries (`0xE5`) BEFORE
+ *   freeing FAT cluster chains across all FAT copies for crash safety, and updates FSInfo when valid.
  * - Rejects malformed BPB geometry, zero/non-power-of-2 cluster sizes, and integer overflows.
  * - Caps FAT chain traversal to prevent infinite loops on corrupted FAT tables.
  * - Sanitizes every filename via [CameraPathPolicy.isSafeName].
@@ -36,11 +49,13 @@ class Fat32FileSystem private constructor(
   private val bytesPerSector: Int,
   private val sectorsPerCluster: Int,
   private val reservedSectors: Int,
+  private val numFats: Int,
   private val sectorsPerFat: Long,
   private val fatStartLba: Long,
   private val dataStartLba: Long,
   private val rootCluster: Long,
   private val totalDataClusters: Long,
+  private val fsInfoSectorOffset: Int,
 ) {
   private val bytesPerCluster: Int = bytesPerSector * sectorsPerCluster
 
@@ -84,6 +99,7 @@ class Fat32FileSystem private constructor(
             sizeBytes = entry.sizeBytes,
             firstCluster = entry.firstCluster,
             lastModifiedEpochMs = entry.lastModifiedEpochMs,
+            dirEntrySlots = entry.dirEntrySlots,
           )
         }
       }
@@ -109,6 +125,122 @@ class Fat32FileSystem private constructor(
       clusterChain = chain,
       sizeBytes = entry.sizeBytes,
     )
+  }
+
+  /**
+   * Crash-safely deletes a single regular media file from FAT32 storage:
+   * 1. Marks the file's 8.3 and LFN directory entry slots as deleted (`0xE5`) FIRST.
+   * 2. Frees its cluster chain across all FAT copies (preserving upper 4 reserved bits).
+   * 3. Updates the FSInfo free-cluster counter if a valid FSInfo sector is present.
+   *
+   * Requires [device] to implement [WritableBlockDevice].
+   */
+  fun deleteFile(entry: Fat32FileEntry): Fat32DeleteResult {
+    val writable = device as? WritableBlockDevice
+      ?: return Fat32DeleteResult.Failed("Storage device is mounted read-only.")
+    if (!CameraPathPolicy.isSafeName(entry.displayName) || !isSupportedMedia(entry.displayName)) {
+      return Fat32DeleteResult.Failed("Refusing to delete unsupported or unsafe file '${entry.displayName}'.")
+    }
+    if (entry.dirEntrySlots.isEmpty()) {
+      return Fat32DeleteResult.Failed("Missing FAT32 directory slot metadata for '${entry.displayName}'.")
+    }
+
+    return runCatching {
+      // Resolve cluster chain BEFORE unlinking so we know exact clusters to reclaim.
+      val maxExpectedClusters = if (entry.sizeBytes <= 0L) {
+        0
+      } else {
+        ((entry.sizeBytes + bytesPerCluster - 1L) / bytesPerCluster.toLong()).toInt()
+          .coerceAtMost(MAX_FILE_CLUSTERS)
+      }
+      val clusterChain = if (entry.firstCluster >= 2L && maxExpectedClusters > 0) {
+        resolveClusterChain(entry.firstCluster, maxExpectedClusters)
+      } else {
+        LongArray(0)
+      }
+
+      // Step 1: Unlink directory entries FIRST (crash-safe: never leave live dir pointing to freed clusters)
+      val slotsByLba = entry.dirEntrySlots.groupBy { it.lba }
+      for ((lba, slots) in slotsByLba) {
+        require(lba >= dataStartLba) { "Refusing to modify non-data sector LBA $lba" }
+        val sector = ByteArray(bytesPerSector)
+        writable.readBlocks(lba, 1, sector, 0)
+        for (slot in slots) {
+          require(slot.byteOffset >= 0 && slot.byteOffset + 32 <= bytesPerSector && slot.byteOffset % 32 == 0) {
+            "Invalid FAT32 directory slot offset ${slot.byteOffset}"
+          }
+          sector[slot.byteOffset] = 0xE5.toByte()
+        }
+        writable.writeBlocks(lba, 1, sector, 0)
+      }
+
+      // Step 2: Free cluster chain across ALL FAT copies (batched per FAT sector)
+      val clustersByFatSector = LinkedHashMap<Long, MutableList<Int>>()
+      for (cluster in clusterChain) {
+        if (cluster < 2L || cluster >= 2L + totalDataClusters) continue
+        val fatOffsetBytes = cluster * 4L
+        val fatSectorIdx = fatOffsetBytes / bytesPerSector.toLong()
+        if (fatSectorIdx < 0L || fatSectorIdx >= sectorsPerFat) continue
+        val entryOffset = (fatOffsetBytes % bytesPerSector.toLong()).toInt()
+        clustersByFatSector.getOrPut(fatSectorIdx) { mutableListOf() }.add(entryOffset)
+      }
+
+      var freedClusters = 0
+      for ((fatSectorIdx, entryOffsets) in clustersByFatSector) {
+        val primaryFatLba = fatStartLba + fatSectorIdx
+        val sector = readFatSectorCached(primaryFatLba).copyOf()
+        for (entryOffset in entryOffsets) {
+          val oldRaw = readU32Le(sector, entryOffset)
+          // Preserve upper 4 reserved bits per Microsoft FAT32 specification; zero lower 28 bits.
+          val cleared = oldRaw and 0xF0000000L
+          writeU32Le(sector, entryOffset, cleared)
+          freedClusters++
+        }
+        fatSectorCache[primaryFatLba] = sector
+        for (fatCopy in 0 until numFats) {
+          val targetLba = fatStartLba + (fatCopy.toLong() * sectorsPerFat) + fatSectorIdx
+          writable.writeBlocks(targetLba, 1, sector, 0)
+        }
+      }
+
+      // Step 3: Update FSInfo free cluster count if present and valid
+      if (freedClusters > 0) {
+        updateFsInfoFreeCount(writable, freedClusters)
+      }
+
+      Fat32DeleteResult.Deleted(freedClusters = freedClusters)
+    }.getOrElse { err ->
+      Fat32DeleteResult.Failed(err.message ?: "Failed deleting '${entry.displayName}' from FAT32 volume.")
+    }
+  }
+
+  fun flushWrites() {
+    (device as? WritableBlockDevice)?.flush()
+  }
+
+  private fun updateFsInfoFreeCount(
+    writable: WritableBlockDevice,
+    freedClusters: Int,
+  ) {
+    if (fsInfoSectorOffset <= 0 || fsInfoSectorOffset >= reservedSectors) return
+    val fsInfoLba = partitionStartLba + fsInfoSectorOffset.toLong()
+    if (fsInfoLba <= 0L) return
+
+    runCatching {
+      val sector = ByteArray(bytesPerSector)
+      writable.readBlocks(fsInfoLba, 1, sector, 0)
+      val leadSig = readU32Le(sector, 0)
+      val structSig = readU32Le(sector, 484)
+      val trailSig = readU32Le(sector, 508)
+      if (leadSig != 0x41615252L || structSig != 0x61417272L || trailSig != 0xAA550000L) {
+        return
+      }
+      val currentFree = readU32Le(sector, 488)
+      if (currentFree == 0xFFFFFFFFL) return
+      val updatedFree = (currentFree + freedClusters.toLong()).coerceAtMost(totalDataClusters)
+      writeU32Le(sector, 488, updatedFree)
+      writable.writeBlocks(fsInfoLba, 1, sector, 0)
+    }
   }
 
   internal fun readCluster(cluster: Long, dest: ByteArray) {
@@ -172,6 +304,7 @@ class Fat32FileSystem private constructor(
     val firstCluster: Long,
     val sizeBytes: Long,
     val lastModifiedEpochMs: Long,
+    val dirEntrySlots: List<Fat32DirEntrySlot>,
   )
 
   private fun scanDirectoryRecursive(
@@ -205,6 +338,7 @@ class Fat32FileSystem private constructor(
           sizeBytes = entry.sizeBytes,
           firstCluster = entry.firstCluster,
           lastModifiedEpochMs = entry.lastModifiedEpochMs,
+          dirEntrySlots = entry.dirEntrySlots,
         )
       }
     }
@@ -215,11 +349,20 @@ class Fat32FileSystem private constructor(
     val clusterBuf = ByteArray(bytesPerCluster)
     val results = mutableListOf<RawDirEntry>()
     val pendingLfnParts = mutableListOf<Pair<Int, String>>()
+    val pendingLfnSlots = mutableListOf<Fat32DirEntrySlot>()
 
     for (cluster in chain) {
+      val clusterStartLba = clusterToLba(cluster)
       readCluster(cluster, clusterBuf)
       var offset = 0
       while (offset + 32 <= clusterBuf.size) {
+        val sectorInCluster = offset / bytesPerSector
+        val offsetInSector = offset % bytesPerSector
+        val currentSlot = Fat32DirEntrySlot(
+          lba = clusterStartLba + sectorInCluster.toLong(),
+          byteOffset = offsetInSector,
+        )
+
         val firstByte = clusterBuf[offset].toInt() and 0xFF
         if (firstByte == 0x00) {
           return results // End of directory table
@@ -227,6 +370,7 @@ class Fat32FileSystem private constructor(
         if (firstByte == 0xE5) {
           // Deleted entry
           pendingLfnParts.clear()
+          pendingLfnSlots.clear()
           offset += 32
           continue
         }
@@ -236,6 +380,7 @@ class Fat32FileSystem private constructor(
           val seq = firstByte and 0x1F
           val part = extractLfnSegment(clusterBuf, offset)
           pendingLfnParts += seq to part
+          pendingLfnSlots += currentSlot
           offset += 32
           continue
         }
@@ -243,19 +388,26 @@ class Fat32FileSystem private constructor(
         // Skip volume label entries
         if ((attr and ATTR_VOLUME_ID) != 0) {
           pendingLfnParts.clear()
+          pendingLfnSlots.clear()
           offset += 32
           continue
         }
 
         val shortName = parseShortName(clusterBuf, offset)
+        val entrySlots = buildList(pendingLfnSlots.size + 1) {
+          addAll(pendingLfnSlots)
+          add(currentSlot)
+        }
         val fullName = if (pendingLfnParts.isNotEmpty()) {
           val assembled = pendingLfnParts
             .sortedBy { it.first }
             .joinToString("") { it.second }
             .trimEnd('\u0000', ' ')
           pendingLfnParts.clear()
+          pendingLfnSlots.clear()
           assembled.ifBlank { shortName }
         } else {
+          pendingLfnSlots.clear()
           shortName
         }
 
@@ -282,6 +434,7 @@ class Fat32FileSystem private constructor(
             firstCluster = firstCluster,
             sizeBytes = sizeBytes,
             lastModifiedEpochMs = epochMs,
+            dirEntrySlots = entrySlots,
           )
         }
 
@@ -367,6 +520,7 @@ class Fat32FileSystem private constructor(
       val totalSectors32 = readU32Le(vbr, 32)
       val fatSize32 = readU32Le(vbr, 36)
       val rootCluster = readU32Le(vbr, 44)
+      val fsInfoSectorOffset = readU16Le(vbr, 48)
 
       if (bytesPerSector != device.blockSizeBytes) {
         return Fat32MountResult.Failure("FAT32 sector size ($bytesPerSector) does not match USB block size (${device.blockSizeBytes}).")
@@ -410,11 +564,13 @@ class Fat32FileSystem private constructor(
           bytesPerSector = bytesPerSector,
           sectorsPerCluster = sectorsPerCluster,
           reservedSectors = reservedSectors,
+          numFats = numFats,
           sectorsPerFat = sectorsPerFat,
           fatStartLba = fatStartLba,
           dataStartLba = dataStartLba,
           rootCluster = rootCluster,
           totalDataClusters = totalClusters,
+          fsInfoSectorOffset = fsInfoSectorOffset,
         ),
       )
     }
@@ -486,6 +642,13 @@ class Fat32FileSystem private constructor(
         ((buf[offset + 1].toLong() and 0xFFL) shl 8) or
         ((buf[offset + 2].toLong() and 0xFFL) shl 16) or
         ((buf[offset + 3].toLong() and 0xFFL) shl 24)
+
+    private fun writeU32Le(buf: ByteArray, offset: Int, value: Long) {
+      buf[offset] = (value and 0xFFL).toByte()
+      buf[offset + 1] = ((value ushr 8) and 0xFFL).toByte()
+      buf[offset + 2] = ((value ushr 16) and 0xFFL).toByte()
+      buf[offset + 3] = ((value ushr 24) and 0xFFL).toByte()
+    }
   }
 }
 

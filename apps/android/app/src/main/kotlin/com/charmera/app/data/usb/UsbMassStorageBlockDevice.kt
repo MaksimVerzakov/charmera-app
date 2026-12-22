@@ -6,21 +6,17 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
-import com.charmera.core.fat32.ReadOnlyBlockDevice
+import com.charmera.core.fat32.WritableBlockDevice
 import java.io.Closeable
 import java.io.IOException
 
 /**
- * Strictly read-only USB Mass Storage Bulk-Only Transport (BOT) SCSI block driver (SECURITY.md §1).
+ * USB Mass Storage Bulk-Only Transport (BOT) SCSI block driver (SECURITY.md §1).
  *
- * Only implements 5 read-only SCSI opcodes:
- * - TEST UNIT READY (0x00)
- * - REQUEST SENSE (0x03)
- * - INQUIRY (0x12)
- * - READ CAPACITY (10) (0x25)
- * - READ (10) (0x28)
- *
- * Intentionally omits all SCSI write/erase/format commands so camera storage can NEVER be modified.
+ * Normal browsing and one-way sync use only read-only opcodes (`INQUIRY`, `TEST UNIT READY`,
+ * `REQUEST SENSE`, `READ CAPACITY (10)`, `READ (10)`). Bounded `WRITE (10)` (`0x2A`) and
+ * `SYNCHRONIZE CACHE (10)` (`0x35`) are invoked exclusively by user-confirmed cleanup of
+ * already-synced FAT32 files and refuse LBA 0 (MBR) writes.
  */
 class UsbMassStorageBlockDevice private constructor(
   private val connection: UsbDeviceConnection,
@@ -30,7 +26,7 @@ class UsbMassStorageBlockDevice private constructor(
   override val blockSizeBytes: Int,
   override val blockCount: Long,
   val inquiryLabel: String,
-) : ReadOnlyBlockDevice, Closeable {
+) : WritableBlockDevice, Closeable {
 
   private var tagCounter: Int = 1
   private var closed: Boolean = false
@@ -75,6 +71,117 @@ class UsbMassStorageBlockDevice private constructor(
     }
 
     return totalRead
+  }
+
+  @Synchronized
+  override fun writeBlocks(
+    startLba: Long,
+    blockCount: Int,
+    src: ByteArray,
+    srcOffset: Int,
+  ) {
+    if (closed) throw IOException("USB camera connection closed.")
+    if (blockCount <= 0) return
+    if (startLba <= 0L) {
+      throw IOException("SECURITY.md §1: Refusing to write protected MBR block LBA $startLba.")
+    }
+    if (startLba + blockCount.toLong() > this.blockCount) {
+      throw IOException("Requested write LBA range [$startLba, ${startLba + blockCount}) out of bounds (${this.blockCount}).")
+    }
+
+    var remainingBlocks = blockCount
+    var currentLba = startLba
+    var currentOffset = srcOffset
+
+    while (remainingBlocks > 0) {
+      val chunkBlocks = remainingBlocks.coerceAtMost(MAX_WRITE_BLOCKS_PER_TRANSFER)
+      val chunkBytes = chunkBlocks * blockSizeBytes
+
+      val cdb = ByteArray(10)
+      cdb[0] = SCSI_OP_WRITE_10.toByte()
+      writeBe32(cdb, 2, currentLba)
+      writeBe16(cdb, 7, chunkBlocks)
+
+      executeScsiWriteWithRetry(
+        cdb = cdb,
+        src = src,
+        srcOffset = currentOffset,
+        totalBytes = chunkBytes,
+      )
+      currentLba += chunkBlocks.toLong()
+      currentOffset += chunkBytes
+      remainingBlocks -= chunkBlocks
+    }
+  }
+
+  @Synchronized
+  override fun flush() {
+    if (closed) return
+    // Best-effort SYNCHRONIZE CACHE (10); some Generalplus bridges ignore it cleanly.
+    val syncCdb = ByteArray(10).apply { this[0] = SCSI_OP_SYNCHRONIZE_CACHE_10.toByte() }
+    runCatching { executeScsiRead(syncCdb, ByteArray(0), 0, 0) }
+  }
+
+  private fun executeScsiWriteWithRetry(
+    cdb: ByteArray,
+    src: ByteArray,
+    srcOffset: Int,
+    totalBytes: Int,
+  ) {
+    var lastErr: Throwable? = null
+    for (attempt in 0 until 2) {
+      try {
+        executeScsiWrite(cdb, src, srcOffset, totalBytes)
+        return
+      } catch (t: Throwable) {
+        lastErr = t
+        if (attempt == 0) {
+          performBotResetRecovery()
+        }
+      }
+    }
+    throw IOException("USB SCSI write failed: ${lastErr?.message}", lastErr)
+  }
+
+  private fun executeScsiWrite(
+    cdb: ByteArray,
+    src: ByteArray,
+    srcOffset: Int,
+    totalBytes: Int,
+  ) {
+    val tag = ++tagCounter
+    val cbw = buildCbw(tag = tag, dataLength = totalBytes, directionIn = false, cdb = cdb)
+
+    val sentCbw = connection.bulkTransfer(bulkOut, cbw, cbw.size, USB_TIMEOUT_MS)
+    if (sentCbw != cbw.size) {
+      throw IOException("USB write CBW send failed ($sentCbw/${cbw.size})")
+    }
+
+    var written = 0
+    if (totalBytes > 0) {
+      val chunkBuf = ByteArray(totalBytes.coerceAtMost(MAX_BULK_CHUNK_BYTES))
+      while (written < totalBytes) {
+        val toSend = (totalBytes - written).coerceAtMost(chunkBuf.size)
+        src.copyInto(chunkBuf, destinationOffset = 0, startIndex = srcOffset + written, endIndex = srcOffset + written + toSend)
+        val n = connection.bulkTransfer(bulkOut, chunkBuf, toSend, USB_TIMEOUT_MS)
+        if (n < 0) {
+          clearEndpointHalt(bulkOut)
+          throw IOException("USB bulk OUT write stalled at $written/$totalBytes")
+        }
+        if (n == 0) throw IOException("USB bulk OUT write returned 0 bytes")
+        written += n
+      }
+    }
+
+    val csw = readCsw(tag)
+    val status = csw[12].toInt() and 0xFF
+    if (status == CSW_STATUS_PHASE_ERROR) {
+      performBotResetRecovery()
+      throw IOException("USB BOT write phase error")
+    }
+    if (status != CSW_STATUS_PASSED) {
+      throw ScsiCheckConditionException("SCSI write status=$status")
+    }
   }
 
   private fun executeScsiReadWithRetry(
@@ -204,15 +311,18 @@ class UsbMassStorageBlockDevice private constructor(
     private const val CSW_STATUS_PASSED = 0x00
     private const val CSW_STATUS_PHASE_ERROR = 0x02
 
-    // Strictly read-only SCSI opcodes
+    // SCSI opcodes (read-only + bounded WRITE(10) / SYNCHRONIZE CACHE(10) for user-confirmed cleanup)
     private const val SCSI_OP_TEST_UNIT_READY = 0x00
     private const val SCSI_OP_REQUEST_SENSE = 0x03
     private const val SCSI_OP_INQUIRY = 0x12
     private const val SCSI_OP_READ_CAPACITY_10 = 0x25
     private const val SCSI_OP_READ_10 = 0x28
+    private const val SCSI_OP_WRITE_10 = 0x2A
+    private const val SCSI_OP_SYNCHRONIZE_CACHE_10 = 0x35
 
     private const val USB_TIMEOUT_MS = 5_000
     private const val MAX_BLOCKS_PER_TRANSFER = 64 // 32 KB per SCSI READ(10) for Generalplus stability
+    private const val MAX_WRITE_BLOCKS_PER_TRANSFER = 32 // 16 KB per SCSI WRITE(10)
     private const val MAX_BULK_CHUNK_BYTES = 16 * 1024
 
     fun openReadOnly(

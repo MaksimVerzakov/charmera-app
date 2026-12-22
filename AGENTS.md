@@ -74,7 +74,7 @@
 
 ## 6. Security & Media Data Safety (Read `SECURITY.md`)
 
-- **Camera Volume Is Strictly Read-Only:** Never write, rename, or delete files on the Kodak Charmera / microSD volume. One-way sync must never delete phone media if the camera is empty or cleared.
+- **Camera Storage Safety:** Browsing and One-Way Auto-Sync remain strictly read-only. Only the explicit user-confirmed **"Clean up Charmera"** action in Settings may delete already-synced files (verified via `SyncLedgerDatabase` SHA-256 fingerprints) over FAT32, never touching unsynced camera files or LBA 0 (MBR). One-way sync must never delete phone media if the camera is empty or cleared.
 - **Offline-First / Zero Telemetry:** Do not add `android.permission.INTERNET`, analytics SDKs, or network calls without explicit user approval and an update to `SECURITY.md` and the Play Store Privacy Policy.
 - **Untrusted USB Media Hardening:** Treat every JPEG, EXIF block, and RIFF/AVI file from FAT32 USB storage as untrusted binary input. Enforce strict bounds checks, integer-overflow guards, and path-traversal sanitization (`..`, absolute paths).
 - **Atomic Phone Writes:** Always commit `MediaStore` writes using `IS_PENDING = 1` → write & flush → `IS_PENDING = 0`, deleting pending rows on failure or USB disconnect.

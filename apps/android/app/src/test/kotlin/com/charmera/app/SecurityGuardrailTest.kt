@@ -117,7 +117,7 @@ class SecurityGuardrailTest {
   }
 
   @Test
-  fun usbMassStorageDriverIsStrictlyReadOnlyWithZeroWriteOpcodes() {
+  fun usbMassStorageDriverProtectsMbrAndSyncRemainsReadOnly() {
     val blockDevice = File(
       findRepoRoot(),
       "apps/android/app/src/main/kotlin/com/charmera/app/data/usb/UsbMassStorageBlockDevice.kt",
@@ -126,9 +126,16 @@ class SecurityGuardrailTest {
       findRepoRoot(),
       "packages/charmera-core/src/commonMain/kotlin/com/charmera/core/fat32/ReadOnlyBlockDevice.kt",
     ).readText()
+    val syncEngine = File(
+      findRepoRoot(),
+      "apps/android/app/src/main/kotlin/com/charmera/app/data/sync/OneWaySyncEngine.kt",
+    ).readText()
 
-    assertFalse("SECURITY.md §1 violation: SCSI WRITE(10) 0x2A forbidden", blockDevice.contains("0x2A") || blockDevice.contains("0x2a"))
     assertFalse("SECURITY.md §1 violation: SCSI WRITE(16) 0x8A forbidden", blockDevice.contains("0x8A") || blockDevice.contains("0x8a"))
+    assertFalse("SECURITY.md §1 violation: SCSI FORMAT UNIT 0x04 forbidden", blockDevice.contains("SCSI_OP_FORMAT_UNIT"))
+    assertTrue("SECURITY.md §1: USB block device must reject LBA 0 (MBR) writes", blockDevice.contains("if (startLba <= 0L)"))
     assertFalse("SECURITY.md §1 violation: ReadOnlyBlockDevice must never expose write()", blockInterface.contains("fun write"))
+    assertFalse("SECURITY.md §1 violation: OneWaySyncEngine must never call deleteFile", syncEngine.contains("deleteFile"))
+    assertFalse("SECURITY.md §1 violation: OneWaySyncEngine must never call executeSyncedCleanup", syncEngine.contains("executeSyncedCleanup"))
   }
 }

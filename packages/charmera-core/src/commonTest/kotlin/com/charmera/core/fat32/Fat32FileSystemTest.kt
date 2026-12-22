@@ -9,7 +9,7 @@ import kotlinx.datetime.TimeZone
 
 class Fat32FileSystemTest {
 
-  private class InMemoryBlockDevice(
+  private class InMemoryReadOnlyBlockDevice(
     private val image: ByteArray,
     override val blockSizeBytes: Int = 512,
   ) : ReadOnlyBlockDevice {
@@ -23,13 +23,39 @@ class Fat32FileSystemTest {
     }
   }
 
+  private class InMemoryWritableBlockDevice(
+    val image: ByteArray,
+    override val blockSizeBytes: Int = 512,
+  ) : WritableBlockDevice {
+    var flushedCount: Int = 0
+    override val blockCount: Long = (image.size / blockSizeBytes).toLong()
+
+    override fun readBlocks(startLba: Long, blockCount: Int, dest: ByteArray, destOffset: Int): Int {
+      val byteOffset = (startLba * blockSizeBytes).toInt()
+      val len = blockCount * blockSizeBytes
+      image.copyInto(dest, destinationOffset = destOffset, startIndex = byteOffset, endIndex = byteOffset + len)
+      return len
+    }
+
+    override fun writeBlocks(startLba: Long, blockCount: Int, src: ByteArray, srcOffset: Int) {
+      require(startLba > 0L) { "Refusing to overwrite MBR at LBA 0" }
+      val byteOffset = (startLba * blockSizeBytes).toInt()
+      val len = blockCount * blockSizeBytes
+      src.copyInto(image, destinationOffset = byteOffset, startIndex = srcOffset, endIndex = srcOffset + len)
+    }
+
+    override fun flush() {
+      flushedCount++
+    }
+  }
+
   @Test
   fun mountsMbrFat32ScansDcimAndStreamsMultiClusterFiles() {
     val photoPayload = ByteArray(1200) { idx -> ((idx * 37) and 0xFF).toByte() } // Spans 3 clusters (512B/cluster)
     val videoPayload = ByteArray(700) { idx -> ((idx * 13 + 7) and 0xFF).toByte() } // Spans 2 clusters
     val img = buildSyntheticCharmeraFat32Image(photoPayload, videoPayload)
 
-    val mountResult = Fat32FileSystem.mount(InMemoryBlockDevice(img))
+    val mountResult = Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(img))
     val fs = assertIs<Fat32MountResult.Success>(mountResult).fileSystem
     assertEquals("CHARMERA", fs.volumeLabel)
 
@@ -56,20 +82,73 @@ class Fat32FileSystemTest {
   }
 
   @Test
+  fun deletesOnlyTargetedFileAcrossBothFatsUpdatesFsInfoAndPreservesRemainingFiles() {
+    val photoPayload = ByteArray(1200) { idx -> ((idx * 37) and 0xFF).toByte() } // 3 clusters (4, 5, 6)
+    val videoPayload = ByteArray(700) { idx -> ((idx * 13 + 7) and 0xFF).toByte() } // 2 clusters (7, 8)
+    val img = buildSyntheticCharmeraFat32Image(photoPayload, videoPayload, numFats = 2, initialFreeClusters = 40L)
+    val dev = InMemoryWritableBlockDevice(img)
+
+    val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(dev)).fileSystem
+    val beforeItems = fs.scanCameraMedia(TimeZone.UTC)
+    assertEquals(2, beforeItems.size)
+
+    val syncedPhoto = beforeItems.first { it.displayName == "PICT0000.jpg" }
+    val delResult = fs.deleteFile(syncedPhoto)
+    val deleted = assertIs<Fat32DeleteResult.Deleted>(delResult)
+    assertEquals(3, deleted.freedClusters)
+    fs.flushWrites()
+    assertEquals(1, dev.flushedCount)
+
+    // Verify FAT1 and FAT2 both cleared clusters 4, 5, 6 while leaving video clusters 7, 8 intact
+    val fat1Base = (2 + 2) * 512
+    val fat2Base = (2 + 2 + 2) * 512
+    for (cluster in 4..6) {
+      assertEquals(0L, readU32Le(dev.image, fat1Base + cluster * 4) and 0x0FFFFFFFL)
+      assertEquals(0L, readU32Le(dev.image, fat2Base + cluster * 4) and 0x0FFFFFFFL)
+    }
+    assertEquals(8L, readU32Le(dev.image, fat1Base + 7 * 4) and 0x0FFFFFFFL)
+    assertEquals(8L, readU32Le(dev.image, fat2Base + 7 * 4) and 0x0FFFFFFFL)
+
+    // Verify FSInfo free count increased from 40 -> 43
+    val fsInfoBase = (2 + 1) * 512
+    assertEquals(43L, readU32Le(dev.image, fsInfoBase + 488))
+
+    // Remount from scratch and confirm only unsynced MOVI0004.avi remains, 100% intact
+    val remounted = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(dev.image))).fileSystem
+    val afterItems = remounted.scanCameraMedia(TimeZone.UTC)
+    assertEquals(listOf("MOVI0004.avi"), afterItems.map { it.displayName })
+
+    val remainingVideo = afterItems.single()
+    val readVideo = ByteArray(videoPayload.size)
+    assertEquals(videoPayload.size, remounted.openFile(remainingVideo).readAt(0L, readVideo, 0, videoPayload.size))
+    assertContentEquals(videoPayload, readVideo)
+  }
+
+  @Test
+  fun refusesDeleteWhenMountedReadOnly() {
+    val img = buildSyntheticCharmeraFat32Image(ByteArray(300) { 1 }, ByteArray(300) { 2 })
+    val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(img))).fileSystem
+    val photo = fs.scanCameraMedia(TimeZone.UTC).first()
+    val res = fs.deleteFile(photo)
+    assertIs<Fat32DeleteResult.Failed>(res)
+  }
+
+  @Test
   fun rejectsCorruptBootSignatureCleanly() {
     val blank = ByteArray(512 * 16)
-    val result = Fat32FileSystem.mount(InMemoryBlockDevice(blank))
+    val result = Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(blank))
     assertIs<Fat32MountResult.Failure>(result)
   }
 
   private fun buildSyntheticCharmeraFat32Image(
     photoBytes: ByteArray,
     videoBytes: ByteArray,
+    numFats: Int = 1,
+    initialFreeClusters: Long? = null,
   ): ByteArray {
     val sectorSize = 512
     val partStartLba = 2
     val reservedSectors = 2
-    val numFats = 1
     val sectorsPerFat = 2
     val totalPartSectors = 64
     val totalSectors = partStartLba + totalPartSectors
@@ -92,15 +171,28 @@ class Fat32FileSystemTest {
     writeU32Le(img, vbr + 32, totalPartSectors.toLong())
     writeU32Le(img, vbr + 36, sectorsPerFat.toLong())
     writeU32Le(img, vbr + 44, 2L) // rootCluster = 2
+    if (initialFreeClusters != null) {
+      writeU16Le(img, vbr + 48, 1) // FSInfo at sector offset 1
+      val fsInfo = (partStartLba + 1) * sectorSize
+      writeU32Le(img, fsInfo + 0, 0x41615252L)
+      writeU32Le(img, fsInfo + 484, 0x61417272L)
+      writeU32Le(img, fsInfo + 488, initialFreeClusters)
+      writeU32Le(img, fsInfo + 508, 0xAA550000L)
+    }
     "CHARMERA   ".encodeToByteArray().copyInto(img, vbr + 71)
     img[vbr + 510] = 0x55
     img[vbr + 511] = 0xAA.toByte()
 
-    // 3. FAT table at LBA (partStartLba + reservedSectors) = LBA 4
-    val fatBase = (partStartLba + reservedSectors) * sectorSize
-    val dataBaseLba = partStartLba + reservedSectors + sectorsPerFat // LBA 6 (cluster 2)
+    // 3. FAT tables starting at LBA (partStartLba + reservedSectors) = LBA 4
+    val fatBaseLba = partStartLba + reservedSectors
+    val dataBaseLba = fatBaseLba + (numFats * sectorsPerFat)
 
-    fun setFat(cluster: Int, value: Long) = writeU32Le(img, fatBase + cluster * 4, value)
+    fun setFat(cluster: Int, value: Long) {
+      for (fatCopy in 0 until numFats) {
+        val base = (fatBaseLba + fatCopy * sectorsPerFat) * sectorSize
+        writeU32Le(img, base + cluster * 4, value)
+      }
+    }
     fun clusterOffset(cluster: Int): Int = (dataBaseLba + (cluster - 2)) * sectorSize
 
     setFat(0, 0x0FFFFFF8L)
@@ -155,12 +247,12 @@ class Fat32FileSystemTest {
     )
 
     // Write file payloads across clusters
-    photoBytes.copyInto(img, clusterOffset(4), 0, 512)
-    photoBytes.copyInto(img, clusterOffset(5), 512, 1024)
-    photoBytes.copyInto(img, clusterOffset(6), 1024, photoBytes.size)
+    photoBytes.copyInto(img, clusterOffset(4), 0, photoBytes.size.coerceAtMost(512))
+    if (photoBytes.size > 512) photoBytes.copyInto(img, clusterOffset(5), 512, photoBytes.size.coerceAtMost(1024))
+    if (photoBytes.size > 1024) photoBytes.copyInto(img, clusterOffset(6), 1024, photoBytes.size)
 
-    videoBytes.copyInto(img, clusterOffset(7), 0, 512)
-    videoBytes.copyInto(img, clusterOffset(8), 512, videoBytes.size)
+    videoBytes.copyInto(img, clusterOffset(7), 0, videoBytes.size.coerceAtMost(512))
+    if (videoBytes.size > 512) videoBytes.copyInto(img, clusterOffset(8), 512, videoBytes.size)
 
     return img
   }
@@ -205,4 +297,10 @@ class Fat32FileSystemTest {
     buf[offset + 2] = ((value ushr 16) and 0xFFL).toByte()
     buf[offset + 3] = ((value ushr 24) and 0xFFL).toByte()
   }
+
+  private fun readU32Le(buf: ByteArray, offset: Int): Long =
+    (buf[offset].toLong() and 0xFFL) or
+      ((buf[offset + 1].toLong() and 0xFFL) shl 8) or
+      ((buf[offset + 2].toLong() and 0xFFL) shl 16) or
+      ((buf[offset + 3].toLong() and 0xFFL) shl 24)
 }

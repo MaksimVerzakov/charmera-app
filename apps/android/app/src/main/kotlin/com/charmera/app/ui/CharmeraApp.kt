@@ -41,6 +41,7 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
 import com.charmera.app.data.sync.SyncSettings
+import com.charmera.app.data.usb.CameraCleanupPlan
 import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraDeviceIcon
@@ -51,6 +52,7 @@ import com.charmera.app.ui.components.CharmeraTopBar
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.components.SpecRow
 import com.charmera.app.ui.components.StatusBadgeTone
+import com.charmera.app.ui.gallery.CameraCleanupUiState
 import com.charmera.app.ui.gallery.PhoneGalleryScreen
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.gallery.PhoneGalleryViewModel
@@ -61,6 +63,7 @@ import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.app.ui.viewer.MediaViewerOverlay
+import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaType
 
 @Composable
@@ -78,7 +81,6 @@ fun CharmeraApp(
   var viewerItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
   var pendingDeleteItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
   var legacyDeleteConfirmItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
-  var cleanupNotice by remember { mutableStateOf<String?>(null) }
 
   val permissionsLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -128,15 +130,14 @@ fun CharmeraApp(
     thumbnailLoader = galleryViewModel.thumbnailLoader,
     appVersionName = appVersionName,
     selectedEdition = uiPrefs.selectedEdition,
-    cleanupNotice = cleanupNotice,
     viewedItem = viewerItem,
     onSelectEdition = appPrefs::setEdition,
     onConnectCamera = galleryViewModel::connectCamera,
     onSyncNow = syncViewModel::startSyncNow,
     onCancelSync = syncViewModel::cancelSync,
-    onCleanUpCharmera = {
-      cleanupNotice = "USB card cleanup for synced files is coming in the next update. No files were deleted from your Charmera."
-    },
+    onCleanUpCharmera = galleryViewModel::prepareCleanup,
+    onConfirmCleanUp = galleryViewModel::confirmCleanup,
+    onDismissCleanUp = galleryViewModel::dismissCleanup,
     onDismissBanner = galleryViewModel::dismissBanner,
     onItemClick = { item -> viewerItem = item },
     onCloseViewer = { viewerItem = null },
@@ -213,12 +214,13 @@ fun CharmeraAppShell(
   initialShowSettings: Boolean = false,
   viewedItem: PhoneMediaItem? = null,
   selectedEdition: BlindBoxEdition? = null,
-  cleanupNotice: String? = null,
   onSelectEdition: ((BlindBoxEdition) -> Unit)? = null,
   onConnectCamera: () -> Unit = {},
   onSyncNow: () -> Unit = {},
   onCancelSync: () -> Unit = {},
   onCleanUpCharmera: () -> Unit = {},
+  onConfirmCleanUp: () -> Unit = {},
+  onDismissCleanUp: () -> Unit = {},
   onDismissBanner: () -> Unit = {},
   onItemClick: (PhoneMediaItem) -> Unit = {},
   onCloseViewer: () -> Unit = {},
@@ -286,7 +288,7 @@ fun CharmeraAppShell(
           syncState = syncState,
           isDeviceConnected = galleryState.isDeviceConnected,
           appVersionName = appVersionName,
-          cleanupNotice = cleanupNotice,
+          cleanupState = galleryState.cleanupState,
           onSelectEdition = { edition ->
             previewEdition = edition
             onSelectEdition?.invoke(edition)
@@ -294,6 +296,8 @@ fun CharmeraAppShell(
           onSyncNow = onSyncNow,
           onCancelSync = onCancelSync,
           onCleanUpCharmera = onCleanUpCharmera,
+          onConfirmCleanUp = onConfirmCleanUp,
+          onDismissCleanUp = onDismissCleanUp,
           onClose = { showSettings = false },
         )
       }
@@ -423,7 +427,67 @@ fun SettingsSheetPreview() {
       ),
       hasConnectedCamera = true,
     ),
-    appVersionName = "0.11.0",
+    appVersionName = "0.12.0",
+    initialShowSettings = true,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsCleanupConfirmPreview() {
+  val sampleItems = List(8) { idx ->
+    CameraMediaItem(
+      id = "usb:$idx",
+      displayName = "PICT000$idx.jpg",
+      relativePath = "DCIM/PICT000$idx.jpg",
+      uriString = "charmera-usb:///DCIM/PICT000$idx.jpg",
+      type = MediaType.Photo,
+      sizeBytes = 480_000L,
+      lastModifiedEpochMs = 1797970000000L,
+      isSynced = true,
+    )
+  }
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+      cleanupState = CameraCleanupUiState.ConfirmReady(
+        plan = CameraCleanupPlan(
+          syncedItems = sampleItems,
+          unsyncedCount = 2,
+          reclaimableBytes = 14_800_000L,
+        ),
+      ),
+    ),
+    syncState = SyncUiState(
+      settings = SyncSettings(
+        lastSyncSummary = "Synced 8 photo(s) · 2 new on card",
+      ),
+      hasConnectedCamera = true,
+    ),
+    appVersionName = "0.12.0",
+    initialShowSettings = true,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsCleanupDonePreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+      cleanupState = CameraCleanupUiState.Completed(
+        message = "Removed 8 synced file(s) (14.8 MB freed). Phone gallery untouched.",
+      ),
+    ),
+    syncState = SyncUiState(
+      settings = SyncSettings(
+        lastSyncSummary = "Synced 8 photo(s)",
+      ),
+      hasConnectedCamera = true,
+    ),
+    appVersionName = "0.12.0",
     initialShowSettings = true,
   )
 }

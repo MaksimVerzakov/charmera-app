@@ -4,15 +4,29 @@ import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import com.charmera.core.avi.RandomAccessByteSource
+import com.charmera.core.fat32.Fat32DeleteResult
 import com.charmera.core.fat32.Fat32FileEntry
 import com.charmera.core.fat32.Fat32FileSystem
 import com.charmera.core.fat32.Fat32MountResult
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.scanner.CameraPathPolicy
+import com.charmera.core.sync.ContentFingerprinter
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+data class CameraCleanupPlan(
+  val syncedItems: List<CameraMediaItem>,
+  val unsyncedCount: Int,
+  val reclaimableBytes: Long,
+)
+
+data class CameraCleanupResult(
+  val deletedCount: Int,
+  val failedCount: Int,
+  val freedBytes: Long,
+)
 
 /**
  * Application-scoped manager for the active strictly read-only USB Mass Storage session.
@@ -127,6 +141,107 @@ class UsbMassStorageSessionManager private constructor(
   fun openReadOnlyInputStream(relativePath: String): InputStream? {
     val source = openReadOnlyByteSource(relativePath) ?: return null
     return RandomAccessInputStream(source)
+  }
+
+  /**
+   * Computes which files currently on the mounted Charmera SD card are verified present in
+   * [syncedFingerprints] so user-confirmed cleanup NEVER deletes unsynced shots.
+   */
+  suspend fun planSyncedCleanup(
+    syncedFingerprints: Set<String>,
+  ): Result<CameraCleanupPlan> = withContext(Dispatchers.IO) {
+    val session = synchronized(sessionLock) { activeSession }
+      ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
+
+    runCatching {
+      val syncedItems = mutableListOf<CameraMediaItem>()
+      var unsyncedCount = 0
+      var reclaimableBytes = 0L
+
+      for (item in session.items) {
+        val entry = session.entriesByPath[item.relativePath] ?: continue
+        val fp = synchronized(session.fileSystem) {
+          val src = session.fileSystem.openFile(entry)
+          ContentFingerprinter.fingerprint(src)
+        }
+        if (fp in syncedFingerprints) {
+          syncedItems += item
+          reclaimableBytes += item.sizeBytes
+        } else {
+          unsyncedCount++
+        }
+      }
+
+      CameraCleanupPlan(
+        syncedItems = syncedItems,
+        unsyncedCount = unsyncedCount,
+        reclaimableBytes = reclaimableBytes,
+      )
+    }
+  }
+
+  /**
+   * Deletes ONLY the explicitly confirmed [itemsToDelete] from the mounted FAT32 Charmera volume,
+   * flushing sectors and refreshing the in-memory session directory cache afterward.
+   */
+  suspend fun executeSyncedCleanup(
+    itemsToDelete: List<CameraMediaItem>,
+    onProgress: (done: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> },
+  ): Result<CameraCleanupResult> = withContext(Dispatchers.IO) {
+    val session = synchronized(sessionLock) { activeSession }
+      ?: return@withContext Result.failure(IllegalStateException("Charmera disconnected before cleanup started."))
+
+    runCatching {
+      var deletedCount = 0
+      var failedCount = 0
+      var freedBytes = 0L
+      val deletedPaths = HashSet<String>()
+
+      itemsToDelete.forEachIndexed { idx, item ->
+        onProgress(idx, itemsToDelete.size, item.displayName)
+        val entry = session.entriesByPath[item.relativePath]
+        if (entry == null) {
+          failedCount++
+          return@forEachIndexed
+        }
+        val outcome = synchronized(session.fileSystem) {
+          session.fileSystem.deleteFile(entry)
+        }
+        when (outcome) {
+          is Fat32DeleteResult.Deleted -> {
+            deletedCount++
+            freedBytes += item.sizeBytes
+            deletedPaths += item.relativePath
+          }
+          is Fat32DeleteResult.Failed -> failedCount++
+        }
+      }
+
+      synchronized(session.fileSystem) {
+        session.fileSystem.flushWrites()
+      }
+
+      // Refresh cached session list so remaining items stay accurate
+      if (deletedPaths.isNotEmpty()) {
+        synchronized(sessionLock) {
+          val current = activeSession
+          if (current != null && current.deviceId == session.deviceId) {
+            val remainingMap = current.entriesByPath.filterKeys { it !in deletedPaths }
+            val remainingItems = current.items.filterNot { it.relativePath in deletedPaths }
+            activeSession = current.copy(
+              entriesByPath = remainingMap,
+              items = remainingItems,
+            )
+          }
+        }
+      }
+
+      CameraCleanupResult(
+        deletedCount = deletedCount,
+        failedCount = failedCount,
+        freedBytes = freedBytes,
+      )
+    }
   }
 
   fun disconnect() {
