@@ -10,6 +10,9 @@ import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTypeSpecs
 import com.charmera.app.ui.theme.TypeScaleSpec
 import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -104,6 +107,36 @@ class DesignSystemGuardrailTest {
       assertTokenColor("editions.${edition.tokenKey}.headerBg", jsonObj["headerBg"]!!.jsonPrimitive.content, edition.headerBg)
       assertTokenColor("editions.${edition.tokenKey}.headerContent", jsonObj["headerContent"]!!.jsonPrimitive.content, edition.headerContent)
     }
+  }
+
+  @Test
+  fun allSevenBlindBoxEditionsMeetWcagAaContrast() {
+    assertEquals(7, BlindBoxEdition.entries.size)
+    for (edition in BlindBoxEdition.entries) {
+      val ratio = wcagContrastRatio(edition.headerBg, edition.headerContent)
+      assertTrue(
+        "BlindBoxEdition.${edition.name} (${edition.displayName}) contrast ratio %.2f:1 is below WCAG AA 4.5:1".format(ratio),
+        ratio >= 4.5,
+      )
+    }
+  }
+
+  private fun wcagContrastRatio(bg: Color, fg: Color): Double {
+    val l1 = relativeLuminance(bg)
+    val l2 = relativeLuminance(fg)
+    val lighter = max(l1, l2)
+    val darker = min(l1, l2)
+    return (lighter + 0.05) / (darker + 0.05)
+  }
+
+  private fun relativeLuminance(color: Color): Double {
+    fun linearize(channel: Float): Double {
+      val c = channel.toDouble()
+      return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * linearize(color.red) +
+      0.7152 * linearize(color.green) +
+      0.0722 * linearize(color.blue)
   }
 
   @Test

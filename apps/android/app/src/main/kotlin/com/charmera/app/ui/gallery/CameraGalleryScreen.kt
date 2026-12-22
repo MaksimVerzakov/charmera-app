@@ -100,10 +100,12 @@ fun CameraGalleryScreen(
   onInspectItem: (CameraMediaItem?) -> Unit,
   onSaveSingleItem: (CameraMediaItem) -> Unit,
   onSaveSelected: () -> Unit,
+  onSaveSelectedWithOffset: (Long) -> Unit,
   onDismissBanner: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
+  var showBatchDateOffsetSheet by remember { mutableStateOf(false) }
 
   Column(
     modifier = modifier
@@ -161,6 +163,7 @@ fun CameraGalleryScreen(
           onDisconnect = onDisconnect,
           onSelectAll = onSelectAll,
           onClearSelection = onClearSelection,
+          onFixDateSelected = { showBatchDateOffsetSheet = true },
           onSaveSelected = onSaveSelected,
         )
 
@@ -254,6 +257,24 @@ fun CameraGalleryScreen(
       )
     }
   }
+
+  val selectedItems = uiState.allItems.filter { it.id in uiState.selectedIds }
+  if (showBatchDateOffsetSheet && selectedItems.isNotEmpty()) {
+    ModalBottomSheet(
+      onDismissRequest = { showBatchDateOffsetSheet = false },
+      containerColor = colors.surfaceCanvas,
+      shape = CharmeraShapes.Panel,
+    ) {
+      BatchDateOffsetSheetContent(
+        selectedItems = selectedItems,
+        onApplyAndSave = { deltaMs ->
+          showBatchDateOffsetSheet = false
+          onSaveSelectedWithOffset(deltaMs)
+        },
+        onDismiss = { showBatchDateOffsetSheet = false },
+      )
+    }
+  }
 }
 
 @Composable
@@ -326,6 +347,7 @@ private fun ConnectedGalleryHeader(
   onDisconnect: () -> Unit,
   onSelectAll: () -> Unit,
   onClearSelection: () -> Unit,
+  onFixDateSelected: () -> Unit,
   onSaveSelected: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
@@ -338,47 +360,61 @@ private fun ConnectedGalleryHeader(
     verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
   ) {
     if (uiState.isSelectionMode) {
-      Row(
+      Column(
         modifier = Modifier
           .fillMaxWidth()
           .clip(CharmeraShapes.Panel)
           .background(colors.surfaceSpec)
           .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Panel)
           .padding(horizontal = CharmeraSpacing.Md, vertical = CharmeraSpacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          IconButton(onClick = onClearSelection) {
-            Icon(
-              imageVector = Icons.Outlined.Close,
-              contentDescription = "Clear selection",
-              tint = colors.inkPrimary,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+          ) {
+            IconButton(onClick = onClearSelection) {
+              Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = "Clear selection",
+                tint = colors.inkPrimary,
+              )
+            }
+            Text(
+              text = "${uiState.selectedIds.size} SELECTED",
+              style = CharmeraTheme.type.monoMeta,
+              color = colors.inkPrimary,
             )
           }
-          Text(
-            text = "${uiState.selectedIds.size} SELECTED",
-            style = CharmeraTheme.type.monoMeta,
-            color = colors.inkPrimary,
-          )
-        }
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-        ) {
           CharmeraPillButton(
             text = "All",
             onClick = onSelectAll,
             variant = CharmeraButtonVariant.Outlined,
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+        ) {
+          CharmeraPillButton(
+            text = "Fix Date",
+            onClick = onFixDateSelected,
+            enabled = !uiState.isImporting,
+            variant = CharmeraButtonVariant.Outlined,
+            modifier = Modifier.weight(1f),
           )
           CharmeraPillButton(
             text = if (uiState.isImporting) "Saving..." else "Save (${uiState.selectedIds.size})",
             onClick = onSaveSelected,
             enabled = !uiState.isImporting,
             variant = CharmeraButtonVariant.Primary,
+            modifier = Modifier.weight(1f),
           )
         }
       }
@@ -669,6 +705,7 @@ private fun MediaDetailSheetContent(
       }
 
       val dateSourceLabel = when (exifInspection?.resolvedDate?.source) {
+        CaptureDateSource.UserBatchOffset -> "Batch Date Offset"
         CaptureDateSource.ExifRepairedColon -> "EXIF Fixed (Extra Colon)"
         CaptureDateSource.ExifOriginal -> "EXIF Original"
         CaptureDateSource.Filename -> "Filename Timestamp"
@@ -793,6 +830,7 @@ fun ConnectedGalleryPreview() {
       onInspectItem = {},
       onSaveSingleItem = {},
       onSaveSelected = {},
+      onSaveSelectedWithOffset = {},
       onDismissBanner = {},
     )
   }
