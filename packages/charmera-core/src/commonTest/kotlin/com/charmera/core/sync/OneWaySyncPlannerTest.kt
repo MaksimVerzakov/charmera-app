@@ -83,4 +83,53 @@ class OneWaySyncPlannerTest {
     )
     assertEquals(1, reimportPlan.toImport.size)
   }
+
+  @Test
+  fun neverRestoresPhotosOrVideosDeletedExternallyViaGooglePhotosOrFilesApp() {
+    val deletedPhoto = item("PICT0010.jpg", 1_700_000_000_000L, "fp_photo_deleted_in_gphotos")
+    val deletedVideo = item("MOVI0011.avi", 1_700_000_060_000L, "fp_video_deleted_in_files")
+    val newPhoto = item("PICT0012.jpg", 1_700_000_120_000L, "fp_brand_new")
+
+    // Both deleted items remain permanently in the sync ledger even though MediaStore URIs no longer exist.
+    val ledger = mapOf(
+      "fp_photo_deleted_in_gphotos" to SyncedLedgerRecord("fp_photo_deleted_in_gphotos", "content://media/external/images/media/10"),
+      "fp_video_deleted_in_files" to SyncedLedgerRecord("fp_video_deleted_in_files", "content://media/external/video/media/11"),
+    )
+
+    val plan = OneWaySyncPlanner.plan(
+      cameraItems = listOf(deletedPhoto, deletedVideo, newPhoto),
+      syncedLedger = ledger,
+      skipDeletedFromPhone = true,
+      phoneUriExists = { false },
+    )
+
+    assertEquals(listOf("PICT0012.jpg"), plan.toImport.map { it.item.displayName })
+    assertEquals(2, plan.alreadySyncedCount)
+    assertEquals(2, plan.skippedPreviouslyDeletedCount)
+  }
+
+  @Test
+  fun tombstoneBlocksUntrackedDeletedItemButAllowsFutureShotAfterCardFormat() {
+    val dayMs = 86_400_000L
+    val originalShotTime = 1_797_970_000_000L
+    val deletedPreExistingPhoto = item("PICT0001.jpg", originalShotTime, "fp_untracked_1")
+    val deletedPreExistingVideo = item("MOVI0004.avi", originalShotTime + 5_000L, "fp_untracked_2")
+    val reusedNameDaysLater = item("PICT0001.jpg", originalShotTime + (5 * dayMs), "fp_new_after_format")
+
+    val tombstones = listOf(
+      DeletedMediaTombstone("PICT0001.jpg", MediaType.Photo, originalShotTime),
+      DeletedMediaTombstone("MOVI0004.mp4", MediaType.Video, originalShotTime + 5_000L),
+    )
+
+    val plan = OneWaySyncPlanner.plan(
+      cameraItems = listOf(deletedPreExistingPhoto, deletedPreExistingVideo, reusedNameDaysLater),
+      syncedLedger = emptyMap(),
+      skipDeletedFromPhone = true,
+      deletedTombstones = tombstones,
+    )
+
+    assertEquals(listOf("fp_new_after_format"), plan.toImport.map { it.fingerprint })
+    assertEquals(2, plan.alreadySyncedCount)
+    assertEquals(2, plan.skippedPreviouslyDeletedCount)
+  }
 }

@@ -62,8 +62,6 @@ class OneWaySyncEngine(
     cameraItems: List<CameraMediaItem>,
     onProgress: (SyncRunProgress) -> Unit = {},
   ): SyncRunReport = withContext(Dispatchers.IO) {
-    val settings = prefs.settings.value
-
     if (cameraItems.isEmpty()) {
       val msg = "Camera card has 0 files · Phone gallery untouched"
       prefs.recordLastSync(System.currentTimeMillis(), msg)
@@ -90,11 +88,13 @@ class OneWaySyncEngine(
     }
 
     val ledgerMap = ledger.getSyncedLedgerMap()
+    val deletedTombstones = ledger.getDeletedTombstones()
     val plan = OneWaySyncPlanner.plan(
       cameraItems = fingerprinted,
       syncedLedger = ledgerMap,
-      skipDeletedFromPhone = settings.skipDeletedFromPhone,
+      skipDeletedFromPhone = true,
       phoneUriExists = { uriStr -> phoneMediaStillExists(uriStr) },
+      deletedTombstones = deletedTombstones,
     )
 
     if (plan.toImport.isEmpty()) {

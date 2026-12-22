@@ -90,6 +90,12 @@ class PhoneGalleryRepository(
     )
   }
 
+  suspend fun deleteMediaLegacy(contentUriString: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+      resolver.delete(Uri.parse(contentUriString), null, null) > 0
+    }.getOrDefault(false)
+  }
+
   fun observeMediaChanges(): Flow<Unit> = callbackFlow {
     val handler = Handler(Looper.getMainLooper())
     val observer = object : ContentObserver(handler) {

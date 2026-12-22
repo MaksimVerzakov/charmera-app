@@ -1,11 +1,16 @@
 package com.charmera.app.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +19,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,6 +60,7 @@ import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.app.ui.viewer.MediaViewerOverlay
 import com.charmera.core.model.MediaType
 
 @Composable
@@ -66,10 +75,28 @@ fun CharmeraApp(
   val syncState by syncViewModel.uiState.collectAsState()
   val appVersionName = remember(context) { resolveAppVersionName(context) }
 
+  var viewerItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
+  var pendingDeleteItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
+  var legacyDeleteConfirmItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
+  var cleanupNotice by remember { mutableStateOf<String?>(null) }
+
   val permissionsLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestMultiplePermissions(),
   ) { _ ->
     galleryViewModel.refreshPhoneGallery()
+  }
+
+  val deleteRequestLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartIntentSenderForResult(),
+  ) { result ->
+    val target = pendingDeleteItem
+    pendingDeleteItem = null
+    if (result.resultCode == Activity.RESULT_OK && target != null) {
+      galleryViewModel.onMediaDeletedInApp(target)
+      if (viewerItem?.id == target.id) {
+        viewerItem = null
+      }
+    }
   }
 
   LaunchedEffect(Unit) {
@@ -95,8 +122,6 @@ fun CharmeraApp(
     }
   }
 
-  var cleanupNotice by remember { mutableStateOf<String?>(null) }
-
   CharmeraAppShell(
     galleryState = galleryState,
     syncState = syncState,
@@ -104,6 +129,7 @@ fun CharmeraApp(
     appVersionName = appVersionName,
     selectedEdition = uiPrefs.selectedEdition,
     cleanupNotice = cleanupNotice,
+    viewedItem = viewerItem,
     onSelectEdition = appPrefs::setEdition,
     onConnectCamera = galleryViewModel::connectCamera,
     onSyncNow = syncViewModel::startSyncNow,
@@ -112,10 +138,69 @@ fun CharmeraApp(
       cleanupNotice = "USB card cleanup for synced files is coming in the next update. No files were deleted from your Charmera."
     },
     onDismissBanner = galleryViewModel::dismissBanner,
-    onItemClick = { _ ->
-      // Full-screen photo/video viewer with Share & Delete ships in TES-26.
+    onItemClick = { item -> viewerItem = item },
+    onCloseViewer = { viewerItem = null },
+    onShareItem = { item -> shareMediaItem(context, item) },
+    onDeleteItem = { item ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val pendingIntent = MediaStore.createDeleteRequest(
+          context.contentResolver,
+          listOf(Uri.parse(item.contentUriString)),
+        )
+        pendingDeleteItem = item
+        deleteRequestLauncher.launch(
+          IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+        )
+      } else {
+        legacyDeleteConfirmItem = item
+      }
     },
   )
+
+  val confirmItem = legacyDeleteConfirmItem
+  if (confirmItem != null) {
+    AlertDialog(
+      onDismissRequest = { legacyDeleteConfirmItem = null },
+      title = {
+        Text(
+          text = if (confirmItem.type == MediaType.Video) "Delete video?" else "Delete photo?",
+          style = CharmeraTheme.type.title,
+        )
+      },
+      text = {
+        Text(
+          text = "This removes it from your phone and remembers your choice so Charmera won't restore it on reconnect.",
+          style = CharmeraTheme.type.body,
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            legacyDeleteConfirmItem = null
+            galleryViewModel.deleteMediaLegacy(confirmItem) {
+              if (viewerItem?.id == confirmItem.id) {
+                viewerItem = null
+              }
+            }
+          },
+        ) {
+          Text(
+            text = "Delete",
+            style = CharmeraTheme.type.label,
+            color = CharmeraTheme.colors.statusError,
+          )
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { legacyDeleteConfirmItem = null }) {
+          Text(
+            text = "Cancel",
+            style = CharmeraTheme.type.label,
+          )
+        }
+      },
+    )
+  }
 }
 
 @Composable
@@ -123,9 +208,10 @@ fun CharmeraAppShell(
   galleryState: PhoneGalleryUiState = PhoneGalleryUiState(isLoadingGallery = false),
   syncState: SyncUiState = SyncUiState(),
   thumbnailLoader: ThumbnailLoader? = null,
-  appVersionName: String = "0.10.0",
+  appVersionName: String = "0.11.0",
   initialTab: GalleryTab = GalleryTab.Photos,
   initialShowSettings: Boolean = false,
+  viewedItem: PhoneMediaItem? = null,
   selectedEdition: BlindBoxEdition? = null,
   cleanupNotice: String? = null,
   onSelectEdition: ((BlindBoxEdition) -> Unit)? = null,
@@ -135,14 +221,21 @@ fun CharmeraAppShell(
   onCleanUpCharmera: () -> Unit = {},
   onDismissBanner: () -> Unit = {},
   onItemClick: (PhoneMediaItem) -> Unit = {},
+  onCloseViewer: () -> Unit = {},
+  onShareItem: (PhoneMediaItem) -> Unit = {},
+  onDeleteItem: (PhoneMediaItem) -> Unit = {},
 ) {
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
   var showSettings by rememberSaveable { mutableStateOf(initialShowSettings) }
   var previewEdition by rememberSaveable { mutableStateOf(BlindBoxEdition.FLING_1987) }
   val activeEdition = selectedEdition ?: previewEdition
 
-  BackHandler(enabled = showSettings) {
-    showSettings = false
+  BackHandler(enabled = viewedItem != null || showSettings) {
+    if (viewedItem != null) {
+      onCloseViewer()
+    } else if (showSettings) {
+      showSettings = false
+    }
   }
 
   CharmeraTheme(edition = activeEdition) {
@@ -204,7 +297,35 @@ fun CharmeraAppShell(
           onClose = { showSettings = false },
         )
       }
+
+      if (viewedItem != null) {
+        MediaViewerOverlay(
+          item = viewedItem,
+          thumbnailLoader = thumbnailLoader,
+          onBack = onCloseViewer,
+          onShare = onShareItem,
+          onDelete = onDeleteItem,
+        )
+      }
     }
+  }
+}
+
+private fun shareMediaItem(
+  context: Context,
+  item: PhoneMediaItem,
+) {
+  val uri = Uri.parse(item.contentUriString)
+  val mimeType = item.mimeType.ifBlank {
+    if (item.type == MediaType.Video) "video/mp4" else "image/jpeg"
+  }
+  val shareIntent = Intent(Intent.ACTION_SEND).apply {
+    type = mimeType
+    putExtra(Intent.EXTRA_STREAM, uri)
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  runCatching {
+    context.startActivity(Intent.createChooser(shareIntent, "Share ${item.displayName}"))
   }
 }
 
@@ -218,8 +339,8 @@ private fun resolveAppVersionName(context: Context): String = runCatching {
     @Suppress("DEPRECATION")
     context.packageManager.getPackageInfo(context.packageName, 0)
   }
-  pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: "0.10.0"
-}.getOrDefault("0.10.0")
+  pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: "0.11.0"
+}.getOrDefault("0.11.0")
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
@@ -253,19 +374,38 @@ fun PhotosWithMediaDisconnectedPreview() {
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-fun VideosWithMediaPreview() {
-  val sampleTime = 1797970000000L
-  val sampleVideos = listOf(
-    PhoneMediaItem("vid:1", 10L, "", "MOVI0004.mp4", MediaType.Video, 2_400_000, sampleTime, durationMs = 6_200L),
-    PhoneMediaItem("vid:2", 11L, "", "MOVI0008.mp4", MediaType.Video, 5_100_000, sampleTime - 3600_000, durationMs = 67_000L),
-    PhoneMediaItem("vid:3", 12L, "", "MOVI0011.mp4", MediaType.Video, 3_300_000, sampleTime - 86_400_000, durationMs = 18_000L),
+fun PhotoViewerPreview() {
+  val samplePhoto = PhoneMediaItem(
+    id = "img:1",
+    mediaStoreId = 1L,
+    contentUriString = "",
+    displayName = "PICT0001.jpg",
+    type = MediaType.Photo,
+    sizeBytes = 420_000L,
+    capturedEpochMs = 1797970000000L,
+    mimeType = "image/jpeg",
   )
   CharmeraAppShell(
-    galleryState = PhoneGalleryUiState(
-      isLoadingGallery = false,
-      allMedia = sampleVideos,
-    ),
-    initialTab = GalleryTab.Videos,
+    viewedItem = samplePhoto,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun VideoViewerPreview() {
+  val sampleVideo = PhoneMediaItem(
+    id = "vid:1",
+    mediaStoreId = 10L,
+    contentUriString = "",
+    displayName = "MOVI0004.mp4",
+    type = MediaType.Video,
+    sizeBytes = 2_400_000L,
+    capturedEpochMs = 1797970000000L,
+    durationMs = 67_000L,
+    mimeType = "video/mp4",
+  )
+  CharmeraAppShell(
+    viewedItem = sampleVideo,
   )
 }
 
@@ -283,7 +423,7 @@ fun SettingsSheetPreview() {
       ),
       hasConnectedCamera = true,
     ),
-    appVersionName = "0.10.0",
+    appVersionName = "0.11.0",
     initialShowSettings = true,
   )
 }

@@ -104,6 +104,38 @@ class PhoneGalleryViewModel(
     _uiState.update { it.copy(statusBannerMessage = null, errorMessage = null) }
   }
 
+  fun onMediaDeletedInApp(item: PhoneMediaItem) {
+    viewModelScope.launch {
+      syncLedger.recordInAppDeletion(
+        savedUri = item.contentUriString,
+        displayName = item.displayName,
+        type = item.type,
+        capturedEpochMs = item.capturedEpochMs,
+      )
+      _uiState.update { state ->
+        state.copy(allMedia = state.allMedia.filterNot { it.id == item.id })
+      }
+      refreshPhoneGallery()
+    }
+  }
+
+  fun deleteMediaLegacy(
+    item: PhoneMediaItem,
+    onDeleted: () -> Unit,
+  ) {
+    viewModelScope.launch {
+      val deleted = repository.deleteMediaLegacy(item.contentUriString)
+      if (deleted) {
+        onMediaDeletedInApp(item)
+        onDeleted()
+      } else {
+        _uiState.update {
+          it.copy(errorMessage = "Unable to delete ${item.displayName}.")
+        }
+      }
+    }
+  }
+
   private fun observePhoneFolderChanges() {
     viewModelScope.launch {
       repository.observeMediaChanges().collect {
