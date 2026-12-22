@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.avi.AviDemuxer
 import com.charmera.core.avi.AviParseResult
 import java.io.File
@@ -89,6 +90,10 @@ class ThumbnailLoader(
   }
 
   private fun openStream(uri: Uri) = when (uri.scheme) {
+    UsbMassStorageSessionManager.URI_SCHEME ->
+      UsbMassStorageSessionManager.extractRelativePath(uri.toString())?.let { relPath ->
+        UsbMassStorageSessionManager.getInstance(context).openReadOnlyInputStream(relPath)
+      }
     "file" -> uri.path?.let { File(it).takeIf(File::exists)?.inputStream() }
     else -> context.contentResolver.openInputStream(uri)
   }

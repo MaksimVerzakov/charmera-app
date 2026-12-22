@@ -115,4 +115,20 @@ class SecurityGuardrailTest {
     )
     assertFalse("Never hardcode .jks or .keystore literal paths in build.gradle.kts", buildGradle.contains(".jks\"") || buildGradle.contains(".keystore\""))
   }
+
+  @Test
+  fun usbMassStorageDriverIsStrictlyReadOnlyWithZeroWriteOpcodes() {
+    val blockDevice = File(
+      findRepoRoot(),
+      "apps/android/app/src/main/kotlin/com/charmera/app/data/usb/UsbMassStorageBlockDevice.kt",
+    ).readText()
+    val blockInterface = File(
+      findRepoRoot(),
+      "packages/charmera-core/src/commonMain/kotlin/com/charmera/core/fat32/ReadOnlyBlockDevice.kt",
+    ).readText()
+
+    assertFalse("SECURITY.md §1 violation: SCSI WRITE(10) 0x2A forbidden", blockDevice.contains("0x2A") || blockDevice.contains("0x2a"))
+    assertFalse("SECURITY.md §1 violation: SCSI WRITE(16) 0x8A forbidden", blockDevice.contains("0x8A") || blockDevice.contains("0x8a"))
+    assertFalse("SECURITY.md §1 violation: ReadOnlyBlockDevice must never expose write()", blockInterface.contains("fun write"))
+  }
 }

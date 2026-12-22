@@ -1,5 +1,6 @@
 package com.charmera.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,5 +25,10 @@ class MainActivity : ComponentActivity() {
     setContent {
       CharmeraApp()
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
   }
 }

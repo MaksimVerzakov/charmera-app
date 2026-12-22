@@ -1,7 +1,7 @@
 package com.charmera.app.ui.gallery
 
 import android.app.Application
-import android.net.Uri
+import android.hardware.usb.UsbDevice
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.db.SyncHistoryEntry
@@ -14,8 +14,8 @@ import com.charmera.app.data.media.VideoImportResult
 import com.charmera.app.data.sync.OneWaySyncEngine
 import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.usb.CharmeraUsbMonitor
-import com.charmera.app.data.usb.SafCameraRepository
 import com.charmera.app.data.usb.UsbConnectionState
+import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import com.charmera.core.date.BatchDateOffsetCalculator
 import com.charmera.core.exif.JpegExifInspection
@@ -77,7 +77,7 @@ class CameraGalleryViewModel(
 ) : AndroidViewModel(application) {
 
   private val usbMonitor = CharmeraUsbMonitor(application)
-  private val safRepository = SafCameraRepository(application)
+  private val usbSession = UsbMassStorageSessionManager.getInstance(application)
   private val photoImporter = MediaStorePhotoImporter(application)
   private val videoImporter = MediaStoreVideoImporter(application)
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
@@ -88,13 +88,40 @@ class CameraGalleryViewModel(
   private val _uiState = MutableStateFlow(CameraGalleryUiState())
   val uiState: StateFlow<CameraGalleryUiState> = _uiState.asStateFlow()
 
+  private val autoPromptedDeviceIds = mutableSetOf<Int>()
+
   init {
     usbMonitor.start()
     viewModelScope.launch {
       usbMonitor.state.collect { usb ->
         _uiState.update { it.copy(usbState = usb) }
-        if (usb is UsbConnectionState.Attached && _uiState.value.activeSource == null) {
-          tryRestorePersistedFolder(triggerAutoSyncIfEnabled = true)
+        when (usb) {
+          is UsbConnectionState.Attached -> {
+            if (usb.hasPermission) {
+              if (!usbSession.isMountedFor(usb.device.deviceId) && !_uiState.value.isScanning) {
+                mountUsbCamera(usb.device, triggerAutoSyncIfEnabled = true)
+              }
+            } else if (autoPromptedDeviceIds.add(usb.device.deviceId)) {
+              // Automatically request Android USB Host permission once on attach (no folder picker)
+              usbMonitor.requestPermission(usb.device)
+            }
+          }
+          UsbConnectionState.Disconnected -> {
+            autoPromptedDeviceIds.clear()
+            if (_uiState.value.activeSource == MediaSourceKind.UsbMassStorage) {
+              usbSession.disconnect()
+              _uiState.update {
+                it.copy(
+                  activeSource = null,
+                  connectedFolderLabel = null,
+                  allItems = emptyList(),
+                  selectedIds = emptySet(),
+                  inspectedItem = null,
+                  inspectedExif = null,
+                )
+              }
+            }
+          }
         }
       }
     }
@@ -103,29 +130,38 @@ class CameraGalleryViewModel(
         hydrateSyncedBadgesFromLedger()
       }
     }
-    tryRestorePersistedFolder(triggerAutoSyncIfEnabled = false)
   }
 
-  fun onFolderSelected(treeUri: Uri) {
-    safRepository.persistReadOnlyTreeUri(treeUri)
-    scanSafFolder(treeUri, triggerAutoSyncIfEnabled = true)
+  fun connectCamera() {
+    usbMonitor.refresh()
+    val usb = usbMonitor.state.value
+    if (usb is UsbConnectionState.Attached) {
+      if (usb.hasPermission) {
+        mountUsbCamera(usb.device, triggerAutoSyncIfEnabled = true)
+      } else {
+        usbMonitor.requestPermission(usb.device)
+      }
+    } else {
+      _uiState.update {
+        it.copy(statusBannerMessage = "No USB camera detected. Plug your Charmera into USB-C.")
+      }
+    }
   }
 
   fun refreshCurrentSource() {
-    when (_uiState.value.activeSource) {
-      MediaSourceKind.SafCameraVolume, MediaSourceKind.UsbMassStorage -> {
-        val persisted = safRepository.getPersistedTreeUri()
-        if (persisted != null) scanSafFolder(persisted)
-      }
-      null -> {
-        usbMonitor.refresh()
-        tryRestorePersistedFolder()
+    usbMonitor.refresh()
+    val usb = usbMonitor.state.value
+    if (usb is UsbConnectionState.Attached) {
+      if (usb.hasPermission) {
+        mountUsbCamera(usb.device, triggerAutoSyncIfEnabled = false)
+      } else {
+        usbMonitor.requestPermission(usb.device)
       }
     }
   }
 
   fun disconnectSource() {
-    safRepository.clearPersistedTreeUri()
+    usbSession.disconnect()
     _uiState.update {
       it.copy(
         activeSource = null,
@@ -332,14 +368,9 @@ class CameraGalleryViewModel(
     _uiState.update { it.copy(statusBannerMessage = null, errorMessage = null) }
   }
 
-  private fun tryRestorePersistedFolder(triggerAutoSyncIfEnabled: Boolean = false) {
-    val persisted = safRepository.getPersistedTreeUri() ?: return
-    scanSafFolder(persisted, triggerAutoSyncIfEnabled = triggerAutoSyncIfEnabled)
-  }
-
-  private fun scanSafFolder(
-    treeUri: Uri,
-    triggerAutoSyncIfEnabled: Boolean = false,
+  private fun mountUsbCamera(
+    device: UsbDevice,
+    triggerAutoSyncIfEnabled: Boolean,
   ) {
     viewModelScope.launch {
       _uiState.update {
@@ -350,23 +381,21 @@ class CameraGalleryViewModel(
           statusBannerMessage = null,
         )
       }
-      val result = safRepository.scanTreeReadOnly(treeUri)
+
+      val result = usbSession.mountAndScanReadOnly(device)
       result.fold(
-        onSuccess = { items ->
+        onSuccess = { (label, items) ->
           val annotated = annotateSynced(items)
           _uiState.update {
             it.copy(
               isScanning = false,
-              activeSource = MediaSourceKind.SafCameraVolume,
-              connectedFolderLabel = treeUri.lastPathSegment ?: "USB Camera Volume",
+              activeSource = MediaSourceKind.UsbMassStorage,
+              connectedFolderLabel = label,
               allItems = annotated,
             )
           }
           if (triggerAutoSyncIfEnabled && syncPrefs.settings.value.autoSyncOnConnect && annotated.any { !it.isSynced }) {
-            CharmeraAutoSyncWorker.enqueue(
-              context = getApplication(),
-              treeUri = treeUri,
-            )
+            CharmeraAutoSyncWorker.enqueue(getApplication())
             _uiState.update {
               it.copy(statusBannerMessage = "Auto-Sync started in background.")
             }
@@ -376,7 +405,7 @@ class CameraGalleryViewModel(
           _uiState.update {
             it.copy(
               isScanning = false,
-              errorMessage = err.message ?: "Failed to scan camera storage.",
+              errorMessage = err.message ?: "Unable to read Charmera storage over USB.",
             )
           }
         },
