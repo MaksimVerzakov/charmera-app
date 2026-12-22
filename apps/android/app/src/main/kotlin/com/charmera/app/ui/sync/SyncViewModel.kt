@@ -9,7 +9,7 @@ import com.charmera.app.data.db.SyncHistoryEntry
 import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.sync.SyncSettings
-import com.charmera.app.data.usb.SafCameraRepository
+import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +24,7 @@ data class SyncUiState(
   val progressText: String? = null,
   val progressFraction: Float? = null,
   val lastWorkerError: String? = null,
-  val hasPersistedCameraFolder: Boolean = false,
+  val hasConnectedCamera: Boolean = false,
 )
 
 class SyncViewModel(
@@ -33,7 +33,7 @@ class SyncViewModel(
 
   private val ledger = SyncLedgerDatabase.getInstance(application)
   private val prefs = SyncPreferences.getInstance(application)
-  private val safRepo = SafCameraRepository(application)
+  private val usbSession = UsbMassStorageSessionManager.getInstance(application)
   private val workManager = WorkManager.getInstance(application)
 
   private val _uiState = MutableStateFlow(SyncUiState())
@@ -69,7 +69,7 @@ class SyncViewModel(
           progressText = progressText,
           progressFraction = fraction,
           lastWorkerError = workerError,
-          hasPersistedCameraFolder = safRepo.getPersistedTreeUri() != null,
+          hasConnectedCamera = usbSession.hasActiveSession,
         )
       }.collect { state ->
         _uiState.value = state
@@ -86,11 +86,7 @@ class SyncViewModel(
   }
 
   fun startSyncNow() {
-    val treeUri = safRepo.getPersistedTreeUri()
-    CharmeraAutoSyncWorker.enqueue(
-      context = getApplication(),
-      treeUri = treeUri,
-    )
+    CharmeraAutoSyncWorker.enqueue(getApplication())
   }
 
   fun cancelSync() {

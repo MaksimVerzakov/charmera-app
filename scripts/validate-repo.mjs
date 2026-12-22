@@ -32,6 +32,7 @@ const requiredFiles = [
   '.github/workflows/pr-check.yml',
   '.github/workflows/release.yml',
   '.github/pull_request_template.md',
+  'scripts/upload-pr-screenshots.mjs',
 ];
 
 for (const rel of requiredFiles) {

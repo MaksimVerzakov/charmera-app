@@ -9,7 +9,7 @@
 ## 1. Visual Identity in One Paragraph
 
 Charmera App channels the official **Kodak Charmera** (1987 Kodak Fling homage) product design from `kodak.com` and `kodak.retopro.co`:
-- **Color Blocking:** High-contrast **Kodak Amber Yellow (`#FFB700`)** top brand chrome, **Pure Black (`#000000`)** status ticker strip, crisp **Pure White (`#FFFFFF`)** gallery canvas, **Spec Gray (`#F4F4F4`)** metadata/settings cards, and **Deep Ink (`#1A1A1A`)** typography and solid pill buttons.
+- **Color Blocking:** High-contrast **Kodak Amber Yellow (`#FFB700`)** edge-to-edge top brand chrome, crisp **Pure White (`#FFFFFF`)** gallery canvas, **Spec Gray (`#F4F4F4`)** metadata/settings cards, **Pure Black (`#000000`)** video/dark badge fills, and **Deep Ink (`#1A1A1A`)** typography and solid pill buttons.
 - **Accents with Purpose:** **Kodak Red (`#E30613`)** signals video/recording badges and Kodak heritage accents; **Success Green (`#00A341`)** signals synced media; **Warning Amber (`#FFB74A`)** flags unset camera clocks or fallback dates.
 - **Typography:** Bold, tight-tracked **Barlow** (`700 Bold`, `-0.02em`) headlines paired with clean **Barlow** (`500 Medium`) body copy and tabular monospace numerals for capture dates, `1987` retro labels, resolutions, and EXIF tags.
 - **Flat, Tactile Geometry:** Flat surfaces separated by `1dp` hairline borders (`rgba(26, 26, 26, 0.12)`), generous `24dp` card rounding on hero/spec panels, `12dp` media grid tiles, and full-pill `60dp` action buttons. Soft shadows are reserved strictly for floating menus/popovers.
@@ -108,12 +108,12 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 
 | Component | Role & Visual Pattern |
 | :--- | :--- |
-| `StatusTickerStrip` | Full-width `#000000` bar at top of screen with uppercase `type.monoMeta` inverse text (`CHARMERA CONNECTED · 14 NEW`) and live status dot |
-| `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) sticky header bar with bold `Barlow` title and action pills |
+| `StatusTickerStrip` | Optional compact `#000000` status bar with uppercase `type.monoMeta` inverse text (not shown on the main top chrome; use inline progress bars when needed) |
+| `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) edge-to-edge header bar (`statusBarsPadding()`) with bold `Barlow` title and optional `1987` badge |
 | `CharmeraPillButton` | `60dp` pill CTA in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
-| `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
+| `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
 | `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
-| `CharmeraEmptyState` | Centered `#F4F4F4` `24dp` panel with bold `Barlow` headline, retro `1987` badge, helper copy, and primary pill CTA |
+| `CharmeraEmptyState` | Centered `#F4F4F4` `24dp` panel with bold `Barlow` headline, optional badge, helper copy, and primary pill CTA |
 
 ---
 

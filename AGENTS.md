@@ -30,7 +30,20 @@
   - A Conventional Commit PR title (`feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`)
   - The Linear issue identifier (e.g., `TES-10`)
   - A concise summary, verification commands run, and any screenshots
-- **UI PRs require Before/After screenshots:** Whenever a PR changes Android (or future iOS/Web) UI, capture Before (`main`) and After (branch) screenshots on a phone viewport, store them on the dedicated `pr-assets` branch (e.g., `pr-<number>/before.png` and `pr-<number>/after.png`) so `main` stays free of binary assets, and embed a Before/After table in the PR description.
+- **UI PRs require Before/After screenshots (enforced by CI):** Whenever a PR changes Android (or future iOS/Web) UI (`apps/android/app/src/main/kotlin/com/charmera/app/ui/**` or `apps/android/app/src/main/res/**`):
+  1. Capture **Before (`main`)** and **After (branch)** phone-viewport PNGs headlessly with `android preview render --build-working-dir <dir>/apps/android/app --fqn <PreviewFqn> --output <dir>` (or `adb exec-out screencap -p` from a connected Android device).
+  2. Upload them to the dedicated orphan `pr-assets` branch so `main` stays free of binary PR assets:
+     ```bash
+     node scripts/upload-pr-screenshots.mjs <pr-number> \
+       before-camera.png=/path/to/before.png \
+       after-camera.png=/path/to/after.png
+     ```
+  3. Embed a **Before / After** comparison table in the PR body using GitHub's `?raw=true` blob URLs (which render inline in private and public repos):
+     ```markdown
+     | Screen | Before (`main`) | After (PR) |
+     | --- | :---: | :---: |
+     | Camera | <img src="https://github.com/MaksimVerzakov/charmera-app/blob/pr-assets/pr-<N>/before-camera.png?raw=true" width="260" /> | <img src="https://github.com/MaksimVerzakov/charmera-app/blob/pr-assets/pr-<N>/after-camera.png?raw=true" width="260" /> |
+     ```
 
 ---
 

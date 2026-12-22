@@ -88,14 +88,6 @@ fun CharmeraApp(
   val galleryState by galleryViewModel.uiState.collectAsState()
   val syncState by syncViewModel.uiState.collectAsState()
 
-  val folderPickerLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.OpenDocumentTree(),
-  ) { treeUri ->
-    if (treeUri != null) {
-      galleryViewModel.onFolderSelected(treeUri)
-    }
-  }
-
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission(),
   ) { _ ->
@@ -108,7 +100,7 @@ fun CharmeraApp(
     thumbnailLoader = galleryViewModel.thumbnailLoader,
     selectedEdition = uiPrefs.selectedEdition,
     onSelectEdition = appPrefs::setEdition,
-    onSelectCameraFolder = { folderPickerLauncher.launch(null) },
+    onConnectCamera = galleryViewModel::connectCamera,
     onRefresh = galleryViewModel::refreshCurrentSource,
     onDisconnect = galleryViewModel::disconnectSource,
     onSelectFilter = galleryViewModel::selectFilter,
@@ -147,7 +139,7 @@ fun CharmeraAppShell(
   initialTab: CharmeraTab = CharmeraTab.Camera,
   selectedEdition: BlindBoxEdition? = null,
   onSelectEdition: ((BlindBoxEdition) -> Unit)? = null,
-  onSelectCameraFolder: () -> Unit = {},
+  onConnectCamera: () -> Unit = {},
   onRefresh: () -> Unit = {},
   onDisconnect: () -> Unit = {},
   onSelectFilter: (com.charmera.core.model.MediaFilter) -> Unit = {},
@@ -230,7 +222,7 @@ fun CharmeraAppShell(
           CharmeraTab.Camera -> CameraGalleryScreen(
             uiState = galleryState,
             thumbnailLoader = thumbnailLoader,
-            onSelectCameraFolder = onSelectCameraFolder,
+            onConnectCamera = onConnectCamera,
             onRefresh = onRefresh,
             onDisconnect = onDisconnect,
             onSelectFilter = onSelectFilter,
@@ -277,7 +269,7 @@ private fun SettingsScreen(
   onClearSyncHistory: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
-  val canSyncNow = isCameraConnected || syncState.hasPersistedCameraFolder
+  val canSyncNow = isCameraConnected || syncState.hasConnectedCamera
 
   Column(
     modifier = Modifier

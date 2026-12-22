@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.exif.CharmeraJpegExifRepairer
 import com.charmera.core.exif.ExifInspectResult
 import com.charmera.core.exif.ExifRepairResult
@@ -187,6 +188,10 @@ class MediaStorePhotoImporter(
 
   private fun readBoundedBytes(uri: Uri): ByteArray? = runCatching {
     val stream: InputStream = when (uri.scheme) {
+      UsbMassStorageSessionManager.URI_SCHEME ->
+        UsbMassStorageSessionManager.extractRelativePath(uri.toString())?.let { relPath ->
+          UsbMassStorageSessionManager.getInstance(context).openReadOnlyInputStream(relPath)
+        }
       "file" -> uri.path?.let { File(it).takeIf(File::exists)?.inputStream() }
       else -> context.contentResolver.openInputStream(uri)
     } ?: return@runCatching null

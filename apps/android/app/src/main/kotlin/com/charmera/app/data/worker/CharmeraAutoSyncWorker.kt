@@ -4,11 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
-import android.net.Uri
+import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
-import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
@@ -18,11 +17,14 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.charmera.app.R
 import com.charmera.app.data.sync.OneWaySyncEngine
-import com.charmera.app.data.usb.SafCameraRepository
+import com.charmera.app.data.usb.UsbMassStorageSessionManager
+import com.charmera.core.usb.CharmeraUsbClassifier
+import com.charmera.core.usb.UsbDeviceDescriptor
+import com.charmera.core.usb.UsbDeviceMatch
 
 /**
- * Expedited foreground [CoroutineWorker] running non-destructive One-Way Auto-Sync when the
- * Kodak Charmera connects or when the user triggers "Sync Now".
+ * Expedited foreground [CoroutineWorker] running non-destructive One-Way Auto-Sync directly from
+ * the connected Kodak Charmera USB Mass Storage session into `DCIM/Charmera`.
  */
 class CharmeraAutoSyncWorker(
   appContext: Context,
@@ -33,13 +35,26 @@ class CharmeraAutoSyncWorker(
     ensureNotificationChannel()
     runCatching { setForeground(buildForegroundInfo("Scanning Charmera read-only...", 0, 0)) }
 
-    val safRepo = SafCameraRepository(applicationContext)
-    val treeUri = inputData.getString(KEY_TREE_URI)?.let(Uri::parse)
-      ?: safRepo.getPersistedTreeUri()
-      ?: return Result.failure(workDataOf(KEY_SUMMARY to "Connect your Charmera first to sync."))
+    val session = UsbMassStorageSessionManager.getInstance(applicationContext)
+    val items = if (session.hasActiveSession) {
+      session.getCachedItems()
+    } else {
+      val usbManager = applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager
+      val device = usbManager?.deviceList?.values?.firstOrNull { dev ->
+        val classes = buildList {
+          add(dev.deviceClass)
+          for (i in 0 until dev.interfaceCount) add(dev.getInterface(i).interfaceClass)
+        }
+        val match = CharmeraUsbClassifier.classify(
+          UsbDeviceDescriptor(dev.vendorId, dev.productId, dev.deviceName, dev.productName, classes),
+        )
+        (match == UsbDeviceMatch.KodakCharmera || match == UsbDeviceMatch.MassStorageReader) &&
+          usbManager.hasPermission(dev)
+      } ?: return Result.failure(workDataOf(KEY_SUMMARY to "Connect your Charmera over USB-C first."))
 
-    val items = safRepo.scanTreeReadOnly(treeUri).getOrElse { err ->
-      return Result.failure(workDataOf(KEY_SUMMARY to (err.message ?: "Unable to scan Charmera volume.")))
+      session.mountAndScanReadOnly(device).getOrElse { err ->
+        return Result.failure(workDataOf(KEY_SUMMARY to (err.message ?: "Unable to read Charmera over USB.")))
+      }.second
     }
 
     val engine = OneWaySyncEngine(applicationContext)
@@ -109,7 +124,6 @@ class CharmeraAutoSyncWorker(
     const val CHANNEL_ID = "charmera_sync_channel"
     private const val NOTIFICATION_ID = 1987
 
-    const val KEY_TREE_URI = "tree_uri"
     const val KEY_PROGRESS_TEXT = "progress_text"
     const val KEY_PROGRESS_DONE = "progress_done"
     const val KEY_PROGRESS_TOTAL = "progress_total"
@@ -118,15 +132,8 @@ class CharmeraAutoSyncWorker(
     const val KEY_IMPORTED_VIDEOS = "imported_videos"
     const val KEY_SKIPPED = "skipped"
 
-    fun enqueue(
-      context: Context,
-      treeUri: Uri? = null,
-    ) {
-      val input: Data = workDataOf(
-        KEY_TREE_URI to treeUri?.toString(),
-      )
+    fun enqueue(context: Context) {
       val request = OneTimeWorkRequestBuilder<CharmeraAutoSyncWorker>()
-        .setInputData(input)
         .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         .build()
 

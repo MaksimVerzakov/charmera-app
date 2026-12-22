@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
@@ -90,7 +89,7 @@ private val TimestampFormatter: DateTimeFormatter =
 fun CameraGalleryScreen(
   uiState: CameraGalleryUiState,
   thumbnailLoader: ThumbnailLoader?,
-  onSelectCameraFolder: () -> Unit,
+  onConnectCamera: () -> Unit,
   onRefresh: () -> Unit,
   onDisconnect: () -> Unit,
   onSelectFilter: (MediaFilter) -> Unit,
@@ -153,7 +152,7 @@ fun CameraGalleryScreen(
       uiState.activeSource == null -> {
         DisconnectedCameraView(
           usbState = uiState.usbState,
-          onSelectCameraFolder = onSelectCameraFolder,
+          onConnectCamera = onConnectCamera,
         )
       }
 
@@ -162,7 +161,6 @@ fun CameraGalleryScreen(
           uiState = uiState,
           onSelectFilter = onSelectFilter,
           onRefresh = onRefresh,
-          onSelectCameraFolder = onSelectCameraFolder,
           onDisconnect = onDisconnect,
           onSelectAll = onSelectAll,
           onClearSelection = onClearSelection,
@@ -181,14 +179,14 @@ fun CameraGalleryScreen(
             CharmeraEmptyState(
               headline = if (uiState.allItems.isEmpty()) "No photos or videos found" else "No items match this filter",
               body = if (uiState.allItems.isEmpty()) {
-                "No .jpg or .avi files were found inside the selected camera folder. Your phone gallery remains untouched."
+                "No .jpg or .avi files were found on your Charmera card. Your phone gallery remains untouched."
               } else {
                 "Try switching back to All to see every photo and AVI clip on the card."
               },
-              badgeText = "READ-ONLY SCAN COMPLETE",
-              primaryActionLabel = if (uiState.allItems.isEmpty()) "Pick Another Folder" else "Show All Media",
+              badgeText = null,
+              primaryActionLabel = if (uiState.allItems.isEmpty()) "Rescan Camera" else "Show All Media",
               onPrimaryAction = {
-                if (uiState.allItems.isEmpty()) onSelectCameraFolder() else onSelectFilter(MediaFilter.All)
+                if (uiState.allItems.isEmpty()) onRefresh() else onSelectFilter(MediaFilter.All)
               },
             )
           }
@@ -333,14 +331,26 @@ private fun InlineImportProgressBar(
 @Composable
 private fun DisconnectedCameraView(
   usbState: UsbConnectionState,
-  onSelectCameraFolder: () -> Unit,
+  onConnectCamera: () -> Unit,
 ) {
-  val usbAttached = usbState is UsbConnectionState.Attached
-  val headline = if (usbAttached) "Charmera Detected" else "Connect your Charmera"
-  val body = if (usbAttached) {
-    "Your camera is plugged in. Open it to browse photos and AVI clips — imports save automatically to DCIM/Charmera."
-  } else {
-    "Plug your Charmera into USB-C to view photos, play AVI clips, and save with accurate dates to DCIM/Charmera."
+  val usbAttached = usbState as? UsbConnectionState.Attached
+  val headline = when {
+    usbAttached != null && !usbAttached.hasPermission -> "Allow USB Access"
+    usbAttached != null -> "Charmera Connected"
+    else -> "Connect your Charmera"
+  }
+  val body = when {
+    usbAttached != null && !usbAttached.hasPermission ->
+      "Your Charmera is plugged in. Tap below to grant read-only USB access — photos and videos load automatically and save to DCIM/Charmera."
+    usbAttached != null ->
+      "Your Charmera is ready. Open it to browse photos and AVI clips — imports save automatically to DCIM/Charmera."
+    else ->
+      "Plug your Charmera into USB-C. Photos and AVI clips load automatically and save with accurate dates to DCIM/Charmera."
+  }
+  val actionLabel = when {
+    usbAttached != null && !usbAttached.hasPermission -> "Allow USB Access"
+    usbAttached != null -> "Open Charmera"
+    else -> "Check USB Connection"
   }
 
   Box(
@@ -353,8 +363,8 @@ private fun DisconnectedCameraView(
       headline = headline,
       body = body,
       badgeText = null,
-      primaryActionLabel = if (usbAttached) "Open Camera" else "Connect Camera",
-      onPrimaryAction = onSelectCameraFolder,
+      primaryActionLabel = actionLabel,
+      onPrimaryAction = onConnectCamera,
     )
   }
 }
@@ -364,7 +374,6 @@ private fun ConnectedGalleryHeader(
   uiState: CameraGalleryUiState,
   onSelectFilter: (MediaFilter) -> Unit,
   onRefresh: () -> Unit,
-  onSelectCameraFolder: () -> Unit,
   onDisconnect: () -> Unit,
   onSelectAll: () -> Unit,
   onClearSelection: () -> Unit,
@@ -465,21 +474,14 @@ private fun ConnectedGalleryHeader(
           IconButton(onClick = onRefresh) {
             Icon(
               imageVector = Icons.Outlined.Refresh,
-              contentDescription = "Rescan folder",
-              tint = colors.inkPrimary,
-            )
-          }
-          IconButton(onClick = onSelectCameraFolder) {
-            Icon(
-              imageVector = Icons.Outlined.FolderOpen,
-              contentDescription = "Change camera folder",
+              contentDescription = "Rescan camera",
               tint = colors.inkPrimary,
             )
           }
           IconButton(onClick = onDisconnect) {
             Icon(
               imageVector = Icons.Outlined.Close,
-              contentDescription = "Close current roll",
+              contentDescription = "Disconnect camera",
               tint = colors.inkSecondary,
             )
           }
@@ -835,12 +837,12 @@ fun ConnectedGalleryPreview() {
   CharmeraTheme {
     CameraGalleryScreen(
       uiState = CameraGalleryUiState(
-        activeSource = MediaSourceKind.SafCameraVolume,
+        activeSource = MediaSourceKind.UsbMassStorage,
         connectedFolderLabel = "Charmera (/DCIM)",
         allItems = sampleItems,
       ),
       thumbnailLoader = null,
-      onSelectCameraFolder = {},
+      onConnectCamera = {},
       onRefresh = {},
       onDisconnect = {},
       onSelectFilter = {},
