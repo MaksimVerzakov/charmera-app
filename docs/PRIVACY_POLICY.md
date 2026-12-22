@@ -18,7 +18,7 @@ The app is engineered as a strictly offline utility. It does **not** declare the
 To provide its core camera companion features, the app accesses the following data **locally on your device only**:
 
 - **Camera / microSD Storage (Read-Only):** When you connect a Kodak Charmera or microSD card reader and explicitly choose a folder via Android's Storage Access Framework (SAF), the app requests **read-only** access (`FLAG_GRANT_READ_URI_PERMISSION`) to browse `.jpg` photos and `.avi` videos. The app **never writes, modifies, renames, or deletes** any file on your camera or memory card.
-- **Phone Media Library (`Pictures/Charmera` & `Movies/Charmera`):** When you choose to save or auto-sync photos and transcoded `.mp4` videos, the app writes copies into your phone's local media library using Android `MediaStore`. Clearing or disconnecting your camera **never** deletes media from your phone.
+- **Phone Media Library (`DCIM/Charmera`):** When you choose to save or auto-sync photos and transcoded `.mp4` videos, the app writes copies into your phone's local `DCIM/Charmera` folder using Android `MediaStore`. Clearing or disconnecting your camera **never** deletes media from your phone.
 - **Local Sync Ledger & App Preferences:** To avoid duplicating already-imported files during one-way sync, the app stores SHA-256 content fingerprints, filenames, timestamps, and your selected colorway theme in a private on-device SQLite database and `SharedPreferences`. You can clear this history at any time from the **Sync** tab or by uninstalling the app.
 - **Notifications (Optional, Android 13+):** Used solely to display local progress notifications while foreground one-way auto-sync is running.
 

@@ -35,8 +35,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +61,6 @@ import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaFilter
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
-import com.charmera.core.usb.UsbDeviceMatch
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraEmptyState
 import com.charmera.app.ui.components.CharmeraPillButton
@@ -90,7 +91,6 @@ fun CameraGalleryScreen(
   uiState: CameraGalleryUiState,
   thumbnailLoader: ThumbnailLoader?,
   onSelectCameraFolder: () -> Unit,
-  onOpenDemoRoll: () -> Unit,
   onRefresh: () -> Unit,
   onDisconnect: () -> Unit,
   onSelectFilter: (MediaFilter) -> Unit,
@@ -112,6 +112,10 @@ fun CameraGalleryScreen(
       .fillMaxSize()
       .background(colors.surfaceCanvas),
   ) {
+    if (uiState.importProgress != null) {
+      InlineImportProgressBar(progress = uiState.importProgress)
+    }
+
     if (uiState.errorMessage != null) {
       InlineNoticeBanner(
         message = uiState.errorMessage,
@@ -138,7 +142,7 @@ fun CameraGalleryScreen(
           ) {
             CircularProgressIndicator(color = colors.inkPrimary)
             Text(
-              text = "SCANNING /DCIM READ-ONLY...",
+              text = "SCANNING CAMERA...",
               style = CharmeraTheme.type.monoMeta,
               color = colors.inkSecondary,
             )
@@ -150,7 +154,6 @@ fun CameraGalleryScreen(
         DisconnectedCameraView(
           usbState = uiState.usbState,
           onSelectCameraFolder = onSelectCameraFolder,
-          onOpenDemoRoll = onOpenDemoRoll,
         )
       }
 
@@ -239,8 +242,10 @@ fun CameraGalleryScreen(
 
   val inspected = uiState.inspectedItem
   if (inspected != null) {
+    val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
       onDismissRequest = { onInspectItem(null) },
+      sheetState = detailSheetState,
       containerColor = colors.surfaceCanvas,
       shape = CharmeraShapes.Panel,
     ) {
@@ -260,8 +265,10 @@ fun CameraGalleryScreen(
 
   val selectedItems = uiState.allItems.filter { it.id in uiState.selectedIds }
   if (showBatchDateOffsetSheet && selectedItems.isNotEmpty()) {
+    val offsetSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
       onDismissRequest = { showBatchDateOffsetSheet = false },
+      sheetState = offsetSheetState,
       containerColor = colors.surfaceCanvas,
       shape = CharmeraShapes.Panel,
     ) {
@@ -278,62 +285,76 @@ fun CameraGalleryScreen(
 }
 
 @Composable
-private fun DisconnectedCameraView(
-  usbState: UsbConnectionState,
-  onSelectCameraFolder: () -> Unit,
-  onOpenDemoRoll: () -> Unit,
+private fun InlineImportProgressBar(
+  progress: ImportProgress,
 ) {
-  val usbAttached = usbState as? UsbConnectionState.Attached
-  val badgeText = when (usbAttached?.match) {
-    UsbDeviceMatch.KodakCharmera -> "KODAK CHARMERA DETECTED · ${usbAttached.vidPidLabel}"
-    UsbDeviceMatch.MassStorageReader -> "USB MASS STORAGE DETECTED · ${usbAttached.vidPidLabel}"
-    else -> "USB-C MASS STORAGE · READ-ONLY"
-  }
-  val headline = if (usbAttached != null) {
-    "Charmera Ready to Browse"
+  val colors = CharmeraTheme.colors
+  val step = "${progress.completed + 1}/${progress.total}"
+  val label = if (progress.isVideoTranscode) {
+    val pct = progress.itemPercent?.let { " · $it%" } ?: ""
+    "Transcoding $step · ${progress.currentFileName}$pct"
   } else {
-    "Connect your Charmera"
-  }
-  val body = if (usbAttached != null) {
-    "Grant read-only access to your Charmera's storage folder once so we can scan /DCIM without modifying your card."
-  } else {
-    "Plug in via USB-C or insert your microSD reader to browse photos, inspect AVI clips, and save with accurate shot dates."
+    "Saving $step · ${progress.currentFileName}"
   }
 
   Column(
     modifier = Modifier
+      .fillMaxWidth()
+      .background(colors.surfaceSpec)
+      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
+    verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+  ) {
+    Text(
+      text = label,
+      style = CharmeraTheme.type.monoMeta,
+      color = colors.inkPrimary,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    val frac = progress.itemPercent?.let { it / 100f }
+      ?: if (progress.total > 0) progress.completed.toFloat() / progress.total.toFloat() else null
+    if (frac != null) {
+      LinearProgressIndicator(
+        progress = { frac.coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.brandYellow,
+        trackColor = colors.borderHairline,
+      )
+    } else {
+      LinearProgressIndicator(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.brandYellow,
+        trackColor = colors.borderHairline,
+      )
+    }
+  }
+}
+
+@Composable
+private fun DisconnectedCameraView(
+  usbState: UsbConnectionState,
+  onSelectCameraFolder: () -> Unit,
+) {
+  val usbAttached = usbState is UsbConnectionState.Attached
+  val headline = if (usbAttached) "Charmera Detected" else "Connect your Charmera"
+  val body = if (usbAttached) {
+    "Your camera is plugged in. Open it to browse photos and AVI clips — imports save automatically to DCIM/Charmera."
+  } else {
+    "Plug your Charmera into USB-C to view photos, play AVI clips, and save with accurate dates to DCIM/Charmera."
+  }
+
+  Box(
+    modifier = Modifier
       .fillMaxSize()
-      .verticalScroll(rememberScrollState())
       .padding(CharmeraSpacing.Lg),
-    verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
+    contentAlignment = Alignment.Center,
   ) {
     CharmeraEmptyState(
       headline = headline,
       body = body,
-      badgeText = badgeText,
-      primaryActionLabel = "Select Camera Folder",
+      badgeText = null,
+      primaryActionLabel = if (usbAttached) "Open Camera" else "Connect Camera",
       onPrimaryAction = onSelectCameraFolder,
-      secondaryActionLabel = "Open Demo Roll",
-      onSecondaryAction = onOpenDemoRoll,
-    )
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-    ) {
-      CharmeraStatusBadge(label = "EXIF Date Fix", tone = StatusBadgeTone.Success, showDot = true)
-      CharmeraStatusBadge(label = "AVI → MP4", tone = StatusBadgeTone.Video, showDot = true)
-    }
-
-    CharmeraSpecCard(
-      title = "Verified Hardware Profile",
-      rows = listOf(
-        SpecRow("USB ID", "0x1B3F : 0x8301", monoValue = true),
-        SpecRow("Card Layout", "/DCIM/PICT*.jpg + MOVI*.avi", monoValue = true),
-        SpecRow("Photos", "1440 × 1080 JPEG · Lossless EXIF"),
-        SpecRow("Videos", "1440 × 1080 30fps MJPEG + 16kHz PCM"),
-        SpecRow("Camera Safety", "Strict Read-Only Volume"),
-      ),
     )
   }
 }
@@ -727,7 +748,7 @@ private fun MediaDetailSheetContent(
           add(SpecRow("EXIF Health", "Will repair losslessly on save"))
         }
         add(SpecRow("Size", formatFileSize(item.sizeBytes), monoValue = true))
-        add(SpecRow("Source", if (item.sourceKind == MediaSourceKind.DemoRoll) "Demo Roll" else "Camera Volume (Read-Only)"))
+        add(SpecRow("Destination", "DCIM/Charmera", monoValue = true))
       }
 
       CharmeraSpecCard(
@@ -806,21 +827,20 @@ private fun formatFileSize(bytes: Long): String {
 fun ConnectedGalleryPreview() {
   val nowMs = 1797937200000L // 2026-12-22
   val sampleItems = listOf(
-    CameraMediaItem("1", "PICT0000.jpg", "DCIM/PICT0000.jpg", "file:///demo/1", MediaType.Photo, 153_581, nowMs, isSynced = true, sourceKind = MediaSourceKind.DemoRoll),
-    CameraMediaItem("2", "PICT0001.jpg", "DCIM/PICT0001.jpg", "file:///demo/2", MediaType.Photo, 145_833, nowMs - 60_000, isSynced = false, sourceKind = MediaSourceKind.DemoRoll),
-    CameraMediaItem("3", "MOVI0004.avi", "DCIM/MOVI0004.avi", "file:///demo/3", MediaType.Video, 11_103_744, nowMs - 120_000, isSynced = false, sourceKind = MediaSourceKind.DemoRoll),
-    CameraMediaItem("4", "PICT0003.jpg", "DCIM/PICT0003.jpg", "file:///demo/4", MediaType.Photo, 191_229, nowMs - 86_400_000, isSynced = true, sourceKind = MediaSourceKind.DemoRoll),
+    CameraMediaItem("1", "PICT0000.jpg", "DCIM/PICT0000.jpg", "content://preview/1", MediaType.Photo, 153_581, nowMs, isSynced = true, sourceKind = MediaSourceKind.SafCameraVolume),
+    CameraMediaItem("2", "PICT0001.jpg", "DCIM/PICT0001.jpg", "content://preview/2", MediaType.Photo, 145_833, nowMs - 60_000, isSynced = false, sourceKind = MediaSourceKind.SafCameraVolume),
+    CameraMediaItem("3", "MOVI0004.avi", "DCIM/MOVI0004.avi", "content://preview/3", MediaType.Video, 11_103_744, nowMs - 120_000, isSynced = false, sourceKind = MediaSourceKind.SafCameraVolume),
+    CameraMediaItem("4", "PICT0003.jpg", "DCIM/PICT0003.jpg", "content://preview/4", MediaType.Photo, 191_229, nowMs - 86_400_000, isSynced = true, sourceKind = MediaSourceKind.SafCameraVolume),
   )
   CharmeraTheme {
     CameraGalleryScreen(
       uiState = CameraGalleryUiState(
-        activeSource = MediaSourceKind.DemoRoll,
-        connectedFolderLabel = "Demo Charmera Card (/DCIM)",
+        activeSource = MediaSourceKind.SafCameraVolume,
+        connectedFolderLabel = "Charmera (/DCIM)",
         allItems = sampleItems,
       ),
       thumbnailLoader = null,
       onSelectCameraFolder = {},
-      onOpenDemoRoll = {},
       onRefresh = {},
       onDisconnect = {},
       onSelectFilter = {},

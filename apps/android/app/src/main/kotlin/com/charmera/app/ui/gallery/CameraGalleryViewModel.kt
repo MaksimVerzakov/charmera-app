@@ -6,7 +6,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.db.SyncHistoryEntry
 import com.charmera.app.data.db.SyncLedgerDatabase
-import com.charmera.app.data.demo.DemoRollRepository
 import com.charmera.app.data.media.MediaStorePhotoImporter
 import com.charmera.app.data.media.MediaStoreVideoImporter
 import com.charmera.app.data.media.PhotoImportResult
@@ -18,7 +17,6 @@ import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.SafCameraRepository
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
-import com.charmera.app.ui.components.TickerTone
 import com.charmera.core.date.BatchDateOffsetCalculator
 import com.charmera.core.exif.JpegExifInspection
 import com.charmera.core.model.CameraMediaItem
@@ -27,7 +25,6 @@ import com.charmera.core.model.MediaFilter
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
 import com.charmera.core.scanner.CameraPathPolicy
-import com.charmera.core.usb.UsbDeviceMatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,41 +70,6 @@ data class CameraGalleryUiState(
 
   val isImporting: Boolean
     get() = importProgress != null
-
-  val tickerMessage: String
-    get() = when {
-      importProgress != null -> {
-        val step = "${importProgress.completed + 1}/${importProgress.total}"
-        if (importProgress.isVideoTranscode) {
-          val pct = importProgress.itemPercent?.let { " · $it%" } ?: ""
-          "TRANSCODING $step · ${importProgress.currentFileName} → MP4$pct"
-        } else {
-          "SAVING $step · REPAIRING EXIF (${importProgress.currentFileName})"
-        }
-      }
-      isScanning -> "SCANNING CHARMERA VOLUME · READ-ONLY..."
-      activeSource == MediaSourceKind.SafCameraVolume ->
-        "CHARMERA CONNECTED · $photoCount PHOTOS · $videoCount VIDEOS · READ-ONLY"
-      activeSource == MediaSourceKind.DemoRoll ->
-        "DEMO ROLL ACTIVE · $photoCount PHOTOS · $videoCount VIDEOS · SIMULATED CARD"
-      usbState is UsbConnectionState.Attached -> {
-        val label = if (usbState.match == UsbDeviceMatch.KodakCharmera) {
-          "CHARMERA DETECTED (${usbState.vidPidLabel})"
-        } else {
-          "USB STORAGE DETECTED (${usbState.vidPidLabel})"
-        }
-        "$label · SELECT CAMERA FOLDER"
-      }
-      else -> "CHARMERA STANDBY · PLUG IN USB-C · READ-ONLY MODE"
-    }
-
-  val tickerTone: TickerTone
-    get() = when {
-      importProgress != null || isScanning -> TickerTone.Syncing
-      activeSource != null -> TickerTone.Connected
-      usbState is UsbConnectionState.Attached -> TickerTone.Warning
-      else -> TickerTone.Disconnected
-    }
 }
 
 class CameraGalleryViewModel(
@@ -116,7 +78,6 @@ class CameraGalleryViewModel(
 
   private val usbMonitor = CharmeraUsbMonitor(application)
   private val safRepository = SafCameraRepository(application)
-  private val demoRepository = DemoRollRepository(application)
   private val photoImporter = MediaStorePhotoImporter(application)
   private val videoImporter = MediaStoreVideoImporter(application)
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
@@ -152,36 +113,13 @@ class CameraGalleryViewModel(
 
   fun refreshCurrentSource() {
     when (_uiState.value.activeSource) {
-      MediaSourceKind.SafCameraVolume -> {
+      MediaSourceKind.SafCameraVolume, MediaSourceKind.UsbMassStorage -> {
         val persisted = safRepository.getPersistedTreeUri()
         if (persisted != null) scanSafFolder(persisted)
       }
-      MediaSourceKind.DemoRoll -> openDemoRoll()
       null -> {
         usbMonitor.refresh()
         tryRestorePersistedFolder()
-      }
-    }
-  }
-
-  fun openDemoRoll() {
-    viewModelScope.launch {
-      _uiState.update {
-        it.copy(
-          isScanning = true,
-          errorMessage = null,
-          selectedIds = emptySet(),
-          statusBannerMessage = null,
-        )
-      }
-      val items = annotateSynced(demoRepository.loadOrCreateDemoRoll())
-      _uiState.update {
-        it.copy(
-          isScanning = false,
-          activeSource = MediaSourceKind.DemoRoll,
-          connectedFolderLabel = "Demo Charmera Card (/DCIM)",
-          allItems = items,
-        )
       }
     }
   }
@@ -366,10 +304,10 @@ class CameraGalleryViewModel(
       val summaryParts = buildList {
         if (savedPhotoCount > 0) {
           val repairedSuffix = if (repairedDateCount > 0) " ($repairedDateCount EXIF repaired)" else ""
-          add("Saved $savedPhotoCount photo(s) to Pictures/Charmera$repairedSuffix")
+          add("Saved $savedPhotoCount photo(s) to DCIM/Charmera$repairedSuffix")
         }
         if (savedVideoCount > 0) {
-          add("Transcoded $savedVideoCount MP4 video(s) to Movies/Charmera")
+          add("Saved $savedVideoCount MP4 video(s) to DCIM/Charmera")
         }
         if (offsetMillis != 0L && (savedPhotoCount > 0 || savedVideoCount > 0)) {
           add("Date offset ${BatchDateOffsetCalculator.formatOffsetSummary(offsetMillis)}")
@@ -428,10 +366,9 @@ class CameraGalleryViewModel(
             CharmeraAutoSyncWorker.enqueue(
               context = getApplication(),
               treeUri = treeUri,
-              useDemoRoll = false,
             )
             _uiState.update {
-              it.copy(statusBannerMessage = "Auto-Sync started in background · check Sync tab or notification.")
+              it.copy(statusBannerMessage = "Auto-Sync started in background.")
             }
           }
         },

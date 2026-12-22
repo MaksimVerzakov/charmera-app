@@ -17,7 +17,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.charmera.app.R
-import com.charmera.app.data.demo.DemoRollRepository
 import com.charmera.app.data.sync.OneWaySyncEngine
 import com.charmera.app.data.usb.SafCameraRepository
 
@@ -34,19 +33,13 @@ class CharmeraAutoSyncWorker(
     ensureNotificationChannel()
     runCatching { setForeground(buildForegroundInfo("Scanning Charmera read-only...", 0, 0)) }
 
-    val useDemo = inputData.getBoolean(KEY_USE_DEMO_ROLL, false)
     val safRepo = SafCameraRepository(applicationContext)
+    val treeUri = inputData.getString(KEY_TREE_URI)?.let(Uri::parse)
+      ?: safRepo.getPersistedTreeUri()
+      ?: return Result.failure(workDataOf(KEY_SUMMARY to "Connect your Charmera first to sync."))
 
-    val items = if (useDemo) {
-      DemoRollRepository(applicationContext).loadOrCreateDemoRoll()
-    } else {
-      val treeUri = inputData.getString(KEY_TREE_URI)?.let(Uri::parse)
-        ?: safRepo.getPersistedTreeUri()
-        ?: return Result.failure(workDataOf(KEY_SUMMARY to "No Charmera camera folder selected."))
-
-      safRepo.scanTreeReadOnly(treeUri).getOrElse { err ->
-        return Result.failure(workDataOf(KEY_SUMMARY to (err.message ?: "Unable to scan Charmera volume.")))
-      }
+    val items = safRepo.scanTreeReadOnly(treeUri).getOrElse { err ->
+      return Result.failure(workDataOf(KEY_SUMMARY to (err.message ?: "Unable to scan Charmera volume.")))
     }
 
     val engine = OneWaySyncEngine(applicationContext)
@@ -117,7 +110,6 @@ class CharmeraAutoSyncWorker(
     private const val NOTIFICATION_ID = 1987
 
     const val KEY_TREE_URI = "tree_uri"
-    const val KEY_USE_DEMO_ROLL = "use_demo_roll"
     const val KEY_PROGRESS_TEXT = "progress_text"
     const val KEY_PROGRESS_DONE = "progress_done"
     const val KEY_PROGRESS_TOTAL = "progress_total"
@@ -129,11 +121,9 @@ class CharmeraAutoSyncWorker(
     fun enqueue(
       context: Context,
       treeUri: Uri? = null,
-      useDemoRoll: Boolean = false,
     ) {
       val input: Data = workDataOf(
         KEY_TREE_URI to treeUri?.toString(),
-        KEY_USE_DEMO_ROLL to useDemoRoll,
       )
       val request = OneTimeWorkRequestBuilder<CharmeraAutoSyncWorker>()
         .setInputData(input)

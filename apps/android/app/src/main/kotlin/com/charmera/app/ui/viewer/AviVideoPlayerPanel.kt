@@ -45,7 +45,6 @@ import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.core.avi.AviContainerIndex
 import com.charmera.core.model.CameraMediaItem
-import com.charmera.core.model.MediaSourceKind
 import java.util.Locale
 
 @Composable
@@ -254,7 +253,7 @@ private fun buildAviSpecRows(
   add(SpecRow("Shot Date", formattedShotDate, monoValue = true))
   add(SpecRow("Date Source", "FAT32 File Time"))
   add(SpecRow("Size", formattedSize, monoValue = true))
-  add(SpecRow("Source", if (item.sourceKind == MediaSourceKind.DemoRoll) "Demo Roll" else "Camera Volume (Read-Only)"))
+  add(SpecRow("Destination", "DCIM/Charmera", monoValue = true))
 }
 
 private fun formatDurationMs(ms: Long): String {
