@@ -2,8 +2,11 @@ package com.charmera.app.data.media
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
+import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
@@ -14,8 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Memory-bounded asynchronous thumbnail decoder for both JPEG photos and Charmera MJPEG `.avi`
- * videos (via [AviDemuxer.extractFirstThumbnailJpeg]).
+ * Memory-bounded asynchronous thumbnail decoder for JPEG photos, synced phone `.mp4` videos,
+ * and raw Charmera MJPEG `.avi` clips (via [AviDemuxer.extractFirstThumbnailJpeg]).
  */
 class ThumbnailLoader(
   private val context: Context,
@@ -33,6 +36,17 @@ class ThumbnailLoader(
     return withContext(Dispatchers.IO) {
       runCatching {
         val uri = Uri.parse(uriString)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content" && targetPx <= 512) {
+          val fastThumb = runCatching {
+            context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
+          }.getOrNull()
+          if (fastThumb != null) {
+            val imageBitmap = fastThumb.asImageBitmap()
+            cache.put(uriString, imageBitmap)
+            return@runCatching imageBitmap
+          }
+        }
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         openStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
 
@@ -59,6 +73,46 @@ class ThumbnailLoader(
 
     return withContext(Dispatchers.IO) {
       runCatching {
+        val uri = Uri.parse(uriString)
+        val isCharmeraAvi = uri.scheme == UsbMassStorageSessionManager.URI_SCHEME ||
+          uriString.lowercase().endsWith(".avi")
+
+        if (!isCharmeraAvi) {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
+            val fastThumb = runCatching {
+              context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
+            }.getOrNull()
+            if (fastThumb != null) {
+              val imageBitmap = fastThumb.asImageBitmap()
+              cache.put(uriString, imageBitmap)
+              return@runCatching imageBitmap
+            }
+          }
+
+          val retriever = MediaMetadataRetriever()
+          try {
+            retriever.setDataSource(context, uri)
+            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+              retriever.getScaledFrameAtTime(
+                0L,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                targetPx,
+                targetPx,
+              )
+            } else {
+              retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
+            if (frame != null) {
+              val imageBitmap = frame.asImageBitmap()
+              cache.put(uriString, imageBitmap)
+              return@runCatching imageBitmap
+            }
+          } finally {
+            runCatching { retriever.release() }
+          }
+          return@runCatching null
+        }
+
         UriByteSource.openReadOnly(context, uriString)?.use { source ->
           val parsed = AviDemuxer.parse(source) as? AviParseResult.Success ?: return@use null
           val frameJpeg = AviDemuxer.extractFirstThumbnailJpeg(source, parsed.index) ?: return@use null
