@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class SyncSettings(
-  val autoSyncOnConnect: Boolean = false,
+  val autoSyncOnConnect: Boolean = true,
   val skipDeletedFromPhone: Boolean = true,
   val lastSyncEpochMs: Long? = null,
   val lastSyncSummary: String? = null,
@@ -38,8 +38,8 @@ class SyncPreferences private constructor(
   }
 
   private fun readCurrent(): SyncSettings = SyncSettings(
-    autoSyncOnConnect = prefs.getBoolean(KEY_AUTO_SYNC, false),
-    skipDeletedFromPhone = prefs.getBoolean(KEY_SKIP_DELETED, true),
+    autoSyncOnConnect = prefs.getBoolean(KEY_AUTO_SYNC, true),
+    skipDeletedFromPhone = true,
     lastSyncEpochMs = prefs.getLong(KEY_LAST_SYNC_MS, -1L).takeIf { it > 0L },
     lastSyncSummary = prefs.getString(KEY_LAST_SYNC_SUMMARY, null),
   )

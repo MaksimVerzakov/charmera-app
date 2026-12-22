@@ -23,7 +23,7 @@ import com.charmera.app.ui.theme.CharmeraTheme
 fun CharmeraTopBar(
   title: String,
   modifier: Modifier = Modifier,
-  badgeText: String? = "1987",
+  badgeText: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val colors = CharmeraTheme.colors
