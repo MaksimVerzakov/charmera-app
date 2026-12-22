@@ -33,7 +33,7 @@ sealed interface VideoImportResult {
 
 /**
  * Transcodes Kodak Charmera `.avi` clips to standard `.mp4` (H.264 + AAC) via [AviToMp4Transcoder]
- * and commits them atomically into `DCIM/Charmera` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
+ * and commits them atomically into `Movies/Charmera` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
  *
  * Enforces SECURITY.md §1 (camera source is read-only) and §5 (atomic commits + temp/pending cleanup).
  */
@@ -118,7 +118,7 @@ class MediaStoreVideoImporter(
     val values = ContentValues().apply {
       put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
       put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-      put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/$ALBUM_FOLDER")
+      put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$ALBUM_FOLDER")
       put(MediaStore.Video.Media.DATE_TAKEN, shotEpochMs)
       put(MediaStore.Video.Media.DATE_MODIFIED, shotEpochSec)
       put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -164,7 +164,7 @@ class MediaStoreVideoImporter(
     durationMs: Long,
   ): VideoImportResult {
     val dir = File(
-      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
       ALBUM_FOLDER,
     ).apply { mkdirs() }
     val pendingFile = File(dir, ".pending_$displayName")

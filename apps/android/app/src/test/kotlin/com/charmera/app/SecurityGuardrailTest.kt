@@ -77,6 +77,7 @@ class SecurityGuardrailTest {
     assertTrue("SECURITY.md §5: photo importer must set IS_PENDING = 1 before writing", importer.contains("IS_PENDING, 1"))
     assertTrue("SECURITY.md §5: photo importer must commit IS_PENDING = 0 after flush", importer.contains("IS_PENDING, 0"))
     assertTrue("SECURITY.md §5: photo importer must clean up pending rows on error", importer.contains("resolver.delete(insertedUri"))
+    assertTrue("Google Photos folder detection: photo importer must write into Pictures/Charmera", importer.contains("Environment.DIRECTORY_PICTURES"))
   }
 
   @Test
@@ -90,6 +91,7 @@ class SecurityGuardrailTest {
     assertTrue("SECURITY.md §5: video importer must commit IS_PENDING = 0 after flush", importer.contains("IS_PENDING, 0"))
     assertTrue("SECURITY.md §5: video importer must clean up pending rows on error", importer.contains("resolver.delete(insertedUri"))
     assertTrue("SECURITY.md §5: video importer must clean up temp MP4 files in finally", importer.contains("tempMp4.delete()"))
+    assertTrue("Google Photos folder detection: video importer must write into Movies/Charmera", importer.contains("Environment.DIRECTORY_MOVIES"))
   }
 
   @Test
