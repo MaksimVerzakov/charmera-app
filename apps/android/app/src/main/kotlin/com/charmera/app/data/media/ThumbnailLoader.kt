@@ -27,6 +27,35 @@ class ThumbnailLoader(
 
   fun getCached(uriString: String): ImageBitmap? = cache.get(uriString)
 
+  fun getCachedFullPhoto(uriString: String): ImageBitmap? = cache.get("full:$uriString")
+
+  suspend fun loadFullPhoto(
+    uriString: String,
+    maxPx: Int = 1600,
+  ): ImageBitmap? {
+    val key = "full:$uriString"
+    cache.get(key)?.let { return it }
+
+    return withContext(Dispatchers.IO) {
+      runCatching {
+        val uri = Uri.parse(uriString)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+
+        val decodeOpts = BitmapFactory.Options().apply {
+          inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxPx)
+        }
+        val bitmap = openStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+          ?: return@runCatching null
+
+        val imageBitmap = bitmap.asImageBitmap()
+        cache.put(key, imageBitmap)
+        imageBitmap
+      }.getOrNull()
+    }
+  }
+
   suspend fun loadThumbnail(
     uriString: String,
     targetPx: Int = 360,

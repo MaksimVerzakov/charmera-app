@@ -1,6 +1,8 @@
 package com.charmera.core.sync
 
 import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaType
+import kotlin.math.abs
 
 data class FingerprintedCameraItem(
   val item: CameraMediaItem,
@@ -10,6 +12,18 @@ data class FingerprintedCameraItem(
 data class SyncedLedgerRecord(
   val fingerprint: String,
   val savedUri: String,
+)
+
+/**
+ * Fallback tombstone recorded when a user deletes a pre-existing `DCIM/Charmera` file inside the
+ * app that did not yet have a SHA-256 entry in `sync_ledger`. Matching requires the same filename
+ * stem, media type, and capture timestamp within 24 hours so re-used filenames after formatting an
+ * SD card later still import normally.
+ */
+data class DeletedMediaTombstone(
+  val nameStem: String,
+  val type: MediaType,
+  val capturedEpochMs: Long,
 )
 
 /**
@@ -26,11 +40,14 @@ data class OneWaySyncPlan(
 )
 
 object OneWaySyncPlanner {
+  private const val TOMBSTONE_TIME_TOLERANCE_MS = 24L * 60L * 60L * 1000L
+
   fun plan(
     cameraItems: List<FingerprintedCameraItem>,
     syncedLedger: Map<String, SyncedLedgerRecord>,
     skipDeletedFromPhone: Boolean = true,
     phoneUriExists: (String) -> Boolean = { true },
+    deletedTombstones: List<DeletedMediaTombstone> = emptyList(),
   ): OneWaySyncPlan {
     val toImport = mutableListOf<FingerprintedCameraItem>()
     val seenInCurrentBatch = HashSet<String>()
@@ -62,13 +79,16 @@ object OneWaySyncPlanner {
         }
         // User opted into re-importing items they previously deleted from phone.
         toImport += candidate
+      } else if (skipDeletedFromPhone && matchesTombstone(candidate.item, deletedTombstones)) {
+        alreadySynced++
+        skippedDeleted++
       } else {
         toImport += candidate
       }
     }
 
     if (skipDeletedFromPhone) {
-      // Count how many already-synced entries no longer exist on phone for UI transparency (optional).
+      // Count how many already-synced entries no longer exist on phone for UI transparency.
       for (candidate in ordered) {
         val existing = syncedLedger[candidate.fingerprint] ?: continue
         if (!phoneUriExists(existing.savedUri)) skippedDeleted++
@@ -82,4 +102,25 @@ object OneWaySyncPlanner {
       skippedPreviouslyDeletedCount = skippedDeleted,
     )
   }
+
+  private fun matchesTombstone(
+    item: CameraMediaItem,
+    tombstones: List<DeletedMediaTombstone>,
+  ): Boolean {
+    if (tombstones.isEmpty()) return false
+    val itemStem = normalizeStem(item.displayName)
+    return tombstones.any { t ->
+      t.type == item.type &&
+        normalizeStem(t.nameStem) == itemStem &&
+        abs(item.lastModifiedEpochMs - t.capturedEpochMs) <= TOMBSTONE_TIME_TOLERANCE_MS
+    }
+  }
+
+  fun normalizeStem(fileName: String): String =
+    fileName
+      .substringAfterLast('/')
+      .substringAfterLast('\\')
+      .substringBeforeLast('.')
+      .trim()
+      .lowercase()
 }

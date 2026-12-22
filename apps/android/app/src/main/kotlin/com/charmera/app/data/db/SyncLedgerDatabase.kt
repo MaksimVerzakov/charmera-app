@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.charmera.core.model.MediaType
+import com.charmera.core.sync.DeletedMediaTombstone
+import com.charmera.core.sync.OneWaySyncPlanner
 import com.charmera.core.sync.SyncedLedgerRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +26,9 @@ data class SyncHistoryEntry(
 )
 
 /**
- * Local ACID SQLite ledger storing content fingerprints of synced Charmera shots so reconnects
- * import 0 duplicates and interrupted transfers resume cleanly.
+ * Local ACID SQLite ledger storing content fingerprints of synced Charmera shots (plus fallback
+ * deletion tombstones for pre-existing files deleted in-app) so reconnects import 0 duplicates and
+ * NEVER restore photos or videos deleted on the phone (in-app, via Files app, or Google Photos).
  */
 class SyncLedgerDatabase private constructor(
   context: Context,
@@ -54,10 +57,27 @@ class SyncLedgerDatabase private constructor(
       """.trimIndent(),
     )
     db.execSQL("CREATE INDEX idx_sync_ledger_synced_at ON $TABLE_SYNC_LEDGER(synced_epoch_ms DESC)")
+    createDeletedTombstonesTable(db)
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-    // Future schema migrations go here without dropping user ledger records.
+    if (oldVersion < 2) {
+      createDeletedTombstonesTable(db)
+    }
+  }
+
+  private fun createDeletedTombstonesTable(db: SQLiteDatabase) {
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS $TABLE_DELETED_TOMBSTONES (
+        name_stem TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        captured_epoch_ms INTEGER NOT NULL,
+        deleted_epoch_ms INTEGER NOT NULL,
+        PRIMARY KEY (name_stem, media_type, captured_epoch_ms)
+      )
+      """.trimIndent(),
+    )
   }
 
   suspend fun recordSynced(entry: SyncHistoryEntry) = withContext(Dispatchers.IO) {
@@ -79,6 +99,62 @@ class SyncLedgerDatabase private constructor(
         SQLiteDatabase.CONFLICT_REPLACE,
       )
       refreshHistorySync()
+    }
+  }
+
+  /**
+   * Keeps any existing fingerprint row in `sync_ledger` untouched AND records a fallback tombstone
+   * if the deleted phone item was not yet tracked in `sync_ledger` (e.g., pre-existing files in
+   * `DCIM/Charmera`).
+   */
+  suspend fun recordInAppDeletion(
+    savedUri: String,
+    displayName: String,
+    type: MediaType,
+    capturedEpochMs: Long,
+  ) = withContext(Dispatchers.IO) {
+    synchronized(this@SyncLedgerDatabase) {
+      val alreadyInLedger = readableDatabase.rawQuery(
+        "SELECT 1 FROM $TABLE_SYNC_LEDGER WHERE saved_uri = ? LIMIT 1",
+        arrayOf(savedUri),
+      ).use { it.moveToFirst() }
+
+      if (!alreadyInLedger) {
+        val values = ContentValues().apply {
+          put("name_stem", OneWaySyncPlanner.normalizeStem(displayName))
+          put("media_type", type.name)
+          put("captured_epoch_ms", capturedEpochMs)
+          put("deleted_epoch_ms", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict(
+          TABLE_DELETED_TOMBSTONES,
+          null,
+          values,
+          SQLiteDatabase.CONFLICT_REPLACE,
+        )
+      }
+    }
+  }
+
+  suspend fun getDeletedTombstones(): List<DeletedMediaTombstone> = withContext(Dispatchers.IO) {
+    synchronized(this@SyncLedgerDatabase) {
+      val out = mutableListOf<DeletedMediaTombstone>()
+      readableDatabase.rawQuery(
+        "SELECT name_stem, media_type, captured_epoch_ms FROM $TABLE_DELETED_TOMBSTONES",
+        null,
+      ).use { cursor ->
+        while (cursor.moveToNext()) {
+          val stem = cursor.getString(0)
+          val type = runCatching { MediaType.valueOf(cursor.getString(1)) }.getOrDefault(MediaType.Photo)
+          val capturedMs = cursor.getLong(2)
+          out += DeletedMediaTombstone(
+            nameStem = stem,
+            type = type,
+            capturedEpochMs = capturedMs,
+          )
+        }
+      }
+      out
     }
   }
 
@@ -152,8 +228,9 @@ class SyncLedgerDatabase private constructor(
 
   companion object {
     private const val DB_NAME = "charmera_sync_ledger.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
     private const val TABLE_SYNC_LEDGER = "sync_ledger"
+    private const val TABLE_DELETED_TOMBSTONES = "deleted_tombstones"
 
     @Volatile
     private var instance: SyncLedgerDatabase? = null
