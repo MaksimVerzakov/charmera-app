@@ -19,6 +19,7 @@ import com.charmera.app.data.usb.SafCameraRepository
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import com.charmera.app.ui.components.TickerTone
+import com.charmera.core.date.BatchDateOffsetCalculator
 import com.charmera.core.exif.JpegExifInspection
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaDateGroup
@@ -253,7 +254,16 @@ class CameraGalleryViewModel(
     saveItems(chosen)
   }
 
-  private fun saveItems(items: List<CameraMediaItem>) {
+  fun saveSelectedItemsWithOffset(offsetMillis: Long) {
+    val state = _uiState.value
+    val chosen = state.allItems.filter { it.id in state.selectedIds }
+    saveItems(chosen, offsetMillis = offsetMillis)
+  }
+
+  private fun saveItems(
+    items: List<CameraMediaItem>,
+    offsetMillis: Long = 0L,
+  ) {
     if (items.isEmpty() || _uiState.value.isImporting) return
 
     viewModelScope.launch {
@@ -265,6 +275,11 @@ class CameraGalleryViewModel(
 
       items.forEachIndexed { idx, item ->
         val isVideo = item.type == MediaType.Video
+        val overrideMs = if (offsetMillis != 0L) {
+          BatchDateOffsetCalculator.applyOffset(item.lastModifiedEpochMs, offsetMillis)
+        } else {
+          null
+        }
         _uiState.update {
           it.copy(
             importProgress = ImportProgress(
@@ -281,7 +296,10 @@ class CameraGalleryViewModel(
 
         if (isVideo) {
           when (
-            val result = videoImporter.importVideo(item) { frac ->
+            val result = videoImporter.importVideo(
+              item = item,
+              overrideShotEpochMs = overrideMs,
+            ) { frac ->
               val pct = (frac * 100f).toInt().coerceIn(0, 100)
               _uiState.update { st ->
                 st.copy(
@@ -313,7 +331,12 @@ class CameraGalleryViewModel(
             }
           }
         } else {
-          when (val result = photoImporter.importPhoto(item)) {
+          when (
+            val result = photoImporter.importPhoto(
+              item = item,
+              overrideShotEpochMs = overrideMs,
+            )
+          ) {
             is PhotoImportResult.Saved -> {
               savedIds += item.id
               savedPhotoCount++
@@ -347,6 +370,9 @@ class CameraGalleryViewModel(
         }
         if (savedVideoCount > 0) {
           add("Transcoded $savedVideoCount MP4 video(s) to Movies/Charmera")
+        }
+        if (offsetMillis != 0L && (savedPhotoCount > 0 || savedVideoCount > 0)) {
+          add("Date offset ${BatchDateOffsetCalculator.formatOffsetSummary(offsetMillis)}")
         }
       }
 
