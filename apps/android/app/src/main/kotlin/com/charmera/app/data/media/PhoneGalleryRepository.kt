@@ -73,8 +73,9 @@ object PhoneMediaGrouper {
 }
 
 /**
- * Reads photos and videos from the phone's `DCIM/Charmera` folder via Android `MediaStore`
- * and observes external changes (including deletions from Google Photos or the Files app).
+ * Reads photos from `Pictures/Charmera` and videos from `Movies/Charmera` (plus legacy
+ * `DCIM/Charmera` imports) via Android `MediaStore` and observes external changes (including
+ * deletions from Google Photos or the Files app).
  */
 class PhoneGalleryRepository(
   private val context: Context,
@@ -136,7 +137,10 @@ class PhoneGalleryRepository(
       MediaStore.Images.Media.DATE_MODIFIED,
       MediaStore.Images.Media.MIME_TYPE,
     )
-    val (selection, selectionArgs) = buildFolderSelection()
+    val (selection, selectionArgs) = buildFolderSelection(
+      primaryDir = Environment.DIRECTORY_PICTURES,
+      legacyDir = Environment.DIRECTORY_DCIM,
+    )
     val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_MODIFIED} DESC"
 
     resolver.query(
@@ -190,7 +194,10 @@ class PhoneGalleryRepository(
       MediaStore.Video.Media.DURATION,
       MediaStore.Video.Media.MIME_TYPE,
     )
-    val (selection, selectionArgs) = buildFolderSelection()
+    val (selection, selectionArgs) = buildFolderSelection(
+      primaryDir = Environment.DIRECTORY_MOVIES,
+      legacyDir = Environment.DIRECTORY_DCIM,
+    )
     val sortOrder = "${MediaStore.Video.Media.DATE_TAKEN} DESC, ${MediaStore.Video.Media.DATE_MODIFIED} DESC"
 
     resolver.query(
@@ -236,16 +243,28 @@ class PhoneGalleryRepository(
   }.getOrDefault(emptyList())
 
   @Suppress("DEPRECATION")
-  private fun buildFolderSelection(): Pair<String, Array<String>> {
-    val folderPath = "${Environment.DIRECTORY_DCIM}/${MediaStorePhotoImporter.ALBUM_FOLDER}"
+  private fun buildFolderSelection(
+    primaryDir: String,
+    legacyDir: String,
+  ): Pair<String, Array<String>> {
+    val primaryPath = "$primaryDir/${MediaStorePhotoImporter.ALBUM_FOLDER}"
+    val legacyPath = "$legacyDir/${MediaStorePhotoImporter.ALBUM_FOLDER}"
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val rel = MediaStore.MediaColumns.RELATIVE_PATH
       val selection =
-        "(${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
-      val args = arrayOf("$folderPath/", folderPath, "$folderPath/%")
+        "($rel = ? OR $rel = ? OR $rel LIKE ? OR $rel = ? OR $rel = ? OR $rel LIKE ?) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+      val args = arrayOf(
+        "$primaryPath/",
+        primaryPath,
+        "$primaryPath/%",
+        "$legacyPath/",
+        legacyPath,
+        "$legacyPath/%",
+      )
       selection to args
     } else {
-      val selection = "${MediaStore.MediaColumns.DATA} LIKE ?"
-      val args = arrayOf("%/$folderPath/%")
+      val selection = "(${MediaStore.MediaColumns.DATA} LIKE ? OR ${MediaStore.MediaColumns.DATA} LIKE ?)"
+      val args = arrayOf("%/$primaryPath/%", "%/$legacyPath/%")
       selection to args
     }
   }

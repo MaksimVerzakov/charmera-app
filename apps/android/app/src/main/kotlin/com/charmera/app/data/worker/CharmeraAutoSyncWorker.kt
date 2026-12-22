@@ -24,7 +24,7 @@ import com.charmera.core.usb.UsbDeviceMatch
 
 /**
  * Expedited foreground [CoroutineWorker] running non-destructive One-Way Auto-Sync directly from
- * the connected Kodak Charmera USB Mass Storage session into `DCIM/Charmera`.
+ * the connected Kodak Charmera USB Mass Storage session into `Pictures/Charmera` & `Movies/Charmera`.
  */
 class CharmeraAutoSyncWorker(
   appContext: Context,
