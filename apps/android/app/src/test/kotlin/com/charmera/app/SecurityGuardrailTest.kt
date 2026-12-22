@@ -102,4 +102,17 @@ class SecurityGuardrailTest {
     assertFalse("SECURITY.md §1 violation: OneWaySyncEngine must never call contentResolver.delete", engine.contains("contentResolver.delete"))
     assertFalse("SECURITY.md §1 violation: OneWaySyncEngine must never call .delete(", engine.contains(".delete("))
   }
+
+  @Test
+  fun releaseBuildEnablesR8AndNeverHardcodesSigningSecrets() {
+    val buildGradle = File(findRepoRoot(), "apps/android/app/build.gradle.kts").readText()
+    assertTrue("Release build must enable R8 minification", buildGradle.contains("isMinifyEnabled = true"))
+    assertTrue("Release build must enable resource shrinking", buildGradle.contains("isShrinkResources = true"))
+    assertTrue(
+      "Release signing must read keystore path from env var",
+      buildGradle.contains("environmentVariable(\"CHARMERA_KEYSTORE_PATH\")") ||
+        buildGradle.contains("System.getenv(\"CHARMERA_KEYSTORE_PATH\")"),
+    )
+    assertFalse("Never hardcode .jks or .keystore literal paths in build.gradle.kts", buildGradle.contains(".jks\"") || buildGradle.contains(".keystore\""))
+  }
 }
