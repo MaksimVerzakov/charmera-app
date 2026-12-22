@@ -4,11 +4,10 @@ Charmera App handles personal photos, videos, and removable USB/microSD hardware
 
 ---
 
-## 1. Strict Camera Read-Only Invariant (Zero Data Loss)
+## 1. Camera Storage Safety & One-Way Sync Invariant (Zero Data Loss)
 
-- The Kodak Charmera / microSD storage volume MUST be treated as **strictly read-only**.
-- Never request write/delete access to camera SAF tree URIs (`FLAG_GRANT_READ_URI_PERMISSION` only).
-- Never delete, rename, move, or modify files on the camera or microSD card.
+- **Strictly Read-Only Browsing & Sync:** All USB camera discovery, scanning, thumbnail decoding, playback, and One-Way Auto-Sync operate strictly read-only (`ReadOnlyBlockDevice` / `FLAG_GRANT_READ_URI_PERMISSION`). Sync MUST NEVER delete, rename, move, or modify files on the camera or microSD card.
+- **Explicit User-Confirmed Cleanup Exception:** Only when the user explicitly taps **"Clean up Charmera"** in Settings and confirms the deletion dialog may the app issue bounded FAT32 file unlinks (`SCSI WRITE(10)`) **exclusively for files whose SHA-256 fingerprint is already verified in `SyncLedgerDatabase`**. Unsynced files on the camera are never selected or modified, LBA 0 (MBR) writes are rejected, and directory entries are unlinked (`0xE5`) before freeing FAT cluster chains across all FAT copies.
 - **One-Way Sync Guarantee:** Connecting an empty, swapped, or formatted microSD card MUST NEVER delete or alter photos or videos already saved on the user's phone.
 
 ---

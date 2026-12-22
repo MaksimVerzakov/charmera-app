@@ -25,11 +25,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.UsbOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import com.charmera.app.R
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraPillButton
+import com.charmera.app.ui.gallery.CameraCleanupUiState
+import com.charmera.app.ui.gallery.formatCleanupBytes
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraBorders
@@ -53,7 +57,7 @@ import com.charmera.app.ui.theme.CharmeraTheme
  * Modeled after Google Photos' clean account sheet on Kodak Charmera's light canvas:
  * 1. Select your Charmera (Blind-Box colorway)
  * 2. Sync status
- * 3. Clean up Charmera button
+ * 3. Clean up Charmera button (safely deletes ONLY already-synced files after confirmation)
  * 4. App version footer
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -63,16 +67,19 @@ fun CharmeraSettingsSheet(
   syncState: SyncUiState,
   isDeviceConnected: Boolean,
   appVersionName: String,
-  cleanupNotice: String?,
+  cleanupState: CameraCleanupUiState,
   onSelectEdition: (BlindBoxEdition) -> Unit,
   onSyncNow: () -> Unit,
   onCancelSync: () -> Unit,
   onCleanUpCharmera: () -> Unit,
+  onConfirmCleanUp: () -> Unit,
+  onDismissCleanUp: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
   val canSyncNow = isDeviceConnected || syncState.hasConnectedCamera
+  val isCleanupBusy = cleanupState is CameraCleanupUiState.Scanning || cleanupState is CameraCleanupUiState.Cleaning
 
   Surface(
     modifier = modifier.fillMaxSize(),
@@ -283,6 +290,7 @@ fun CharmeraSettingsSheet(
               CharmeraPillButton(
                 text = "Sync Now",
                 onClick = onSyncNow,
+                enabled = !isCleanupBusy,
                 variant = CharmeraButtonVariant.Primary,
                 modifier = Modifier.fillMaxWidth(),
               )
@@ -331,20 +339,64 @@ fun CharmeraSettingsSheet(
             }
           }
 
-          CharmeraPillButton(
-            text = "Clean up Charmera",
-            onClick = onCleanUpCharmera,
-            enabled = canSyncNow && !syncState.isRunning,
-            variant = CharmeraButtonVariant.Outlined,
-            modifier = Modifier.fillMaxWidth(),
-          )
+          when (cleanupState) {
+            CameraCleanupUiState.Scanning -> {
+              Text(
+                text = "Checking synced files on Charmera...",
+                style = CharmeraTheme.type.monoMeta,
+                color = colors.inkPrimary,
+              )
+              LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.brandYellow,
+                trackColor = colors.borderHairline,
+              )
+            }
+            is CameraCleanupUiState.Cleaning -> {
+              val frac = if (cleanupState.total > 0) {
+                (cleanupState.done.toFloat() / cleanupState.total.toFloat()).coerceIn(0f, 1f)
+              } else {
+                0f
+              }
+              Text(
+                text = "Cleaning ${cleanupState.done + 1}/${cleanupState.total} · ${cleanupState.currentFileName}",
+                style = CharmeraTheme.type.monoMeta,
+                color = colors.inkPrimary,
+              )
+              LinearProgressIndicator(
+                progress = { frac },
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.brandYellow,
+                trackColor = colors.borderHairline,
+              )
+            }
+            else -> {
+              CharmeraPillButton(
+                text = "Clean up Charmera",
+                onClick = onCleanUpCharmera,
+                enabled = canSyncNow && !syncState.isRunning && !isCleanupBusy,
+                variant = CharmeraButtonVariant.Outlined,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
 
-          if (cleanupNotice != null) {
-            Text(
-              text = cleanupNotice,
-              style = CharmeraTheme.type.body,
-              color = colors.inkSecondary,
-            )
+          when (cleanupState) {
+            is CameraCleanupUiState.Completed -> {
+              Text(
+                text = cleanupState.message,
+                style = CharmeraTheme.type.body,
+                color = colors.statusSuccess,
+              )
+            }
+            is CameraCleanupUiState.Error -> {
+              Text(
+                text = cleanupState.message,
+                style = CharmeraTheme.type.body,
+                color = colors.statusError,
+              )
+            }
+            else -> Unit
           }
         }
 
@@ -362,5 +414,48 @@ fun CharmeraSettingsSheet(
           .padding(vertical = CharmeraSpacing.Lg),
       )
     }
+  }
+
+  if (cleanupState is CameraCleanupUiState.ConfirmReady) {
+    val plan = cleanupState.plan
+    val count = plan.syncedItems.size
+    val sizeLabel = formatCleanupBytes(plan.reclaimableBytes)
+    val unsyncedNote = if (plan.unsyncedCount > 0) {
+      " ${plan.unsyncedCount} unsynced file(s) will remain untouched."
+    } else {
+      ""
+    }
+    AlertDialog(
+      onDismissRequest = onDismissCleanUp,
+      title = {
+        Text(
+          text = "Clean up Charmera?",
+          style = CharmeraTheme.type.title,
+        )
+      },
+      text = {
+        Text(
+          text = "Delete $count already-synced file(s) ($sizeLabel) from your Charmera SD card?$unsyncedNote\n\nKeep your Charmera plugged in until cleanup finishes. Your phone gallery will not be affected.",
+          style = CharmeraTheme.type.body,
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = onConfirmCleanUp) {
+          Text(
+            text = "Delete ($count)",
+            style = CharmeraTheme.type.label,
+            color = colors.statusError,
+          )
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = onDismissCleanUp) {
+          Text(
+            text = "Cancel",
+            style = CharmeraTheme.type.label,
+          )
+        }
+      },
+    )
   }
 }
