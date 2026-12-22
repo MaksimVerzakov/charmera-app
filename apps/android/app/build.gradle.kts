@@ -1,8 +1,53 @@
+import java.io.File
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
+
+/**
+ * Resolves deterministic SemVer version metadata from (in priority order):
+ * 1. Explicit Gradle properties (`-PcharmeraVersionName=1.0.0`, `-PcharmeraVersionCode=10000`)
+ * 2. Latest `vX.Y.Z` Git tag in the repository
+ * 3. Safe local fallback (`0.8.0` -> `versionCode = 800`)
+ */
+fun resolveSemVerFromGit(): Pair<String, Int> {
+  val propName = providers.gradleProperty("charmeraVersionName").orNull?.trim()?.removePrefix("v")
+  val propCode = providers.gradleProperty("charmeraVersionCode").orNull?.trim()?.toIntOrNull()
+
+  val gitTag = runCatching {
+    val execResult = providers.exec {
+      workingDir = rootProject.projectDir
+      commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+      isIgnoreExitValue = true
+    }
+    val output = execResult.standardOutput.asText.orNull?.trim().orEmpty()
+    if (execResult.result.get().exitValue == 0 && output.startsWith("v")) output.removePrefix("v") else null
+  }.getOrNull()
+
+  val resolvedName = propName?.takeIf { it.isNotEmpty() } ?: gitTag ?: "0.8.0"
+  val parts = resolvedName.substringBefore("-").split(".").mapNotNull { it.toIntOrNull() }
+  val derivedCode = if (parts.size >= 3) {
+    (parts[0] * 10_000) + (parts[1] * 100) + parts[2]
+  } else {
+    800
+  }
+  val resolvedCode = (propCode ?: derivedCode).coerceAtLeast(1)
+  return resolvedName to resolvedCode
+}
+
+val (resolvedVersionName, resolvedVersionCode) = resolveSemVerFromGit()
+
+val releaseKeystorePath = providers.environmentVariable("CHARMERA_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword = providers.environmentVariable("CHARMERA_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = providers.environmentVariable("CHARMERA_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = providers.environmentVariable("CHARMERA_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val hasReleaseSigningEnv = releaseKeystorePath != null &&
+  File(releaseKeystorePath).exists() &&
+  releaseKeystorePassword != null &&
+  releaseKeyAlias != null &&
+  releaseKeyPassword != null
 
 android {
   namespace = "com.charmera.app"
@@ -11,14 +56,32 @@ android {
     applicationId = "com.charmera.app"
     minSdk = 26
     targetSdk = 35
-    versionCode = 1
-    versionName = "0.2.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
+  }
+
+  signingConfigs {
+    if (hasReleaseSigningEnv) {
+      create("release") {
+        storeFile = File(releaseKeystorePath!!)
+        storePassword = releaseKeystorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(
+        getDefaultProguardFile("proguard-android-optimize.txt"),
+        "proguard-rules.pro",
+      )
+      if (hasReleaseSigningEnv) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {
