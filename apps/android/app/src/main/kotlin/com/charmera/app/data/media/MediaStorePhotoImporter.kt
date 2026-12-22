@@ -33,7 +33,7 @@ sealed interface PhotoImportResult {
 
 /**
  * Losslessly repairs Kodak Charmera JPEG EXIF metadata via `CharmeraJpegExifRepairer` and commits
- * photos atomically into `Pictures/Charmera` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
+ * photos atomically into `DCIM/Charmera` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
  *
  * Enforces SECURITY.md §1 (camera source is read-only) and §5 (atomic commits + pending row cleanup).
  */
@@ -109,7 +109,7 @@ class MediaStorePhotoImporter(
     val values = ContentValues().apply {
       put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
       put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$ALBUM_FOLDER")
+      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/$ALBUM_FOLDER")
       put(MediaStore.Images.Media.DATE_TAKEN, shotEpochMs)
       put(MediaStore.Images.Media.DATE_MODIFIED, shotEpochSec)
       put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -150,7 +150,7 @@ class MediaStorePhotoImporter(
     inspection: JpegExifInspection,
   ): PhotoImportResult {
     val dir = File(
-      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
       ALBUM_FOLDER,
     ).apply { mkdirs() }
 

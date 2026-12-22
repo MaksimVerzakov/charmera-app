@@ -85,12 +85,11 @@ class SyncViewModel(
     prefs.setSkipDeletedFromPhone(skip)
   }
 
-  fun startSyncNow(useDemoRoll: Boolean) {
-    val treeUri = if (useDemoRoll) null else safRepo.getPersistedTreeUri()
+  fun startSyncNow() {
+    val treeUri = safRepo.getPersistedTreeUri()
     CharmeraAutoSyncWorker.enqueue(
       context = getApplication(),
       treeUri = treeUri,
-      useDemoRoll = useDemoRoll,
     )
   }
 

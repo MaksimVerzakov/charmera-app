@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class AppUiPrefs(
   val selectedEdition: BlindBoxEdition = BlindBoxEdition.FLING_1987,
-  val onboardingCompleted: Boolean = false,
 )
 
 class AppPreferences private constructor(
@@ -23,25 +22,16 @@ class AppPreferences private constructor(
     _uiPrefs.value = readCurrent()
   }
 
-  fun markOnboardingCompleted() {
-    prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
-    _uiPrefs.value = readCurrent()
-  }
-
   private fun readCurrent(): AppUiPrefs {
     val savedKey = prefs.getString(KEY_EDITION, null)
     val edition = BlindBoxEdition.entries.firstOrNull { it.tokenKey == savedKey }
       ?: BlindBoxEdition.FLING_1987
-    return AppUiPrefs(
-      selectedEdition = edition,
-      onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
-    )
+    return AppUiPrefs(selectedEdition = edition)
   }
 
   companion object {
     private const val PREFS_NAME = "charmera_app_ui_prefs"
     private const val KEY_EDITION = "blind_box_edition_key"
-    private const val KEY_ONBOARDING_DONE = "onboarding_completed"
 
     @Volatile
     private var instance: AppPreferences? = null

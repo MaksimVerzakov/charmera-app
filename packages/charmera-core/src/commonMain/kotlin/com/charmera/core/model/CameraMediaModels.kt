@@ -16,7 +16,7 @@ enum class MediaFilter(val label: String) {
 
 enum class MediaSourceKind {
   SafCameraVolume,
-  DemoRoll,
+  UsbMassStorage,
 }
 
 data class CameraMediaItem(

@@ -22,7 +22,7 @@ fun CharmeraEmptyState(
   headline: String,
   body: String,
   modifier: Modifier = Modifier,
-  badgeText: String = "KODAK FLING 1987 EDITION",
+  badgeText: String? = null,
   primaryActionLabel: String? = null,
   onPrimaryAction: (() -> Unit)? = null,
   secondaryActionLabel: String? = null,
@@ -40,10 +40,12 @@ fun CharmeraEmptyState(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
   ) {
-    CharmeraStatusBadge(
-      label = badgeText,
-      tone = StatusBadgeTone.Warning,
-    )
+    if (!badgeText.isNullOrBlank()) {
+      CharmeraStatusBadge(
+        label = badgeText,
+        tone = StatusBadgeTone.Warning,
+      )
+    }
     Text(
       text = headline,
       style = CharmeraTheme.type.headline,

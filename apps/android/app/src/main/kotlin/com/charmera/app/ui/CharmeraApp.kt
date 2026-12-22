@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,15 +23,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
@@ -58,16 +58,12 @@ import com.charmera.app.ui.components.CharmeraStatusBadge
 import com.charmera.app.ui.components.CharmeraTopBar
 import com.charmera.app.ui.components.SpecRow
 import com.charmera.app.ui.components.StatusBadgeTone
-import com.charmera.app.ui.components.StatusTickerStrip
 import com.charmera.app.ui.gallery.CameraGalleryScreen
 import com.charmera.app.ui.gallery.CameraGalleryUiState
 import com.charmera.app.ui.gallery.CameraGalleryViewModel
-import com.charmera.app.ui.onboarding.CharmeraOnboardingSheetContent
-import com.charmera.app.ui.sync.SyncScreen
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
-import com.charmera.core.model.MediaSourceKind
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
@@ -78,7 +74,6 @@ enum class CharmeraTab(
   val icon: ImageVector,
 ) {
   Camera("Camera", Icons.Outlined.PhotoCamera),
-  Sync("Sync", Icons.Outlined.Sync),
   Settings("Settings", Icons.Outlined.Settings),
 }
 
@@ -92,7 +87,6 @@ fun CharmeraApp(
   val uiPrefs by appPrefs.uiPrefs.collectAsState()
   val galleryState by galleryViewModel.uiState.collectAsState()
   val syncState by syncViewModel.uiState.collectAsState()
-  var manualShowOnboarding by rememberSaveable { mutableStateOf(false) }
 
   val folderPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocumentTree(),
@@ -113,20 +107,8 @@ fun CharmeraApp(
     syncState = syncState,
     thumbnailLoader = galleryViewModel.thumbnailLoader,
     selectedEdition = uiPrefs.selectedEdition,
-    showOnboarding = !uiPrefs.onboardingCompleted || manualShowOnboarding,
     onSelectEdition = appPrefs::setEdition,
-    onDismissOnboarding = {
-      manualShowOnboarding = false
-      appPrefs.markOnboardingCompleted()
-    },
-    onTryDemoFromOnboarding = {
-      manualShowOnboarding = false
-      appPrefs.markOnboardingCompleted()
-      galleryViewModel.openDemoRoll()
-    },
-    onOpenOnboardingGuide = { manualShowOnboarding = true },
     onSelectCameraFolder = { folderPickerLauncher.launch(null) },
-    onOpenDemoRoll = galleryViewModel::openDemoRoll,
     onRefresh = galleryViewModel::refreshCurrentSource,
     onDisconnect = galleryViewModel::disconnectSource,
     onSelectFilter = galleryViewModel::selectFilter,
@@ -151,13 +133,12 @@ fun CharmeraApp(
       syncViewModel.setAutoSyncOnConnect(enabled)
     },
     onToggleSkipDeleted = syncViewModel::setSkipDeletedFromPhone,
-    onSyncNow = { syncViewModel.startSyncNow(useDemoRoll = galleryState.activeSource == MediaSourceKind.DemoRoll) },
+    onSyncNow = syncViewModel::startSyncNow,
     onCancelSync = syncViewModel::cancelSync,
     onClearSyncHistory = syncViewModel::clearLedgerHistory,
   )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharmeraAppShell(
   galleryState: CameraGalleryUiState = CameraGalleryUiState(),
@@ -165,13 +146,8 @@ fun CharmeraAppShell(
   thumbnailLoader: ThumbnailLoader? = null,
   initialTab: CharmeraTab = CharmeraTab.Camera,
   selectedEdition: BlindBoxEdition? = null,
-  showOnboarding: Boolean = false,
   onSelectEdition: ((BlindBoxEdition) -> Unit)? = null,
-  onDismissOnboarding: () -> Unit = {},
-  onTryDemoFromOnboarding: () -> Unit = {},
-  onOpenOnboardingGuide: () -> Unit = {},
   onSelectCameraFolder: () -> Unit = {},
-  onOpenDemoRoll: () -> Unit = {},
   onRefresh: () -> Unit = {},
   onDisconnect: () -> Unit = {},
   onSelectFilter: (com.charmera.core.model.MediaFilter) -> Unit = {},
@@ -198,20 +174,13 @@ fun CharmeraAppShell(
     Scaffold(
       containerColor = colors.surfaceCanvas,
       topBar = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-          StatusTickerStrip(
-            message = galleryState.tickerMessage,
-            tone = galleryState.tickerTone,
-          )
-          CharmeraTopBar(
-            title = when (selectedTab) {
-              CharmeraTab.Camera -> "CHARMERA"
-              CharmeraTab.Sync -> "ONE-WAY SYNC"
-              CharmeraTab.Settings -> "SETTINGS"
-            },
-            badgeText = "1987",
-          )
-        }
+        CharmeraTopBar(
+          title = when (selectedTab) {
+            CharmeraTab.Camera -> "CHARMERA"
+            CharmeraTab.Settings -> "SETTINGS"
+          },
+          badgeText = "1987",
+        )
       },
       bottomBar = {
         Column {
@@ -262,7 +231,6 @@ fun CharmeraAppShell(
             uiState = galleryState,
             thumbnailLoader = thumbnailLoader,
             onSelectCameraFolder = onSelectCameraFolder,
-            onOpenDemoRoll = onOpenDemoRoll,
             onRefresh = onRefresh,
             onDisconnect = onDisconnect,
             onSelectFilter = onSelectFilter,
@@ -275,41 +243,21 @@ fun CharmeraAppShell(
             onSaveSelectedWithOffset = onSaveSelectedWithOffset,
             onDismissBanner = onDismissBanner,
           )
-          CharmeraTab.Sync -> SyncScreen(
-            uiState = syncState,
-            activeCameraSource = galleryState.activeSource,
-            onToggleAutoSync = onToggleAutoSync,
-            onToggleSkipDeleted = onToggleSkipDeleted,
-            onSyncNow = onSyncNow,
-            onCancelSync = onCancelSync,
-            onSelectCameraFolder = onSelectCameraFolder,
-            onClearHistory = onClearSyncHistory,
-          )
-          CharmeraTab.Settings -> SettingsShellScreen(
+          CharmeraTab.Settings -> SettingsScreen(
             selectedEdition = activeEdition,
+            syncState = syncState,
+            isCameraConnected = galleryState.activeSource != null,
             onSelectEdition = { edition ->
               previewEdition = edition
               onSelectEdition?.invoke(edition)
             },
-            onOpenOnboardingGuide = onOpenOnboardingGuide,
+            onToggleAutoSync = onToggleAutoSync,
+            onToggleSkipDeleted = onToggleSkipDeleted,
+            onSyncNow = onSyncNow,
+            onCancelSync = onCancelSync,
+            onClearSyncHistory = onClearSyncHistory,
           )
         }
-      }
-    }
-
-    if (showOnboarding) {
-      ModalBottomSheet(
-        onDismissRequest = onDismissOnboarding,
-        containerColor = colors.surfaceCanvas,
-        shape = CharmeraShapes.Panel,
-      ) {
-        CharmeraOnboardingSheetContent(
-          onGetStarted = onDismissOnboarding,
-          onTryDemoRoll = {
-            selectedTab = CharmeraTab.Camera
-            onTryDemoFromOnboarding()
-          },
-        )
       }
     }
   }
@@ -317,12 +265,19 @@ fun CharmeraAppShell(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsShellScreen(
+private fun SettingsScreen(
   selectedEdition: BlindBoxEdition,
+  syncState: SyncUiState,
+  isCameraConnected: Boolean,
   onSelectEdition: (BlindBoxEdition) -> Unit,
-  onOpenOnboardingGuide: () -> Unit,
+  onToggleAutoSync: (Boolean) -> Unit,
+  onToggleSkipDeleted: (Boolean) -> Unit,
+  onSyncNow: () -> Unit,
+  onCancelSync: () -> Unit,
+  onClearSyncHistory: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
+  val canSyncNow = isCameraConnected || syncState.hasPersistedCameraFolder
 
   Column(
     modifier = Modifier
@@ -331,6 +286,114 @@ private fun SettingsShellScreen(
       .padding(CharmeraSpacing.Lg),
     verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
   ) {
+    // One-Way Auto-Sync card
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(CharmeraShapes.Panel)
+        .background(colors.surfaceSpec)
+        .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Panel)
+        .padding(CharmeraSpacing.Xl),
+      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
+    ) {
+      Text(
+        text = "One-Way Auto-Sync",
+        style = CharmeraTheme.type.title,
+        color = colors.inkPrimary,
+      )
+      Text(
+        text = "Automatically save new photos & MP4 videos into DCIM/Charmera without duplicates. Clearing your camera never deletes phone media.",
+        style = CharmeraTheme.type.body,
+        color = colors.inkSecondary,
+      )
+
+      SettingsSwitchRow(
+        title = "Auto-Sync on Connect",
+        subtitle = "Import new files automatically when Charmera plugs in.",
+        checked = syncState.settings.autoSyncOnConnect,
+        onCheckedChange = onToggleAutoSync,
+      )
+
+      HorizontalDivider(thickness = CharmeraBorders.Hairline, color = colors.borderHairline)
+
+      SettingsSwitchRow(
+        title = "Skip Deleted from Phone",
+        subtitle = "Don't re-import shots you previously deleted on this phone.",
+        checked = syncState.settings.skipDeletedFromPhone,
+        onCheckedChange = onToggleSkipDeleted,
+      )
+
+      if (syncState.isRunning) {
+        Text(
+          text = syncState.progressText ?: "Syncing...",
+          style = CharmeraTheme.type.monoMeta,
+          color = colors.inkPrimary,
+        )
+        if (syncState.progressFraction != null) {
+          LinearProgressIndicator(
+            progress = { syncState.progressFraction },
+            modifier = Modifier.fillMaxWidth(),
+            color = colors.brandYellow,
+            trackColor = colors.borderHairline,
+          )
+        } else {
+          LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            color = colors.brandYellow,
+            trackColor = colors.borderHairline,
+          )
+        }
+        CharmeraPillButton(
+          text = "Cancel Sync",
+          onClick = onCancelSync,
+          variant = CharmeraButtonVariant.Outlined,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      } else {
+        if (canSyncNow) {
+          CharmeraPillButton(
+            text = "Sync Now",
+            onClick = onSyncNow,
+            variant = CharmeraButtonVariant.Primary,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+        if (syncState.lastWorkerError != null) {
+          Text(
+            text = syncState.lastWorkerError,
+            style = CharmeraTheme.type.body,
+            color = colors.statusError,
+          )
+        } else if (syncState.settings.lastSyncSummary != null) {
+          Text(
+            text = syncState.settings.lastSyncSummary,
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkSecondary,
+          )
+        }
+      }
+
+      if (syncState.history.isNotEmpty() && !syncState.isRunning) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = "${syncState.history.size} SYNCED IN LEDGER",
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkSecondary,
+          )
+          CharmeraPillButton(
+            text = "Clear History",
+            onClick = onClearSyncHistory,
+            variant = CharmeraButtonVariant.Outlined,
+          )
+        }
+      }
+    }
+
+    // Blind-Box Colorway theme selector
     Column(
       modifier = Modifier
         .fillMaxWidth()
@@ -388,28 +451,53 @@ private fun SettingsShellScreen(
     }
 
     CharmeraSpecCard(
-      title = "Privacy & Safety",
-      rows = listOf(
-        SpecRow("Internet Access", "None (No INTERNET Permission)"),
-        SpecRow("Camera Access", "Read-Only SAF Grant"),
-        SpecRow("Photo Destination", "Pictures/Charmera", monoValue = true),
-        SpecRow("Video Destination", "Movies/Charmera", monoValue = true),
-      ),
-    )
-
-    CharmeraSpecCard(
       title = "About",
       rows = listOf(
         SpecRow("App", "Companion for Charmera"),
+        SpecRow("Save Folder", "DCIM/Charmera", monoValue = true),
         SpecRow("Disclaimer", "Unofficial companion · Not affiliated with Kodak or RETO"),
       ),
     )
+  }
+}
 
-    CharmeraPillButton(
-      text = "Quick Start Guide",
-      onClick = onOpenOnboardingGuide,
-      variant = CharmeraButtonVariant.Outlined,
-      modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun SettingsSwitchRow(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+) {
+  val colors = CharmeraTheme.colors
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
+  ) {
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+    ) {
+      Text(
+        text = title,
+        style = CharmeraTheme.type.label,
+        color = colors.inkPrimary,
+      )
+      Text(
+        text = subtitle,
+        style = CharmeraTheme.type.body,
+        color = colors.inkSecondary,
+      )
+    }
+    Switch(
+      checked = checked,
+      onCheckedChange = onCheckedChange,
+      colors = SwitchDefaults.colors(
+        checkedThumbColor = colors.inkInverse,
+        checkedTrackColor = colors.inkPrimary,
+        uncheckedThumbColor = colors.inkSecondary,
+        uncheckedTrackColor = colors.surfaceCanvas,
+      ),
     )
   }
 }
@@ -418,12 +506,6 @@ private fun SettingsShellScreen(
 @Composable
 fun CameraTabPreview() {
   CharmeraAppShell(initialTab = CharmeraTab.Camera)
-}
-
-@Preview(showBackground = true, widthDp = 390, heightDp = 844)
-@Composable
-fun SyncTabPreview() {
-  CharmeraAppShell(initialTab = CharmeraTab.Sync)
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
