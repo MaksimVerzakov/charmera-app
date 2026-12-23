@@ -68,11 +68,19 @@ fun createCharmeraTypographyTokens(
 )
 
 fun CharmeraTypographyTokens.toMaterial3Typography(): Typography = Typography(
+  displayLarge = display,
+  displayMedium = display,
   displaySmall = display,
+  headlineLarge = headline,
   headlineMedium = headline,
+  headlineSmall = title,
+  titleLarge = headline,
   titleMedium = title,
+  titleSmall = label,
   bodyLarge = body,
   bodyMedium = body,
+  bodySmall = monoMeta,
   labelLarge = label,
+  labelMedium = label,
   labelSmall = monoMeta,
 )

@@ -164,7 +164,7 @@ fun MediaViewerOverlay(
           Text(
             text = "${activePage + 1} / ${items.size}",
             style = CharmeraTheme.type.monoMeta,
-            color = colors.inkSecondary,
+            color = colors.inkInverseSecondary,
             modifier = Modifier.padding(end = CharmeraSpacing.Md),
           )
         }
@@ -335,7 +335,7 @@ private fun FullScreenPhotoStage(
           Text(
             text = "1440 × 1080 · JPEG",
             style = CharmeraTheme.type.monoMeta,
-            color = colors.inkSecondary,
+            color = colors.inkInverseSecondary,
           )
         }
       }
@@ -519,7 +519,7 @@ private fun AviTransportControls(
         colors = SliderDefaults.colors(
           thumbColor = colors.brandYellow,
           activeTrackColor = colors.brandYellow,
-          inactiveTrackColor = colors.inkSecondary,
+          inactiveTrackColor = colors.inkInverseSecondary,
         ),
       )
       IconButton(onClick = onToggleMute) {
@@ -544,7 +544,7 @@ private fun AviTransportControls(
       Text(
         text = formatViewerClock(durationMs),
         style = CharmeraTheme.type.monoMeta,
-        color = colors.inkSecondary,
+        color = colors.inkInverseSecondary,
       )
     }
   }

@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
@@ -65,6 +69,7 @@ import com.charmera.app.ui.settings.CharmeraSettingsSheet
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraColors
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.app.ui.viewer.MediaViewerOverlay
@@ -258,6 +263,21 @@ fun CharmeraAppShell(
 
   CharmeraTheme(edition = activeEdition) {
     val colors = CharmeraTheme.colors
+    if (!LocalInspectionMode.current) {
+      val view = LocalView.current
+      val useLightStatusBars = when {
+        viewedItem != null -> false
+        showSettings -> true
+        else -> activeEdition.headerContent == CharmeraColors.InkPrimary
+      }
+      val useLightNavBars = viewedItem == null
+      SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = useLightStatusBars
+        controller.isAppearanceLightNavigationBars = useLightNavBars
+      }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
       Scaffold(
         containerColor = colors.surfaceCanvas,

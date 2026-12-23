@@ -10,7 +10,7 @@
 
 Charmera App channels the official **Kodak Charmera** (1987 Kodak Fling homage) product design from `kodak.com` and `kodak.retopro.co`:
 - **Color Blocking:** High-contrast **Kodak Amber Yellow (`#FFB700`)** edge-to-edge top brand chrome, crisp **Pure White (`#FFFFFF`)** gallery canvas, **Spec Gray (`#F4F4F4`)** metadata/settings cards, **Pure Black (`#000000`)** video/dark badge fills, and **Deep Ink (`#1A1A1A`)** typography and solid pill buttons.
-- **Accents with Purpose:** **Kodak Red (`#E30613`)** signals video/recording badges and Kodak heritage accents; **Success Green (`#00A341`)** signals synced media; **Warning Amber (`#FFB74A`)** flags unset camera clocks or fallback dates.
+- **Accents with Purpose:** **Kodak Red (`#E30613`)** signals video/recording badges and Kodak heritage accents; **Success Green (`#007E33`)** signals synced media; **Warning Amber (`#FFB74A`)** flags unset camera clocks or fallback dates.
 - **Typography:** Bold, tight-tracked **Barlow** (`700 Bold`, `-0.02em`) headlines paired with clean **Barlow** (`500 Medium`) body copy and tabular monospace numerals for capture dates, `1987` retro labels, resolutions, and EXIF tags.
 - **Flat, Tactile Geometry:** Flat surfaces separated by `1dp` hairline borders (`rgba(26, 26, 26, 0.12)`), generous `24dp` card rounding on hero/spec panels, `12dp` media grid tiles, and full-pill `60dp` action buttons. Soft shadows are reserved strictly for floating menus/popovers.
 - **Trademark-Safe Publishing Rule:** Use the Kodak Charmera visual language (palette, typography, retro 1987 Fling geometric striping, 35mm sprocket motifs) while positioning the app clearly as an **unofficial companion app** and using an original camera icon (never copying Kodak's trademarked K-logo verbatim).
@@ -46,14 +46,15 @@ Canonical source: [`packages/design-tokens/tokens.json`](./packages/design-token
 | `surface.spec` | `#F4F4F4` | EXIF/AVI spec table cards, grouped settings panels, empty states |
 | `surface.ticker` | `#000000` | Top connection/sync status ticker bar, dark badges |
 | `ink.primary` | `#1A1A1A` | Primary headings, body text, solid primary pill button fill |
-| `ink.secondary` | `#74788D` | Secondary descriptions, timestamps, helper captions |
+| `ink.secondary` | `#5B5F73` | Secondary descriptions, timestamps, helper captions (WCAG AA on light surfaces) |
 | `ink.inverse` | `#FFFFFF` | Text on `surface.ticker` or `ink.primary` fills |
+| `ink.inverseSecondary` | `#B8BCCB` | Secondary metadata on dark `surface.ticker` surfaces (viewer counter, durations) |
 | `border.hairline` | `#1F1A1A1A` (`rgba(26,26,26,0.12)`) | Card borders and `1dp` horizontal dividers inside spec cards |
-| `status.success` | `#00A341` | Synced checkmark icon & success text |
+| `status.success` | `#007E33` | Synced checkmark icon & success text (WCAG AA on light & `status.successBg`) |
 | `status.successBg` | `#E0F4E8` | Synced pill badge background |
 | `status.warning` | `#FFB74A` | Unset RTC / date-fallback warning icon & accent |
 | `status.warningBg` | `#FFF6E9` | Warning banner background |
-| `status.error` | `#F83A3A` | Error text, failed transfer badge |
+| `status.error` | `#C62828` | Error text, destructive actions, failed transfer badge (WCAG AA on light & `status.errorBg`) |
 | `status.errorBg` | `#FEE7E7` | Error banner background |
 
 ### Blind-Box Colorway Accent Themes (Milestone 8)

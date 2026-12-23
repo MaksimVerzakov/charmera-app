@@ -84,6 +84,7 @@ class DesignSystemGuardrailTest {
     assertTokenColor("ink.primary", ink["primary"]!!.jsonPrimitive.content, CharmeraColors.InkPrimary)
     assertTokenColor("ink.secondary", ink["secondary"]!!.jsonPrimitive.content, CharmeraColors.InkSecondary)
     assertTokenColor("ink.inverse", ink["inverse"]!!.jsonPrimitive.content, CharmeraColors.InkInverse)
+    assertTokenColor("ink.inverseSecondary", ink["inverseSecondary"]!!.jsonPrimitive.content, CharmeraColors.InkInverseSecondary)
 
     assertTokenColor("border.hairline", border["hairline"]!!.jsonPrimitive.content, CharmeraColors.BorderHairline)
 
@@ -116,6 +117,31 @@ class DesignSystemGuardrailTest {
       val ratio = wcagContrastRatio(edition.headerBg, edition.headerContent)
       assertTrue(
         "BlindBoxEdition.${edition.name} (${edition.displayName}) contrast ratio %.2f:1 is below WCAG AA 4.5:1".format(ratio),
+        ratio >= 4.5,
+      )
+    }
+  }
+
+  @Test
+  fun coreSemanticTokenPairsMeetWcagAaContrast() {
+    val pairs = listOf(
+      Triple("ink.primary on surface.canvas", CharmeraColors.SurfaceCanvas, CharmeraColors.InkPrimary),
+      Triple("ink.primary on surface.spec", CharmeraColors.SurfaceSpec, CharmeraColors.InkPrimary),
+      Triple("ink.secondary on surface.canvas", CharmeraColors.SurfaceCanvas, CharmeraColors.InkSecondary),
+      Triple("ink.secondary on surface.spec", CharmeraColors.SurfaceSpec, CharmeraColors.InkSecondary),
+      Triple("ink.inverse on surface.ticker", CharmeraColors.SurfaceTicker, CharmeraColors.InkInverse),
+      Triple("ink.inverseSecondary on surface.ticker", CharmeraColors.SurfaceTicker, CharmeraColors.InkInverseSecondary),
+      Triple("status.error on surface.canvas", CharmeraColors.SurfaceCanvas, CharmeraColors.StatusError),
+      Triple("status.error on surface.spec", CharmeraColors.SurfaceSpec, CharmeraColors.StatusError),
+      Triple("status.error on status.errorBg", CharmeraColors.StatusErrorBg, CharmeraColors.StatusError),
+      Triple("status.success on surface.canvas", CharmeraColors.SurfaceCanvas, CharmeraColors.StatusSuccess),
+      Triple("status.success on surface.spec", CharmeraColors.SurfaceSpec, CharmeraColors.StatusSuccess),
+      Triple("status.success on status.successBg", CharmeraColors.StatusSuccessBg, CharmeraColors.StatusSuccess),
+    )
+    for ((label, bg, fg) in pairs) {
+      val ratio = wcagContrastRatio(bg, fg)
+      assertTrue(
+        "$label contrast ratio %.2f:1 is below WCAG AA 4.5:1".format(ratio),
         ratio >= 4.5,
       )
     }

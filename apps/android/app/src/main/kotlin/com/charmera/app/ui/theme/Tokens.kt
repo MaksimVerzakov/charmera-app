@@ -21,18 +21,19 @@ object CharmeraColors {
 
   // Ink
   val InkPrimary = Color(0xFF1A1A1A)
-  val InkSecondary = Color(0xFF74788D)
+  val InkSecondary = Color(0xFF5B5F73)
   val InkInverse = Color(0xFFFFFFFF)
+  val InkInverseSecondary = Color(0xFFB8BCCB)
 
   // Border
   val BorderHairline = Color(0x1F1A1A1A)
 
   // Status
-  val StatusSuccess = Color(0xFF00A341)
+  val StatusSuccess = Color(0xFF007E33)
   val StatusSuccessBg = Color(0xFFE0F4E8)
   val StatusWarning = Color(0xFFFFB74A)
   val StatusWarningBg = Color(0xFFFFF6E9)
-  val StatusError = Color(0xFFF83A3A)
+  val StatusError = Color(0xFFC62828)
   val StatusErrorBg = Color(0xFFFEE7E7)
 }
 
