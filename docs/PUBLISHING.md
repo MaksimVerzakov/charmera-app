@@ -1,6 +1,6 @@
 # Publishing & Release Guide (Google Play & GitHub Releases)
 
-This guide walks through building signed release artifacts (`.aab` for Google Play, `.apk` for direct sideloading / GitHub Releases), hosting the Privacy Policy, and completing the Google Play Console submission for **Companion for Charmera** (`com.charmera.app`).
+This guide walks through building signed release artifacts (`.aab` for Google Play, `.apk` for direct sideloading / GitHub Releases), hosting the Privacy Policy, and completing the Google Play Console submission for **Charmera Gallery** (`com.charmera.app`).
 
 ---
 
@@ -77,20 +77,20 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
 ## 5. Google Play Console Checklist
 
 ### A. Store Listing Copy (Trademark-Safe)
-- **App Name (max 30 chars):** `Companion for Charmera`
+- **App Name (max 30 chars):** `Charmera Gallery`
 - **Short Description (max 80 chars):**  
   `Fix shot dates, play & convert AVI clips to MP4, and auto-sync your Charmera.`
 - **Full Description:**
-  > **Companion for Charmera** is an offline-first Android companion built for owners of the Kodak Charmera keychain digital camera.
+  > **Charmera Gallery** is an offline-first Android companion built for owners of the Kodak Charmera keychain digital camera.
   >
   > **Key Features**
   > • **Accurate Shot Dates (Lossless EXIF Repair):** Fixes malformed camera EXIF timestamps so imported photos keep their true shot date in Google Photos & Gallery instead of saving as "today". Includes a Batch Date-Offset Repair tool for rolls shot when the camera clock was unset.
   > • **Play & Convert `.avi` Videos to `.mp4`:** Watch 30fps MJPEG + 16 kHz PCM camera clips directly in-app with accurate frame-hold timing, and transcode them to shareable H.264/AAC `.mp4` videos with original timestamps preserved.
   > • **Non-Destructive One-Way Auto-Sync:** Automatically import only new photos and videos with SHA-256 deduplication. Your camera volume is strictly read-only, and clearing your camera never deletes media from your phone.
-  > • **7 Blind-Box Colorways:** Match the app header to your camera edition, styled in a crisp 1987 retro-inspired theme.
+  > • **7 Colorway Themes:** Match the app header to your camera with 7 retro colorways (Amber, Crimson, Midnight, Cobalt, Silver, Warm Cream, Frosted).
   > • **100% Offline & Private:** Zero internet permission, zero analytics, zero ads.
   >
-  > *Disclaimer: Companion for Charmera is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Limited.*
+  > *Disclaimer: Charmera Gallery is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Limited.*
 
 ### B. Store Graphics (`docs/store-assets/`)
 - **App Icon (512 × 512 PNG):** `docs/store-assets/play-icon-512.png`

@@ -344,7 +344,7 @@ fun CharmeraAppShell(
               )
             } else {
               CharmeraTopBar(
-                title = "CHARMERA",
+                title = "Charmera Gallery",
                 badgeText = null,
                 actions = {
                   CharmeraDeviceIcon(
@@ -778,7 +778,7 @@ fun ComponentGalleryPreview() {
       verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
     ) {
       CharmeraTopBar(
-        title = "CHARMERA",
+        title = "Charmera Gallery",
         badgeText = null,
         actions = {
           CharmeraDeviceIcon(isConnected = true, onClick = {})

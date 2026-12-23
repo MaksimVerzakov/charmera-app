@@ -1,8 +1,8 @@
-# Charmera App
+# Charmera Gallery
 
 An unofficial, offline-first companion monorepo (**Android**, **iOS**, and **Web** — starting with **Android v1.0**) for the **Kodak Charmera** keychain digital camera.
 
-> **Disclaimer:** Charmera App is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Ltd.
+> **Disclaimer:** Charmera Gallery is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Ltd.
 
 ---
 
