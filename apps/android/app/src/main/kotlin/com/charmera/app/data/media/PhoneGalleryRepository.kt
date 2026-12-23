@@ -127,6 +127,39 @@ class PhoneGalleryRepository(
     )
   }
 
+  data class DirectDeleteResult(
+    val deleted: List<PhoneMediaItem>,
+    val needsSystemConsent: List<PhoneMediaItem>,
+  )
+
+  /**
+   * Attempts silent direct deletion via `ContentResolver.delete` for items created/owned by this
+   * app, avoiding the redundant Android system confirmation dialog. Any items created by other
+   * apps (which throw `SecurityException` or return 0 under Scoped Storage) are returned in
+   * [DirectDeleteResult.needsSystemConsent] so the caller can request `MediaStore.createDeleteRequest`
+   * only for those remaining URIs.
+   */
+  suspend fun tryDeleteOwnedMedia(items: List<PhoneMediaItem>): DirectDeleteResult =
+    withContext(Dispatchers.IO) {
+      val deleted = mutableListOf<PhoneMediaItem>()
+      val needsConsent = mutableListOf<PhoneMediaItem>()
+      for (item in items) {
+        val removed = try {
+          resolver.delete(Uri.parse(item.contentUriString), null, null) > 0
+        } catch (_: SecurityException) {
+          false
+        } catch (_: Exception) {
+          false
+        }
+        if (removed) {
+          deleted += item
+        } else {
+          needsConsent += item
+        }
+      }
+      DirectDeleteResult(deleted = deleted, needsSystemConsent = needsConsent)
+    }
+
   suspend fun deleteMediaLegacy(contentUriString: String): Boolean = withContext(Dispatchers.IO) {
     runCatching {
       resolver.delete(Uri.parse(contentUriString), null, null) > 0

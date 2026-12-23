@@ -33,7 +33,7 @@ class CharmeraAutoSyncWorker(
 
   override suspend fun doWork(): Result {
     ensureNotificationChannel()
-    runCatching { setForeground(buildForegroundInfo("Scanning Charmera read-only...", 0, 0)) }
+    runCatching { setForeground(buildForegroundInfo("Scanning Charmera...", 0, 0)) }
 
     val session = UsbMassStorageSessionManager.getInstance(applicationContext)
     val items = if (session.hasActiveSession) {
@@ -89,10 +89,10 @@ class CharmeraAutoSyncWorker(
       val mgr = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
       val channel = NotificationChannel(
         CHANNEL_ID,
-        "Charmera One-Way Sync",
+        "Charmera Sync",
         NotificationManager.IMPORTANCE_LOW,
       ).apply {
-        description = "Progress notifications while importing photos and transcoding AVI clips from Kodak Charmera."
+        description = "Progress while importing photos and videos from Charmera."
       }
       mgr.createNotificationChannel(channel)
     }
@@ -101,7 +101,7 @@ class CharmeraAutoSyncWorker(
   private fun buildForegroundInfo(text: String, done: Int, total: Int): ForegroundInfo {
     val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
       .setSmallIcon(R.mipmap.ic_launcher)
-      .setContentTitle("Charmera One-Way Sync")
+      .setContentTitle("Charmera Sync")
       .setContentText(text)
       .setOngoing(true)
       .setOnlyAlertOnce(true)

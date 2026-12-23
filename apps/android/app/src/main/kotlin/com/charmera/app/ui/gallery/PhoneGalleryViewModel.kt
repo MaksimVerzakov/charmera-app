@@ -116,7 +116,7 @@ class PhoneGalleryViewModel(
     } else {
       _uiState.update {
         it.copy(
-          statusBannerMessage = "Plug your Charmera into USB-C to start syncing automatically.",
+          statusBannerMessage = "Plug in Charmera over USB-C.",
           errorMessage = null,
         )
       }
@@ -165,16 +165,9 @@ class PhoneGalleryViewModel(
       planResult.fold(
         onSuccess = { plan ->
           if (plan.syncedItems.isEmpty()) {
-            val unsyncedNote = if (plan.unsyncedCount > 0) {
-              " ${plan.unsyncedCount} unsynced file(s) kept safe."
-            } else {
-              ""
-            }
             _uiState.update {
               it.copy(
-                cleanupState = CameraCleanupUiState.Completed(
-                  "No already-synced files to remove on Charmera.$unsyncedNote",
-                ),
+                cleanupState = CameraCleanupUiState.Completed("Nothing to clean up."),
               )
             }
           } else {
@@ -229,7 +222,7 @@ class PhoneGalleryViewModel(
           _uiState.update {
             it.copy(
               cleanupState = CameraCleanupUiState.Completed(
-                "Removed ${report.deletedCount} synced file(s) ($freedLabel freed)$failSuffix. Phone gallery untouched.",
+                "Freed $freedLabel (${report.deletedCount} removed)$failSuffix.",
               ),
             )
           }
@@ -238,7 +231,7 @@ class PhoneGalleryViewModel(
           _uiState.update {
             it.copy(
               cleanupState = CameraCleanupUiState.Error(
-                err.message ?: "Cleanup interrupted. Keep Charmera connected and try again.",
+                err.message ?: "Cleanup interrupted. Try again.",
               ),
             )
           }
@@ -257,65 +250,69 @@ class PhoneGalleryViewModel(
   ) {
     if (items.isEmpty()) return
     viewModelScope.launch {
-      for (item in items) {
-        syncLedger.recordInAppDeletion(
+      recordAndApplyDeletion(items, alsoDeleteFromCharmera)
+    }
+  }
+
+  /**
+   * Tries direct silent deletion for app-owned MediaStore items first, avoiding a second Android
+   * confirmation prompt whenever possible, and only delegates non-owned items to
+   * [onNeedsSystemConsent] for `MediaStore.createDeleteRequest`.
+   */
+  fun deleteMedia(
+    items: List<PhoneMediaItem>,
+    alsoDeleteFromCharmera: Boolean,
+    onDeleted: (List<PhoneMediaItem>) -> Unit,
+    onNeedsSystemConsent: (List<PhoneMediaItem>) -> Unit,
+  ) {
+    if (items.isEmpty()) return
+    viewModelScope.launch {
+      val result = repository.tryDeleteOwnedMedia(items)
+      if (result.deleted.isNotEmpty()) {
+        recordAndApplyDeletion(result.deleted, alsoDeleteFromCharmera)
+        onDeleted(result.deleted)
+      }
+      if (result.needsSystemConsent.isNotEmpty()) {
+        onNeedsSystemConsent(result.needsSystemConsent)
+      }
+    }
+  }
+
+  fun reportDeleteError() {
+    _uiState.update { it.copy(errorMessage = "Unable to delete selected media.") }
+  }
+
+  private suspend fun recordAndApplyDeletion(
+    items: List<PhoneMediaItem>,
+    alsoDeleteFromCharmera: Boolean,
+  ) {
+    for (item in items) {
+      syncLedger.recordInAppDeletion(
+        savedUri = item.contentUriString,
+        displayName = item.displayName,
+        type = item.type,
+        capturedEpochMs = item.capturedEpochMs,
+      )
+      if (alsoDeleteFromCharmera) {
+        syncLedger.enqueueCameraDelete(
           savedUri = item.contentUriString,
           displayName = item.displayName,
           type = item.type,
           capturedEpochMs = item.capturedEpochMs,
         )
-        if (alsoDeleteFromCharmera) {
-          syncLedger.enqueueCameraDelete(
-            savedUri = item.contentUriString,
-            displayName = item.displayName,
-            type = item.type,
-            capturedEpochMs = item.capturedEpochMs,
-          )
-        }
-      }
-      val deletedIds = items.mapTo(HashSet()) { it.id }
-      _uiState.update { state ->
-        state.copy(
-          allMedia = state.allMedia.filterNot { it.id in deletedIds },
-          selectedIds = state.selectedIds - deletedIds,
-        )
-      }
-      refreshPhoneGallery()
-
-      if (alsoDeleteFromCharmera) {
-        if (usbSession.hasActiveSession) {
-          val deletedOnCamera = drainPendingCameraDeletesInternal()
-          val msg = if (deletedOnCamera > 0) {
-            "Deleted from phone & Charmera ($deletedOnCamera removed from card)."
-          } else {
-            "Deleted from phone."
-          }
-          _uiState.update { it.copy(statusBannerMessage = msg) }
-        } else {
-          _uiState.update {
-            it.copy(statusBannerMessage = "Deleted from phone · Queued to delete from Charmera on next connect.")
-          }
-        }
       }
     }
-  }
+    val deletedIds = items.mapTo(HashSet()) { it.id }
+    _uiState.update { state ->
+      state.copy(
+        allMedia = state.allMedia.filterNot { it.id in deletedIds },
+        selectedIds = state.selectedIds - deletedIds,
+      )
+    }
+    refreshPhoneGallery()
 
-  fun deleteMediaLegacy(
-    items: List<PhoneMediaItem>,
-    alsoDeleteFromCharmera: Boolean,
-    onDeleted: () -> Unit,
-  ) {
-    if (items.isEmpty()) return
-    viewModelScope.launch {
-      val succeeded = items.filter { repository.deleteMediaLegacy(it.contentUriString) }
-      if (succeeded.isNotEmpty()) {
-        onMediaDeletedInApp(succeeded, alsoDeleteFromCharmera)
-        onDeleted()
-      } else {
-        _uiState.update {
-          it.copy(errorMessage = "Unable to delete selected media.")
-        }
-      }
+    if (alsoDeleteFromCharmera && usbSession.hasActiveSession) {
+      drainPendingCameraDeletesInternal()
     }
   }
 
@@ -403,17 +400,12 @@ class PhoneGalleryViewModel(
       val result = usbSession.mountAndScanReadOnly(device)
       result.fold(
         onSuccess = { (label, _) ->
-          val queuedDeleted = drainPendingCameraDeletesInternal()
+          drainPendingCameraDeletesInternal()
           _uiState.update {
             it.copy(
               isMountingCamera = false,
               isCameraMounted = true,
               cameraLabel = label,
-              statusBannerMessage = if (queuedDeleted > 0) {
-                "Removed $queuedDeleted queued item(s) from Charmera."
-              } else {
-                it.statusBannerMessage
-              },
             )
           }
           // Automatically sync new photos and videos into Pictures/Charmera & Movies/Charmera on connect.

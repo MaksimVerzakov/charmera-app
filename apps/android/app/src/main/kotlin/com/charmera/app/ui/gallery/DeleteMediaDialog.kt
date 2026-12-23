@@ -2,7 +2,6 @@ package com.charmera.app.ui.gallery
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,15 +27,13 @@ import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.core.model.MediaType
 
 /**
- * Confirmation dialog for deleting single or multiple phone media items with a remembered
- * "Also delete from Charmera" checkbox (immediate over USB if connected, queued for next connect
- * otherwise).
+ * Minimal confirmation dialog for deleting single or multiple phone media items with a
+ * remembered "Also delete from Charmera" checkbox.
  */
 @Composable
 fun DeleteMediaDialog(
   items: List<PhoneMediaItem>,
   initialAlsoDeleteFromCharmera: Boolean,
-  isCharmeraConnected: Boolean,
   onConfirm: (alsoDeleteFromCharmera: Boolean) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -49,12 +46,6 @@ fun DeleteMediaDialog(
     else -> "Delete photo?"
   }
 
-  val cameraHelper = if (isCharmeraConnected) {
-    "Deletes from your Charmera right away."
-  } else {
-    "Will delete from your Charmera on next connect."
-  }
-
   AlertDialog(
     onDismissRequest = onDismiss,
     title = {
@@ -64,51 +55,33 @@ fun DeleteMediaDialog(
       )
     },
     text = {
-      Column(
-        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
-      ) {
-        Text(
-          text = "Deleted items won't be restored the next time you connect Charmera.",
-          style = CharmeraTheme.type.body,
-          color = colors.inkSecondary,
-        )
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = CharmeraSpacing.Xl * 2)
-            .clip(CharmeraShapes.Input)
-            .clickable(role = Role.Checkbox) {
-              alsoDeleteFromCharmera = !alsoDeleteFromCharmera
-            }
-            .padding(vertical = CharmeraSpacing.Xs),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-        ) {
-          Checkbox(
-            checked = alsoDeleteFromCharmera,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(
-              checkedColor = colors.inkPrimary,
-              uncheckedColor = colors.inkSecondary,
-              checkmarkColor = colors.inkInverse,
-            ),
-          )
-          Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-          ) {
-            Text(
-              text = "Also delete from Charmera",
-              style = CharmeraTheme.type.label,
-              color = colors.inkPrimary,
-            )
-            Text(
-              text = cameraHelper,
-              style = CharmeraTheme.type.body,
-              color = colors.inkSecondary,
-            )
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = CharmeraSpacing.Xl * 2)
+          .clip(CharmeraShapes.Input)
+          .clickable(role = Role.Checkbox) {
+            alsoDeleteFromCharmera = !alsoDeleteFromCharmera
           }
-        }
+          .padding(vertical = CharmeraSpacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+      ) {
+        Checkbox(
+          checked = alsoDeleteFromCharmera,
+          onCheckedChange = null,
+          colors = CheckboxDefaults.colors(
+            checkedColor = colors.inkPrimary,
+            uncheckedColor = colors.inkSecondary,
+            checkmarkColor = colors.inkInverse,
+          ),
+        )
+        Text(
+          text = "Also delete from Charmera",
+          style = CharmeraTheme.type.body,
+          color = colors.inkPrimary,
+          modifier = Modifier.weight(1f),
+        )
       }
     },
     confirmButton = {

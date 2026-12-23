@@ -154,30 +154,26 @@ fun PhoneGalleryScreen(
           if (!uiState.isDeviceConnected) {
             val isVideos = activeTab == GalleryTab.Videos
             CharmeraEmptyState(
-              headline = if (isVideos) "No videos yet" else "Connect your Charmera",
-              body = if (isVideos) {
-                "Connect your Charmera over USB-C to automatically sync videos to your phone gallery."
-              } else {
-                "Plug your Charmera into USB-C to automatically sync your photos and videos to your phone."
-              },
+              headline = if (isVideos) "No videos yet" else "Connect Charmera",
+              body = "Plug in over USB-C to sync.",
               badgeText = null,
-              primaryActionLabel = "Connect Charmera",
+              primaryActionLabel = "Connect",
               onPrimaryAction = onConnectCamera,
             )
           } else {
             val isVideos = activeTab == GalleryTab.Videos
             CharmeraEmptyState(
               headline = if (isSyncingNow) {
-                "Syncing your Charmera..."
+                "Syncing..."
               } else if (isVideos) {
                 "No videos yet"
               } else {
                 "No photos yet"
               },
               body = if (isSyncingNow) {
-                "New photos and videos from your Charmera will appear here automatically."
+                "Importing from Charmera."
               } else {
-                "Your Charmera is connected. Shoot new moments and plug in anytime to sync them here."
+                "Shoot and plug in anytime to sync."
               },
               badgeText = null,
             )
@@ -415,10 +411,10 @@ private fun CompactConnectCharmeraCard(
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = "Plug in over USB-C to sync new shots",
+        text = "Plug in over USB-C",
         style = CharmeraTheme.type.body,
         color = colors.inkSecondary,
-        maxLines = 2,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
