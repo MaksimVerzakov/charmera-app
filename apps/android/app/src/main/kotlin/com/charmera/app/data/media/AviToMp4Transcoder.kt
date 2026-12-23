@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.view.Surface
@@ -18,6 +19,7 @@ import com.charmera.core.mp4.RandomAccessReadWriteTarget
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -69,7 +71,21 @@ class AviToMp4Transcoder(
   private data class EncodedAudioTrack(
     val format: MediaFormat,
     val samples: List<EncodedSample>,
+    val sourceDurationUs: Long,
   )
+
+  /** Fails a codec that stops responding, so a stuck encoder cannot hang the sync. */
+  private class StallTimer(private val what: String) {
+    private var lastProgressNanos = System.nanoTime()
+
+    fun progressed() {
+      lastProgressNanos = System.nanoTime()
+    }
+
+    fun check() {
+      if (System.nanoTime() - lastProgressNanos > STALL_TIMEOUT_NANOS) error("$what encoder stopped responding.")
+    }
+  }
 
   override suspend fun transcodeToFile(
     sourceUriString: String,
@@ -111,6 +127,12 @@ class AviToMp4Transcoder(
       }
 
       currentCoroutineContext().ensureActive()
+      val problem = findConvertedVideoProblem(
+        expectedVideoUs = index.videoFrames.size * frameDurationUs(index),
+        expectedAudioUs = encodedAudio?.sourceDurationUs,
+        actual = readTrackDurations(outputFile),
+      )
+      if (problem != null) error(problem)
 
       // Stage 3: Patch MP4 mvhd/tkhd/mdhd creation_time in-place (0.96 .. 1.0)
       val patchSummary = RandomAccessFile(outputFile, "rw").use { raf ->
@@ -127,6 +149,9 @@ class AviToMp4Transcoder(
           patchedMp4Boxes = patchSummary.patchedBoxes,
         ),
       )
+    } catch (cancelled: CancellationException) {
+      runCatching { outputFile.delete() }
+      throw cancelled
     } catch (t: Throwable) {
       runCatching { outputFile.delete() }
       TranscodeResult.Failure(t.message ?: "AVI-to-MP4 transcoding failed.")
@@ -135,17 +160,36 @@ class AviToMp4Transcoder(
     }
   }
 
+  private fun readTrackDurations(file: File): TrackDurations {
+    val extractor = MediaExtractor()
+    try {
+      extractor.setDataSource(file.absolutePath)
+      val formats = List(extractor.trackCount) { extractor.getTrackFormat(it) }
+      fun durationOf(mimePrefix: String): Long? = formats
+        .firstOrNull { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith(mimePrefix) }
+        ?.let { if (it.containsKey(MediaFormat.KEY_DURATION)) it.getLong(MediaFormat.KEY_DURATION) else 0L }
+      return TrackDurations(videoUs = durationOf("video/"), audioUs = durationOf("audio/"))
+    } finally {
+      extractor.release()
+    }
+  }
+
+  private fun fps(index: AviContainerIndex): Double = index.video.fps.coerceIn(1.0, 60.0)
+
+  private fun frameDurationUs(index: AviContainerIndex): Long =
+    (1_000_000.0 / fps(index)).toLong().coerceAtLeast(1L)
+
+  /** Returns null only when the AVI has no sound. Sound that can't be converted is an error. */
   private suspend fun encodePcmAudioToAac(
     source: UriByteSource,
     index: AviContainerIndex,
     onProgress: (Float) -> Unit,
   ): EncodedAudioTrack? {
     val audioFmt: AviAudioFormat = index.audio ?: return null
-    if (!audioFmt.isPcm16 || index.audioChunks.isEmpty()) return null
+    if (index.audioChunks.isEmpty()) return null
+    if (!audioFmt.isPcm16) error("Unsupported AVI sound format.")
 
-    val codec = runCatching {
-      MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-    }.getOrNull() ?: return null
+    val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
 
     return try {
       val format = MediaFormat.createAudioFormat(
@@ -166,6 +210,7 @@ class AviToMp4Transcoder(
       val bufferInfo = MediaCodec.BufferInfo()
       val bytesPerSample = audioFmt.blockAlign.coerceAtLeast(2)
       var samplesFed = 0L
+      val stall = StallTimer("Audio")
 
       fun drainOutput(endOfStream: Boolean) {
         while (true) {
@@ -173,26 +218,29 @@ class AviToMp4Transcoder(
           when {
             outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
               if (!endOfStream) break
+              stall.check()
             }
             outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
               outputFormat = codec.outputFormat
             }
             outIdx >= 0 -> {
+              stall.progressed()
               val outBuf = codec.getOutputBuffer(outIdx)
               val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
               if (outBuf != null && bufferInfo.size > 0 && !isConfig) {
-                if (bufferedBytes + bufferInfo.size <= MAX_AUDIO_BUFFER_BYTES) {
-                  val copy = ByteArray(bufferInfo.size)
-                  outBuf.position(bufferInfo.offset)
-                  outBuf.limit(bufferInfo.offset + bufferInfo.size)
-                  outBuf.get(copy)
-                  samples += EncodedSample(
-                    data = copy,
-                    ptsUs = bufferInfo.presentationTimeUs,
-                    flags = bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM.inv(),
-                  )
-                  bufferedBytes += copy.size
+                if (bufferedBytes + bufferInfo.size > MAX_AUDIO_BUFFER_BYTES) {
+                  error("The video is too long to convert with sound.")
                 }
+                val copy = ByteArray(bufferInfo.size)
+                outBuf.position(bufferInfo.offset)
+                outBuf.limit(bufferInfo.offset + bufferInfo.size)
+                outBuf.get(copy)
+                samples += EncodedSample(
+                  data = copy,
+                  ptsUs = bufferInfo.presentationTimeUs,
+                  flags = bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM.inv(),
+                )
+                bufferedBytes += copy.size
               }
               val reachedEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
               codec.releaseOutputBuffer(outIdx, false)
@@ -204,12 +252,16 @@ class AviToMp4Transcoder(
 
       index.audioChunks.forEachIndexed { chunkIdx, chunk ->
         currentCoroutineContext().ensureActive()
-        val pcm = AviDemuxer.readAudioChunk(source, chunk) ?: return@forEachIndexed
+        if (chunk.dataSize <= 0) return@forEachIndexed
+        val pcm = AviDemuxer.readAudioChunk(source, chunk) ?: error("Couldn't read the sound from the camera.")
         var offset = 0
         while (offset < pcm.size) {
           currentCoroutineContext().ensureActive()
           val inIdx = codec.dequeueInputBuffer(TIMEOUT_US)
-          if (inIdx >= 0) {
+          if (inIdx < 0) {
+            stall.check()
+          } else {
+            stall.progressed()
             val inBuf = codec.getInputBuffer(inIdx) ?: continue
             inBuf.clear()
             val toCopy = minOf(inBuf.remaining(), pcm.size - offset)
@@ -233,16 +285,21 @@ class AviToMp4Transcoder(
           val ptsUs = (samplesFed * 1_000_000L) / audioFmt.sampleRateHz.toLong()
           codec.queueInputBuffer(inIdx, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
           signaled = true
+          stall.progressed()
+        } else {
+          stall.check()
+          drainOutput(endOfStream = false)
         }
       }
       drainOutput(endOfStream = true)
 
       val resolvedFormat = outputFormat
-      if (resolvedFormat != null && samples.isNotEmpty()) {
-        EncodedAudioTrack(format = resolvedFormat, samples = samples)
-      } else {
-        null
-      }
+      if (resolvedFormat == null || samples.isEmpty()) error("Audio encoder did not produce any sound.")
+      EncodedAudioTrack(
+        format = resolvedFormat,
+        samples = samples,
+        sourceDurationUs = samplesFed * 1_000_000L / audioFmt.sampleRateHz,
+      )
     } finally {
       runCatching { codec.stop() }
       runCatching { codec.release() }
@@ -258,13 +315,12 @@ class AviToMp4Transcoder(
     outputFile: File,
     onProgress: (Float) -> Unit,
   ) {
-    val fps = index.video.fps.coerceIn(1.0, 60.0)
-    val frameDurationUs = (1_000_000.0 / fps).toLong().coerceAtLeast(1L)
+    val frameDurationUs = frameDurationUs(index)
 
     val videoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
       setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
       setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BITRATE_BPS)
-      setInteger(MediaFormat.KEY_FRAME_RATE, fps.toInt().coerceAtLeast(1))
+      setInteger(MediaFormat.KEY_FRAME_RATE, fps(index).toInt().coerceAtLeast(1))
       setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
     }
 
@@ -284,6 +340,7 @@ class AviToMp4Transcoder(
 
       val bufferInfo = MediaCodec.BufferInfo()
       var emittedVideoFrames = 0L
+      val stall = StallTimer("Video")
 
       fun drainVideo(endOfStream: Boolean) {
         while (true) {
@@ -291,6 +348,7 @@ class AviToMp4Transcoder(
           when {
             outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
               if (!endOfStream) break
+              stall.check()
             }
             outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
               if (!muxerStarted) {
@@ -303,6 +361,7 @@ class AviToMp4Transcoder(
               }
             }
             outIdx >= 0 -> {
+              stall.progressed()
               val outBuf = encoder.getOutputBuffer(outIdx)
               val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
               if (outBuf != null && bufferInfo.size > 0 && !isConfig && muxerStarted && videoTrackIdx >= 0) {
@@ -330,40 +389,43 @@ class AviToMp4Transcoder(
 
       val destRect = Rect(0, 0, width, height)
       val totalFrames = index.videoFrames.size
+      var damagedFrames = 0
 
       for (i in 0 until totalFrames) {
         currentCoroutineContext().ensureActive()
         val frame = index.videoFrames[i]
 
         // Reuse cached decoded bitmap on repeated idx1 offsets (Generalplus AviPackerV3 optimization!)
-        val bmp = if (frame.dataOffset == cachedOffset && cachedBitmap != null) {
-          cachedBitmap
-        } else {
+        // An empty frame entry means "same picture as before".
+        if (frame.dataSize > EMPTY_FRAME_MAX_BYTES && frame.dataOffset != cachedOffset) {
           val jpeg = AviDemuxer.readVideoFrameJpeg(source, frame)
-          val decoded = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            ?: error("Couldn't read the video from the camera.")
+          val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
           if (decoded != null) {
             cachedBitmap?.recycle()
             cachedBitmap = decoded
             cachedOffset = frame.dataOffset
+          } else {
+            damagedFrames++
           }
-          cachedBitmap
         }
+        if (hasTooManyDamagedFrames(damagedFrames, totalFrames)) error("The video on the camera is damaged.")
 
-        if (bmp != null) {
-          val surface = inputSurface
-          val canvas = runCatching { surface.lockHardwareCanvas() }.getOrElse { surface.lockCanvas(null) }
-          try {
-            canvas.drawBitmap(bmp, null, destRect, null)
-          } finally {
-            surface.unlockCanvasAndPost(canvas)
-          }
-          drainVideo(endOfStream = false)
+        // Every entry must produce one frame, or picture and sound drift apart.
+        val bmp = cachedBitmap ?: error("The first frame of the video is damaged.")
+        val canvas = runCatching { inputSurface.lockHardwareCanvas() }.getOrElse { inputSurface.lockCanvas(null) }
+        try {
+          canvas.drawBitmap(bmp, null, destRect, null)
+        } finally {
+          inputSurface.unlockCanvasAndPost(canvas)
         }
+        drainVideo(endOfStream = false)
 
         onProgress((i + 1).toFloat() / totalFrames.toFloat())
       }
 
       encoder.signalEndOfInputStream()
+      stall.progressed()
       drainVideo(endOfStream = true)
 
       // Write pre-encoded AAC audio samples into muxer
@@ -380,6 +442,10 @@ class AviToMp4Transcoder(
       if (!muxerStarted) {
         error("Hardware H.264 encoder did not produce output video track.")
       }
+
+      // stop() writes the MP4 index. Without it the file can't be played, so a failure must surface.
+      muxerStarted = false
+      muxer.stop()
     } finally {
       cachedBitmap?.recycle()
       runCatching { inputSurface?.release() }
@@ -418,6 +484,8 @@ class AviToMp4Transcoder(
 
   companion object {
     private const val TIMEOUT_US = 10_000L
+    private const val STALL_TIMEOUT_NANOS = 15_000_000_000L
+    private const val EMPTY_FRAME_MAX_BYTES = 4 // Same limit as AviDemuxer.readVideoFrameJpeg
     private const val VIDEO_BITRATE_BPS = 6_000_000 // 6 Mbps crisp 1440x1080 H.264
     private const val AUDIO_BITRATE_BPS = 64_000 // 64 kbps AAC-LC for 16 kHz mono
     private const val MAX_AUDIO_BUFFER_BYTES = 16 * 1024 * 1024 // 16 MB safety cap (~34 min @ 64kbps)
