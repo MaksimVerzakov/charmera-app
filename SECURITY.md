@@ -8,6 +8,7 @@ Charmera App handles personal photos, videos, and removable USB/microSD hardware
 
 - **Strictly Read-Only Browsing & Sync:** All USB camera discovery, scanning, thumbnail decoding, playback, and One-Way Auto-Sync operate strictly read-only (`ReadOnlyBlockDevice`). Sync MUST NEVER delete, rename, move, or modify files on the camera or microSD card.
 - **Explicit User-Confirmed Cleanup & Delete Exceptions:** Only when the user explicitly confirms **"Clean up space"** in Settings or checks **"Also delete from Charmera"** in the Delete confirmation dialog may the app issue bounded FAT32 file unlinks (`SCSI WRITE(10)`). By default, cleanup deletes exclusively files whose SHA-256 fingerprint is in `SyncLedgerDatabase` and whose phone copy is found both when the list is built and right before each delete; an unchecked-by-default **"Delete all photos and videos"** opt-in checkbox inside the cleanup dialog allows explicitly removing unsynced camera media as well. User-checked item deletes run immediately if connected or execute from the local `pending_camera_deletes` queue on next USB connect. Unrequested camera files are never modified, LBA 0 (MBR) writes are rejected, and directory entries are unlinked (`0xE5`) before freeing FAT cluster chains across all FAT copies.
+- **exFAT Cards Are Never Written To:** The exFAT reader has no code that writes. Cleanup is refused on these cards, and queued deletes stay queued.
 - **No Trust in Partial Reads:** A read that returns fewer bytes than requested is an error, never data. Before unlinking a file, its directory slots are re-read and must still hold the same name, first cluster, and size.
 - **History Stays on This Phone:** The sync history and sync preferences are excluded from Android backup and device transfer. On another phone they would describe copies that are not there.
 - **One-Way Sync Guarantee:** Connecting an empty, swapped, or formatted microSD card MUST NEVER delete or alter photos or videos already saved on the user's phone.
@@ -32,7 +33,7 @@ Charmera App handles personal photos, videos, and removable USB/microSD hardware
 
 ## 4. Untrusted External Media Hardening
 
-FAT32 microSD cards and USB Mass Storage volumes may contain corrupted, truncated, or maliciously crafted files. All binary parsers (JPEG segment walker, EXIF TIFF/IFD parser, RIFF/AVI demuxer) MUST enforce:
+FAT32 and exFAT microSD cards and USB Mass Storage volumes may contain corrupted, truncated, or maliciously crafted files. All binary parsers (FAT32 and exFAT readers, JPEG segment walker, EXIF TIFF/IFD parser, RIFF/AVI demuxer) MUST enforce:
 - **Strict bounds checks** before every buffer slice, offset seek, or allocation (real Charmera JPEGs already contain out-of-bounds `MakerNote` & `InteropIFD` offsets!).
 - **Integer overflow guards** on RIFF chunk sizes, `idx1` entry counts, and TIFF tag counts (`cnt * typeSize`).
 - **Memory caps** on single JPEG frames, EXIF APP1 payloads (max `64 KB`), and `idx1` index tables to prevent OOM crashes.
