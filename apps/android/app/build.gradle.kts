@@ -51,11 +51,11 @@ val hasReleaseSigningEnv = releaseKeystorePath != null &&
 
 android {
   namespace = "com.charmera.app"
-  compileSdk = 35
+  compileSdk = 36
   defaultConfig {
     applicationId = "com.charmera.app"
     minSdk = 26
-    targetSdk = 35
+    targetSdk = 36
     versionCode = resolvedVersionCode
     versionName = resolvedVersionName
   }
