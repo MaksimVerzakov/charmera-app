@@ -94,9 +94,13 @@ fun CharmeraApp(
     val target = pendingDeleteItem
     pendingDeleteItem = null
     if (result.resultCode == Activity.RESULT_OK && target != null) {
+      val currentList = if (target.type == MediaType.Photo) galleryState.photos else galleryState.videos
+      val idx = currentList.indexOfFirst { it.id == target.id }
+      val nextItem = currentList.filterNot { it.id == target.id }
+        .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
       galleryViewModel.onMediaDeletedInApp(target)
-      if (viewerItem?.id == target.id) {
-        viewerItem = null
+      if (viewerItem != null) {
+        viewerItem = nextItem
       }
     }
   }
@@ -178,9 +182,13 @@ fun CharmeraApp(
         TextButton(
           onClick = {
             legacyDeleteConfirmItem = null
+            val currentList = if (confirmItem.type == MediaType.Photo) galleryState.photos else galleryState.videos
+            val idx = currentList.indexOfFirst { it.id == confirmItem.id }
+            val nextItem = currentList.filterNot { it.id == confirmItem.id }
+              .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
             galleryViewModel.deleteMediaLegacy(confirmItem) {
-              if (viewerItem?.id == confirmItem.id) {
-                viewerItem = null
+              if (viewerItem != null) {
+                viewerItem = nextItem
               }
             }
           },
@@ -303,8 +311,20 @@ fun CharmeraAppShell(
       }
 
       if (viewedItem != null) {
+        val viewerItems = remember(galleryState.allMedia, viewedItem) {
+          val list = if (viewedItem.type == MediaType.Photo) {
+            galleryState.photos
+          } else {
+            galleryState.videos
+          }
+          if (list.any { it.id == viewedItem.id }) list else listOf(viewedItem)
+        }
+        val startIndex = remember(viewerItems, viewedItem.id) {
+          viewerItems.indexOfFirst { it.id == viewedItem.id }.coerceAtLeast(0)
+        }
         MediaViewerOverlay(
-          item = viewedItem,
+          items = viewerItems,
+          initialIndex = startIndex,
           thumbnailLoader = thumbnailLoader,
           onBack = onCloseViewer,
           onShare = onShareItem,
@@ -379,18 +399,18 @@ fun PhotosWithMediaDisconnectedPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun PhotoViewerPreview() {
-  val samplePhoto = PhoneMediaItem(
-    id = "img:1",
-    mediaStoreId = 1L,
-    contentUriString = "",
-    displayName = "PICT0001.jpg",
-    type = MediaType.Photo,
-    sizeBytes = 420_000L,
-    capturedEpochMs = 1797970000000L,
-    mimeType = "image/jpeg",
+  val sampleTime = 1797970000000L
+  val samplePhotos = listOf(
+    PhoneMediaItem("img:1", 1L, "", "PICT0001.jpg", MediaType.Photo, 420_000L, sampleTime, mimeType = "image/jpeg"),
+    PhoneMediaItem("img:2", 2L, "", "PICT0002.jpg", MediaType.Photo, 415_000L, sampleTime - 60_000L, mimeType = "image/jpeg"),
+    PhoneMediaItem("img:3", 3L, "", "PICT0003.jpg", MediaType.Photo, 430_000L, sampleTime - 120_000L, mimeType = "image/jpeg"),
   )
   CharmeraAppShell(
-    viewedItem = samplePhoto,
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      allMedia = samplePhotos,
+    ),
+    viewedItem = samplePhotos[1],
   )
 }
 

@@ -6,8 +6,11 @@ import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
@@ -51,6 +56,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -76,21 +82,40 @@ private val ViewerTimestampFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("EEE, d MMM yyyy · HH:mm", Locale.getDefault())
 
 /**
- * Full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
+ * Swipeable full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
  * with Share and Delete actions.
  */
 @Composable
 fun MediaViewerOverlay(
-  item: PhoneMediaItem,
+  items: List<PhoneMediaItem>,
+  initialIndex: Int,
   thumbnailLoader: ThumbnailLoader?,
   onBack: () -> Unit,
   onShare: (PhoneMediaItem) -> Unit,
   onDelete: (PhoneMediaItem) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  if (items.isEmpty()) {
+    LaunchedEffect(Unit) { onBack() }
+    return
+  }
+
   val colors = CharmeraTheme.colors
-  val formattedDate = remember(item.capturedEpochMs) {
-    Instant.ofEpochMilli(item.capturedEpochMs.coerceAtLeast(0L))
+  val safeInitialPage = initialIndex.coerceIn(0, items.lastIndex)
+  val pagerState = rememberPagerState(
+    initialPage = safeInitialPage,
+    pageCount = { items.size },
+  )
+  var isCurrentPageZoomed by remember { mutableStateOf(false) }
+
+  LaunchedEffect(pagerState.settledPage) {
+    isCurrentPageZoomed = false
+  }
+
+  val activePage = pagerState.currentPage.coerceIn(0, items.lastIndex)
+  val currentItem = items[activePage]
+  val formattedDate = remember(currentItem.capturedEpochMs) {
+    Instant.ofEpochMilli(currentItem.capturedEpochMs.coerceAtLeast(0L))
       .atZone(ZoneId.systemDefault())
       .format(ViewerTimestampFormatter)
   }
@@ -105,7 +130,7 @@ fun MediaViewerOverlay(
         .statusBarsPadding()
         .navigationBarsPadding(),
     ) {
-      // Top navigation & timestamp bar
+      // Top navigation, timestamp, and pager counter bar
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -132,41 +157,65 @@ fun MediaViewerOverlay(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = item.displayName,
+            text = currentItem.displayName,
             style = CharmeraTheme.type.monoMeta,
             color = colors.inkSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
-        if (item.isAvi) {
+        if (currentItem.isAvi) {
           CharmeraStatusBadge(
             label = "AVI",
             tone = StatusBadgeTone.Video,
             showDot = true,
-            modifier = Modifier.padding(end = CharmeraSpacing.Sm),
+          )
+        }
+        if (items.size > 1) {
+          Text(
+            text = "${activePage + 1} / ${items.size}",
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(end = CharmeraSpacing.Md),
           )
         }
       }
 
-      // Main photo, MP4 video, or native Charmera MJPEG AVI stage
-      Box(
+      // Horizontally swipeable full-screen stage
+      HorizontalPager(
+        state = pagerState,
+        userScrollEnabled = !isCurrentPageZoomed,
+        key = { idx -> items[idx].id },
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-      ) {
-        when {
-          item.type == MediaType.Photo -> FullScreenPhotoStage(
-            item = item,
-            thumbnailLoader = thumbnailLoader,
-          )
-          item.isAvi -> FullScreenAviStage(
-            item = item,
-          )
-          else -> FullScreenVideoStage(
-            item = item,
-          )
+      ) { page ->
+        val pageItem = items[page]
+        val isActivePage = page == pagerState.settledPage
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          when {
+            pageItem.type == MediaType.Photo -> FullScreenPhotoStage(
+              item = pageItem,
+              thumbnailLoader = thumbnailLoader,
+              isActivePage = isActivePage,
+              onZoomStateChanged = { zoomed ->
+                if (page == pagerState.currentPage) {
+                  isCurrentPageZoomed = zoomed
+                }
+              },
+            )
+            pageItem.isAvi -> FullScreenAviStage(
+              item = pageItem,
+              isActivePage = isActivePage,
+            )
+            else -> FullScreenVideoStage(
+              item = pageItem,
+              isActivePage = isActivePage,
+            )
+          }
         }
       }
 
@@ -181,12 +230,12 @@ fun MediaViewerOverlay(
         ViewerActionButton(
           icon = Icons.Outlined.Share,
           label = "Share",
-          onClick = { onShare(item) },
+          onClick = { onShare(currentItem) },
         )
         ViewerActionButton(
           icon = Icons.Outlined.DeleteOutline,
           label = "Delete",
-          onClick = { onDelete(item) },
+          onClick = { onDelete(currentItem) },
         )
       }
     }
@@ -197,6 +246,8 @@ fun MediaViewerOverlay(
 private fun FullScreenPhotoStage(
   item: PhoneMediaItem,
   thumbnailLoader: ThumbnailLoader?,
+  isActivePage: Boolean,
+  onZoomStateChanged: (Boolean) -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   var fullBitmap by remember(item.contentUriString) {
@@ -207,6 +258,13 @@ private fun FullScreenPhotoStage(
   }
   var scale by remember(item.contentUriString) { mutableFloatStateOf(1f) }
   var offset by remember(item.contentUriString) { mutableStateOf(Offset.Zero) }
+
+  LaunchedEffect(isActivePage) {
+    if (!isActivePage && scale > 1f) {
+      scale = 1f
+      offset = Offset.Zero
+    }
+  }
 
   LaunchedEffect(item.contentUriString) {
     if (thumbnailLoader != null && item.contentUriString.isNotBlank()) {
@@ -222,20 +280,39 @@ private fun FullScreenPhotoStage(
       .pointerInput(item.contentUriString) {
         detectTapGestures(
           onDoubleTap = {
-            scale = if (scale > 1.1f) 1f else 2.2f
-            if (scale == 1f) offset = Offset.Zero
+            val nextScale = if (scale > 1.1f) 1f else 2.2f
+            scale = nextScale
+            if (nextScale <= 1.05f) offset = Offset.Zero
+            onZoomStateChanged(nextScale > 1.05f)
           },
         )
       }
       .pointerInput(item.contentUriString) {
-        detectTransformGestures { _, pan, zoom, _ ->
-          val nextScale = (scale * zoom).coerceIn(1f, 4f)
-          scale = nextScale
-          offset = if (nextScale > 1f) {
-            Offset(offset.x + pan.x, offset.y + pan.y)
-          } else {
-            Offset.Zero
-          }
+        // Only consume touch events during 2-finger pinch or while already zoomed so single-finger
+        // horizontal swipes pass cleanly to HorizontalPager.
+        awaitEachGesture {
+          awaitFirstDown(requireUnconsumed = false)
+          do {
+            val event = awaitPointerEvent()
+            val pointerCount = event.changes.count { it.pressed }
+            if (pointerCount >= 2 || scale > 1.05f) {
+              val zoom = event.calculateZoom()
+              val pan = event.calculatePan()
+              val nextScale = (scale * zoom).coerceIn(1f, 4f)
+              scale = nextScale
+              offset = if (nextScale > 1.05f) {
+                Offset(offset.x + pan.x, offset.y + pan.y)
+              } else {
+                Offset.Zero
+              }
+              onZoomStateChanged(nextScale > 1.05f)
+              if (pointerCount >= 2 || nextScale > 1.05f) {
+                event.changes.forEach { change ->
+                  if (change.positionChanged()) change.consume()
+                }
+              }
+            }
+          } while (event.changes.any { it.pressed })
         }
       },
     contentAlignment = Alignment.Center,
@@ -283,6 +360,7 @@ private fun FullScreenPhotoStage(
 @Composable
 private fun FullScreenAviStage(
   item: PhoneMediaItem,
+  isActivePage: Boolean,
 ) {
   val colors = CharmeraTheme.colors
   val isPreview = LocalInspectionMode.current
@@ -336,9 +414,15 @@ private fun FullScreenAviStage(
   val state by player.state.collectAsState()
 
   DisposableEffect(item.contentUriString) {
-    player.load(item.contentUriString, autoPlay = true)
+    player.load(item.contentUriString, autoPlay = isActivePage)
     onDispose {
       player.release()
+    }
+  }
+
+  LaunchedEffect(isActivePage) {
+    if (!isActivePage) {
+      player.pause()
     }
   }
 
@@ -480,6 +564,7 @@ private fun AviTransportControls(
 @Composable
 private fun FullScreenVideoStage(
   item: PhoneMediaItem,
+  isActivePage: Boolean,
 ) {
   val colors = CharmeraTheme.colors
   val isPreview = LocalInspectionMode.current
@@ -515,16 +600,17 @@ private fun FullScreenVideoStage(
         setVideoURI(Uri.parse(item.contentUriString))
         setOnPreparedListener { player ->
           player.isLooping = false
-          start()
+          if (isActivePage) start()
         }
       }
     },
     update = { view ->
-      val targetUri = Uri.parse(item.contentUriString)
       if (view.tag != item.contentUriString) {
         view.tag = item.contentUriString
-        view.setVideoURI(targetUri)
-        view.start()
+        view.setVideoURI(Uri.parse(item.contentUriString))
+        if (isActivePage) view.start()
+      } else if (!isActivePage && view.isPlaying) {
+        view.pause()
       }
     },
     onRelease = { view ->
