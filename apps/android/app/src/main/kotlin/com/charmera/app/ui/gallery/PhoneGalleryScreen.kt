@@ -1,6 +1,7 @@
 package com.charmera.app.ui.gallery
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
@@ -518,86 +520,107 @@ private fun PhoneMediaTile(
     )
   }
 
-  val baseTileModifier = Modifier
-    .fillMaxSize()
-    .clip(CharmeraShapes.Xs)
-    .background(if (item.type == MediaType.Video) colors.surfaceTicker else colors.surfaceSpec)
-  val framedTileModifier = if (isSelected) {
-    baseTileModifier.border(CharmeraBorders.Emphasis, colors.brandYellow, CharmeraShapes.Xs)
+  val selectionInset by animateDpAsState(
+    targetValue = if (isSelected) CharmeraSpacing.Md else 0.dp,
+    label = "selectionInset",
+  )
+  val mediaShape = if (isSelected) CharmeraShapes.Card else CharmeraShapes.Xs
+  val cellBackdrop = if (isSelected) {
+    colors.surfaceSpec
+  } else if (item.type == MediaType.Video) {
+    colors.surfaceTicker
   } else {
-    baseTileModifier
+    colors.surfaceSpec
+  }
+  val innerSurface = if (item.type == MediaType.Video) {
+    colors.surfaceTicker
+  } else if (isSelected) {
+    colors.surfaceCanvas
+  } else {
+    colors.surfaceSpec
   }
 
   Box(
-    modifier = framedTileModifier
+    modifier = Modifier
+      .fillMaxSize()
+      .clip(CharmeraShapes.Xs)
+      .background(cellBackdrop)
       .combinedClickable(
         role = Role.Button,
         onClick = onClick,
         onLongClick = onLongClick,
       ),
   ) {
-    if (thumbnail != null) {
-      Image(
-        bitmap = thumbnail!!,
-        contentDescription = item.displayName,
-        contentScale = ContentScale.Crop,
-        alignment = focalAlignment,
-        modifier = Modifier.fillMaxSize(),
-      )
-    } else if (item.type == MediaType.Video) {
-      Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = Icons.Outlined.PlayCircleOutline,
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(selectionInset)
+        .clip(mediaShape)
+        .background(innerSurface),
+    ) {
+      if (thumbnail != null) {
+        Image(
+          bitmap = thumbnail!!,
           contentDescription = item.displayName,
-          tint = colors.inkInverse,
-          modifier = Modifier.size(CharmeraSpacing.Xxl),
+          contentScale = ContentScale.Crop,
+          alignment = focalAlignment,
+          modifier = Modifier.fillMaxSize(),
         )
-      }
-    } else {
-      Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = item.displayName.substringBeforeLast('.'),
-          style = CharmeraTheme.type.monoMeta,
-          color = colors.inkSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.padding(horizontal = CharmeraSpacing.Xs),
-        )
-      }
-    }
-
-    if (item.type == MediaType.Video) {
-      val durationLabel = PhoneMediaGrouper.formatDuration(item.durationMs)
-        ?: if (item.isAvi) "AVI" else null
-      Row(
-        modifier = Modifier
-          .align(Alignment.TopEnd)
-          .padding(CharmeraSpacing.Xs)
-          .clip(CharmeraShapes.Pill)
-          .background(colors.surfaceTicker)
-          .padding(horizontal = CharmeraSpacing.Sm, vertical = CharmeraSpacing.Xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-      ) {
-        if (durationLabel != null) {
-          Text(
-            text = durationLabel,
-            style = CharmeraTheme.type.monoMeta,
-            color = colors.inkInverse,
+      } else if (item.type == MediaType.Video) {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.PlayCircleOutline,
+            contentDescription = item.displayName,
+            tint = colors.inkInverse,
+            modifier = Modifier.size(CharmeraSpacing.Xxl),
           )
         }
-        Icon(
-          imageVector = Icons.Outlined.PlayCircleOutline,
-          contentDescription = null,
-          tint = colors.inkInverse,
-          modifier = Modifier.size(CharmeraSpacing.Md),
-        )
+      } else {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = item.displayName.substringBeforeLast('.'),
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = CharmeraSpacing.Xs),
+          )
+        }
+      }
+
+      if (item.type == MediaType.Video) {
+        val durationLabel = PhoneMediaGrouper.formatDuration(item.durationMs)
+          ?: if (item.isAvi) "AVI" else null
+        Row(
+          modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(CharmeraSpacing.Xs)
+            .clip(CharmeraShapes.Pill)
+            .background(colors.surfaceTicker)
+            .padding(horizontal = CharmeraSpacing.Sm, vertical = CharmeraSpacing.Xs),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+        ) {
+          if (durationLabel != null) {
+            Text(
+              text = durationLabel,
+              style = CharmeraTheme.type.monoMeta,
+              color = colors.inkInverse,
+            )
+          }
+          Icon(
+            imageVector = Icons.Outlined.PlayCircleOutline,
+            contentDescription = null,
+            tint = colors.inkInverse,
+            modifier = Modifier.size(CharmeraSpacing.Md),
+          )
+        }
       }
     }
 
@@ -605,14 +628,20 @@ private fun PhoneMediaTile(
       Box(
         modifier = Modifier
           .align(Alignment.TopStart)
-          .padding(CharmeraSpacing.Xs)
+          .padding(CharmeraSpacing.Sm)
           .clip(CharmeraShapes.Full)
-          .background(if (isSelected) colors.surfaceCanvas else colors.surfaceTicker),
+          .background(
+            if (isSelected) {
+              colors.surfaceCanvas
+            } else {
+              colors.surfaceTicker.copy(alpha = 0.35f)
+            },
+          ),
       ) {
         Icon(
           imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
           contentDescription = if (isSelected) "Selected" else "Not selected",
-          tint = if (isSelected) colors.brandYellow else colors.inkInverse,
+          tint = if (isSelected) colors.inkPrimary else colors.inkInverse,
           modifier = Modifier.size(CharmeraSpacing.Xl),
         )
       }

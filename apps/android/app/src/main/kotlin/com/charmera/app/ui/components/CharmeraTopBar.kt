@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
@@ -24,16 +25,19 @@ fun CharmeraTopBar(
   title: String,
   modifier: Modifier = Modifier,
   badgeText: String? = null,
+  navigationIcon: (@Composable () -> Unit)? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val colors = CharmeraTheme.colors
+  val horizontalPad = if (navigationIcon != null) CharmeraSpacing.Sm else CharmeraSpacing.Lg
 
   Row(
     modifier = modifier
       .fillMaxWidth()
       .background(colors.headerBg)
       .statusBarsPadding()
-      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
+      .padding(horizontal = horizontalPad, vertical = CharmeraSpacing.Md)
+      .height(CharmeraSpacing.Xxl + CharmeraSpacing.Lg),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
@@ -41,9 +45,12 @@ fun CharmeraTopBar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
     ) {
+      if (navigationIcon != null) {
+        navigationIcon()
+      }
       Text(
         text = title,
-        style = CharmeraTheme.type.headline,
+        style = if (navigationIcon != null) CharmeraTheme.type.title else CharmeraTheme.type.headline,
         color = colors.headerContent,
       )
       if (!badgeText.isNullOrBlank()) {
@@ -67,7 +74,7 @@ fun CharmeraTopBar(
     }
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
       content = actions,
     )
   }
