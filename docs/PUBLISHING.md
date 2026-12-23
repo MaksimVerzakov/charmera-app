@@ -1,6 +1,6 @@
 # Publishing & Release Guide (Google Play & GitHub Releases)
 
-This guide walks through building signed release artifacts (`.aab` for Google Play, `.apk` for direct sideloading / GitHub Releases), hosting the Privacy Policy, and completing the Google Play Console submission for **Charmera Gallery** (`com.charmera.app`).
+This guide walks through building signed release artifacts (`.aab` for Google Play, `.apk` for direct sideloading / GitHub Releases), hosting the Privacy Policy, and completing the Google Play Console submission for **Charmera Gallery** (`com.xamvz.photosync`).
 
 ---
 
