@@ -8,9 +8,9 @@ plugins {
 
 /**
  * Resolves deterministic SemVer version metadata from (in priority order):
- * 1. Explicit Gradle properties (`-PcharmeraVersionName=1.0.0`, `-PcharmeraVersionCode=10000`)
+ * 1. Explicit Gradle properties (`-PcharmeraVersionName=1.0.0`, `-PcharmeraVersionCode=1000000`)
  * 2. Latest `vX.Y.Z` Git tag in the repository
- * 3. Safe local fallback (`0.8.0` -> `versionCode = 800`)
+ * 3. Safe local fallback (`0.8.0` -> `versionCode = 8000`)
  */
 fun resolveSemVerFromGit(): Pair<String, Int> {
   val propName = providers.gradleProperty("charmeraVersionName").orNull?.trim()?.removePrefix("v")
@@ -29,9 +29,9 @@ fun resolveSemVerFromGit(): Pair<String, Int> {
   val resolvedName = propName?.takeIf { it.isNotEmpty() } ?: gitTag ?: "0.8.0"
   val parts = resolvedName.substringBefore("-").split(".").mapNotNull { it.toIntOrNull() }
   val derivedCode = if (parts.size >= 3) {
-    (parts[0] * 10_000) + (parts[1] * 100) + parts[2]
+    (parts[0] * 1_000_000) + (parts[1] * 1_000) + parts[2]
   } else {
-    800
+    8_000
   }
   val resolvedCode = (propCode ?: derivedCode).coerceAtLeast(1)
   return resolvedName to resolvedCode

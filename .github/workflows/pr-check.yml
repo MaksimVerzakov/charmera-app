@@ -1,76 +1,32 @@
-name: PR Check (Governance, Tokens & Build)
+# Runs on every PR (including stacked ones) and again on main after each merge. The main run tests the
+# merged code, and it is the only run allowed to save the Gradle cache that PR runs then reuse.
+name: Checks (Repo, Tests & Build)
 
 on:
-  pull_request:
+  push:
     branches:
       - main
-    types: [opened, edited, synchronize, reopened]
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
 
+concurrency:
+  # A newer push to a PR replaces its older run. Runs on main are keyed by commit, so none is cancelled.
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
-  pr-discipline:
-    name: Branch & Conventional Commit Title
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate PR title and branch name
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          if ! [[ "$HEAD_REF" =~ ^(feat|fix|chore|docs|refactor|test)/[a-z0-9._-]+$ ]]; then
-            echo "ERROR: Branch '$HEAD_REF' must match (feat|fix|chore|docs|refactor|test)/<short-name>" >&2
-            exit 1
-          fi
-          if ! [[ "$PR_TITLE" =~ ^(feat|fix|chore|docs|refactor|test)(\([a-z0-9_-]+\))?!?:[[:space:]].+ ]]; then
-            echo "ERROR: PR title '$PR_TITLE' must follow Conventional Commits (e.g. 'feat: ...')" >&2
-            exit 1
-          fi
-          echo "✓ Branch '$HEAD_REF' and PR title follow repository conventions."
-
-      - name: Checkout for UI Diff Check
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Enforce Before/After Screenshots on UI PRs
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          UI_FILES=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- \
-            'apps/android/app/src/main/kotlin/com/charmera/app/ui/' \
-            'apps/android/app/src/main/res/drawable/' \
-            'apps/android/app/src/main/res/mipmap-anydpi-v26/' || true)
-          if [ -z "$UI_FILES" ]; then
-            echo "ℹ No UI files changed; Before/After screenshots not required."
-            exit 0
-          fi
-
-          echo "UI files changed:"
-          echo "$UI_FILES"
-          HAS_BEFORE=$(echo "$PR_BODY" | grep -Eic 'before' || true)
-          HAS_AFTER=$(echo "$PR_BODY" | grep -Eic 'after' || true)
-          IMG_COUNT=$(echo "$PR_BODY" | grep -Eoi '(blob/pr-assets/[^" )]+|<img[^>]+src=|!\[[^]]*\]\(https?://)' | wc -l | tr -d ' ')
-
-          if [ "$HAS_BEFORE" -eq 0 ] || [ "$HAS_AFTER" -eq 0 ] || [ "$IMG_COUNT" -lt 2 ]; then
-            echo "ERROR: UI PRs require Before/After screenshots hosted on the 'pr-assets' branch and embedded in the PR body." >&2
-            echo "Run: node scripts/upload-pr-screenshots.mjs <pr-number> before-*.png=... after-*.png=..." >&2
-            exit 1
-          fi
-          echo "✓ Found Before/After UI screenshots embedded in PR description ($IMG_COUNT image references)."
-
   validate-repo:
     name: Repo, Docs & Design Tokens
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
 
@@ -82,29 +38,49 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      - name: Check if Android Gradle project exists
-        id: check-android
+      - name: Check whether build files changed
+        id: build-files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -f apps/android/gradlew ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          CHANGED=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- '*.gradle.kts' '*.pro' 'apps/android/gradle*' 'apps/android/app/src/main/AndroidManifest.xml')
+          echo "changed=$([ -n "$CHANGED" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Setup JDK 17
-        if: steps.check-android.outputs.exists == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
       - name: Setup Gradle
-        if: steps.check-android.outputs.exists == 'true'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # The default 'enhanced' provider is only a free preview for private repositories.
+          cache-provider: basic
 
       - name: Run Shared KMP Core, Android Unit Tests, Lint & Debug Assemble
-        if: steps.check-android.outputs.exists == 'true'
         working-directory: apps/android
         run: ./gradlew :charmera-core:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      # Debug builds skip R8, so a change that only breaks the shrunk release build would pass above.
+      - name: Assemble Minified Release (build files changed)
+        if: steps.build-files.outputs.changed == 'true'
+        working-directory: apps/android
+        run: ./gradlew :app:assembleRelease
+
+      - name: Upload Test & Lint Reports
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-reports
+          path: |
+            apps/android/app/build/reports/
+            packages/charmera-core/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7

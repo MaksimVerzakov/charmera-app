@@ -1,0 +1,68 @@
+# Checks that depend on the PR title and description. Kept apart from pr-check.yml so that editing
+# a description (e.g. to embed screenshots) does not rebuild the Android app.
+name: PR Rules (Title & Screenshots)
+
+on:
+  pull_request:
+    # No branch filter: stacked PRs, whose base is another PR's branch, are checked too.
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-discipline:
+    name: Branch & Conventional Commit Title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR title and branch name
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if ! [[ "$HEAD_REF" =~ ^dependabot/ ]] && ! [[ "$HEAD_REF" =~ ^(feat|fix|chore|docs|refactor|test)/[a-z0-9._-]+$ ]]; then
+            echo "ERROR: Branch '$HEAD_REF' must match (feat|fix|chore|docs|refactor|test)/<short-name>" >&2
+            exit 1
+          fi
+          if ! [[ "$PR_TITLE" =~ ^(feat|fix|chore|docs|refactor|test)(\([a-z0-9_-]+\))?!?:[[:space:]].+ ]]; then
+            echo "ERROR: PR title '$PR_TITLE' must follow Conventional Commits (e.g. 'feat: ...')" >&2
+            exit 1
+          fi
+          echo "✓ Branch '$HEAD_REF' and PR title follow repository conventions."
+
+      - name: Checkout for UI Diff Check
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Enforce Before/After Screenshots on UI PRs
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          UI_FILES=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
+            'apps/android/app/src/main/kotlin/com/charmera/app/ui/' \
+            'apps/android/app/src/main/res/drawable/' \
+            'apps/android/app/src/main/res/mipmap-anydpi-v26/' || true)
+          if [ -z "$UI_FILES" ]; then
+            echo "ℹ No UI files changed; Before/After screenshots not required."
+            exit 0
+          fi
+
+          echo "UI files changed:"
+          echo "$UI_FILES"
+          HAS_BEFORE=$(echo "$PR_BODY" | grep -Eic 'before' || true)
+          HAS_AFTER=$(echo "$PR_BODY" | grep -Eic 'after' || true)
+          IMG_COUNT=$(echo "$PR_BODY" | grep -Eoi '(blob/pr-assets/[^" )]+|<img[^>]+src=|!\[[^]]*\]\(https?://)' | wc -l | tr -d ' ')
+
+          if [ "$HAS_BEFORE" -eq 0 ] || [ "$HAS_AFTER" -eq 0 ] || [ "$IMG_COUNT" -lt 2 ]; then
+            echo "ERROR: UI PRs require Before/After screenshots hosted on the 'pr-assets' branch and embedded in the PR body." >&2
+            echo "Run: node scripts/upload-pr-screenshots.mjs <pr-number> before-*.png=... after-*.png=..." >&2
+            exit 1
+          fi
+          echo "✓ Found Before/After UI screenshots embedded in PR description ($IMG_COUNT image references)."

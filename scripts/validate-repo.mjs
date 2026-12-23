@@ -30,6 +30,7 @@ const requiredFiles = [
   '.githooks/pre-push',
   '.githooks/pre-commit',
   '.github/workflows/pr-check.yml',
+  '.github/workflows/pr-rules.yml',
   '.github/workflows/release.yml',
   '.github/pull_request_template.md',
   'scripts/upload-pr-screenshots.mjs',

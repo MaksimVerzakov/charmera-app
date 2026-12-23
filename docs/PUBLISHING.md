@@ -44,9 +44,9 @@ Artifacts produced:
 - **R8 Deobfuscation Mapping:** `apps/android/app/build/outputs/mapping/release/mapping.txt`
 
 ### Deterministic SemVer Versioning
-`apps/android/app/build.gradle.kts` automatically derives `versionName` and monotonic `versionCode` (`major * 10000 + minor * 100 + patch`) from the latest `vX.Y.Z` Git tag. You can also override explicitly:
+`apps/android/app/build.gradle.kts` automatically derives `versionName` and monotonic `versionCode` (`major * 1000000 + minor * 1000 + patch`) from the latest `vX.Y.Z` Git tag. You can also override explicitly:
 ```bash
-./gradlew :app:bundleRelease -PcharmeraVersionName=1.0.0 -PcharmeraVersionCode=10000
+./gradlew :app:bundleRelease -PcharmeraVersionName=1.0.0 -PcharmeraVersionCode=1000000
 ```
 
 ---
