@@ -1,6 +1,5 @@
 package com.charmera.app.ui.viewer
 
-import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
@@ -12,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -37,20 +35,16 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +69,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
@@ -82,11 +77,8 @@ import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.player.CharmeraAviPlayer
-import com.charmera.app.ui.components.CharmeraSpecCard
 import com.charmera.app.ui.components.CharmeraStatusBadge
-import com.charmera.app.ui.components.SpecRow
 import com.charmera.app.ui.components.StatusBadgeTone
-import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
@@ -95,22 +87,19 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-private val ViewerTimestampFormatter: DateTimeFormatter =
-  DateTimeFormatter.ofPattern("EEE, d MMM yyyy · HH:mm", Locale.getDefault())
-private val InfoTimestampFormatter: DateTimeFormatter =
-  DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
+private val ViewerDateFormatter: DateTimeFormatter =
+  DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
+private val ViewerTimeFormatter: DateTimeFormatter =
+  DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
 /**
  * Swipeable full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
  * with tap-to-toggle immersive chrome, animated & clamped pinch-to-zoom, unified Compose video
- * transport controls, Share/Info/Delete actions, and a Material 3 EXIF/metadata bottom sheet.
+ * transport controls, and Share/Delete actions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaViewerOverlay(
   items: List<PhoneMediaItem>,
@@ -120,7 +109,6 @@ fun MediaViewerOverlay(
   onShare: (PhoneMediaItem) -> Unit,
   onDelete: (PhoneMediaItem) -> Unit,
   modifier: Modifier = Modifier,
-  initialShowInfo: Boolean = false,
 ) {
   if (items.isEmpty()) {
     LaunchedEffect(Unit) { onBack() }
@@ -135,7 +123,6 @@ fun MediaViewerOverlay(
   )
   var isCurrentPageZoomed by remember { mutableStateOf(false) }
   var showChrome by remember { mutableStateOf(true) }
-  var showInfoSheet by remember { mutableStateOf(initialShowInfo) }
 
   LaunchedEffect(pagerState.settledPage) {
     isCurrentPageZoomed = false
@@ -143,10 +130,10 @@ fun MediaViewerOverlay(
 
   val activePage = pagerState.currentPage.coerceIn(0, items.lastIndex)
   val currentItem = items[activePage]
-  val formattedDate = remember(currentItem.capturedEpochMs) {
-    Instant.ofEpochMilli(currentItem.capturedEpochMs.coerceAtLeast(0L))
+  val (formattedDate, formattedTime) = remember(currentItem.capturedEpochMs) {
+    val zoned = Instant.ofEpochMilli(currentItem.capturedEpochMs.coerceAtLeast(0L))
       .atZone(ZoneId.systemDefault())
-      .format(ViewerTimestampFormatter)
+    zoned.format(ViewerDateFormatter) to zoned.format(ViewerTimeFormatter)
   }
 
   Surface(
@@ -198,60 +185,55 @@ fun MediaViewerOverlay(
         }
       }
 
-      // Top navigation, timestamp, and pager counter bar
+      // Top navigation and centered two-row date/time bar
       AnimatedVisibility(
         visible = showChrome,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier.align(Alignment.TopCenter),
       ) {
-        Row(
+        Box(
           modifier = Modifier
             .fillMaxWidth()
             .background(colors.surfaceTicker)
             .padding(horizontal = CharmeraSpacing.Sm, vertical = CharmeraSpacing.Sm),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
         ) {
-          IconButton(onClick = onBack) {
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.CenterStart),
+          ) {
             Icon(
               imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
               contentDescription = "Back to gallery",
               tint = colors.inkInverse,
             )
           }
-          Text(
-            text = formattedDate,
-            style = CharmeraTheme.type.label,
-            color = colors.inkInverse,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-          if (currentItem.isAvi) {
-            CharmeraStatusBadge(
-              label = "AVI",
-              tone = StatusBadgeTone.Video,
-              showDot = true,
-              modifier = Modifier.border(
-                width = CharmeraBorders.Hairline,
-                color = colors.inkInverseSecondary,
-                shape = CharmeraShapes.Pill,
-              ),
-            )
-          }
-          if (items.size > 1) {
+          Column(
+            modifier = Modifier
+              .align(Alignment.Center)
+              .padding(horizontal = CharmeraSpacing.Xxl + CharmeraSpacing.Lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
             Text(
-              text = "${activePage + 1} / ${items.size}",
+              text = formattedDate,
+              style = CharmeraTheme.type.label,
+              color = colors.inkInverse,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = formattedTime,
               style = CharmeraTheme.type.monoMeta,
               color = colors.inkInverseSecondary,
-              modifier = Modifier.padding(end = CharmeraSpacing.Md),
+              textAlign = TextAlign.Center,
+              maxLines = 1,
             )
           }
         }
       }
 
-      // Bottom Share, Info & Delete bar
+      // Bottom Share & Delete bar
       AnimatedVisibility(
         visible = showChrome,
         enter = fadeIn(),
@@ -272,11 +254,6 @@ fun MediaViewerOverlay(
             onClick = { onShare(currentItem) },
           )
           ViewerActionButton(
-            icon = Icons.Outlined.Info,
-            label = "Info",
-            onClick = { showInfoSheet = true },
-          )
-          ViewerActionButton(
             icon = Icons.Outlined.DeleteOutline,
             label = "Delete",
             onClick = { onDelete(currentItem) },
@@ -284,91 +261,6 @@ fun MediaViewerOverlay(
         }
       }
     }
-  }
-
-  if (showInfoSheet) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-      onDismissRequest = { showInfoSheet = false },
-      sheetState = sheetState,
-      containerColor = colors.surfaceCanvas,
-      shape = CharmeraShapes.Panel,
-    ) {
-      MediaInfoSheetContent(
-        item = currentItem,
-      )
-    }
-  }
-}
-
-@Composable
-private fun MediaInfoSheetContent(
-  item: PhoneMediaItem,
-) {
-  val context = LocalContext.current
-  val isPreview = LocalInspectionMode.current
-  var dimensionsLabel by remember(item.contentUriString, item.type) {
-    mutableStateOf(if (item.type == MediaType.Photo && isPreview) "1440 × 1080" else null)
-  }
-
-  LaunchedEffect(item.contentUriString, item.type) {
-    if (!isPreview && item.type == MediaType.Photo && item.contentUriString.isNotBlank()) {
-      dimensionsLabel = withContext(Dispatchers.IO) {
-        runCatching {
-          val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-          context.contentResolver.openInputStream(Uri.parse(item.contentUriString))?.use { input ->
-            BitmapFactory.decodeStream(input, null, opts)
-          }
-          if (opts.outWidth > 0 && opts.outHeight > 0) {
-            "${opts.outWidth} × ${opts.outHeight}"
-          } else {
-            null
-          }
-        }.getOrNull()
-      }
-    }
-  }
-
-  val capturedStr = remember(item.capturedEpochMs) {
-    Instant.ofEpochMilli(item.capturedEpochMs.coerceAtLeast(0L))
-      .atZone(ZoneId.systemDefault())
-      .format(InfoTimestampFormatter)
-  }
-
-  val formatLabel = when {
-    item.type == MediaType.Photo -> "JPEG Photo"
-    item.isAvi -> "MJPEG AVI"
-    else -> "MP4 Video"
-  }
-
-  val rows = buildList {
-    add(SpecRow("Captured", capturedStr, monoValue = true))
-    add(SpecRow("Format", formatLabel))
-    dimensionsLabel?.let { dims ->
-      add(SpecRow("Resolution", dims, monoValue = true))
-    }
-    if (item.type == MediaType.Video) {
-      PhoneMediaGrouper.formatDuration(item.durationMs)?.let { duration ->
-        add(SpecRow("Duration", duration, monoValue = true))
-      }
-    }
-    if (item.sizeBytes > 0L) {
-      add(SpecRow("Size", formatViewerBytes(item.sizeBytes), monoValue = true))
-    }
-    add(SpecRow("File", item.displayName, monoValue = true))
-  }
-
-  Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .navigationBarsPadding()
-      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md)
-      .padding(bottom = CharmeraSpacing.Lg),
-  ) {
-    CharmeraSpecCard(
-      title = "Shot Info",
-      rows = rows,
-    )
   }
 }
 
@@ -537,15 +429,17 @@ private fun FullScreenAviStage(
         ) {
           Icon(
             imageVector = Icons.Outlined.PlayCircleOutline,
-            contentDescription = "Play AVI video ${item.displayName}",
+            contentDescription = "Play video ${item.displayName}",
             tint = colors.brandYellow,
             modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
           )
-          Text(
-            text = "MJPEG AVI · ${PhoneMediaGrouper.formatDuration(item.durationMs) ?: "0:06"}",
-            style = CharmeraTheme.type.monoMeta,
-            color = colors.inkInverse,
-          )
+          PhoneMediaGrouper.formatDuration(item.durationMs)?.let { duration ->
+            Text(
+              text = duration,
+              style = CharmeraTheme.type.monoMeta,
+              color = colors.inkInverse,
+            )
+          }
         }
       }
       VideoTransportControls(
@@ -611,7 +505,7 @@ private fun FullScreenAviStage(
             verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
             modifier = Modifier.padding(CharmeraSpacing.Lg),
           ) {
-            CharmeraStatusBadge(label = "AVI PLAYBACK ERROR", tone = StatusBadgeTone.Error)
+            CharmeraStatusBadge(label = "PLAYBACK ERROR", tone = StatusBadgeTone.Error)
             Text(
               text = state.errorMessage!!,
               style = CharmeraTheme.type.body,
@@ -622,7 +516,7 @@ private fun FullScreenAviStage(
         !state.isPlaying -> {
           Icon(
             imageVector = Icons.Outlined.PlayCircleOutline,
-            contentDescription = "Play AVI clip",
+            contentDescription = "Play video",
             tint = colors.brandYellow,
             modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
           )
@@ -685,7 +579,7 @@ private fun FullScreenVideoStage(
           )
           PhoneMediaGrouper.formatDuration(item.durationMs)?.let { duration ->
             Text(
-              text = "MP4 · $duration",
+              text = duration,
               style = CharmeraTheme.type.monoMeta,
               color = colors.inkInverse,
             )
@@ -944,12 +838,4 @@ private fun formatViewerClock(ms: Long): String {
   val min = totalSec / 60L
   val sec = totalSec % 60L
   return "%d:%02d".format(Locale.US, min, sec)
-}
-
-private fun formatViewerBytes(bytes: Long): String {
-  if (bytes < 1024L) return "$bytes B"
-  val kb = bytes / 1024.0
-  if (kb < 1024.0) return "%.0f KB".format(Locale.US, kb)
-  val mb = kb / 1024.0
-  return "%.1f MB".format(Locale.US, mb)
 }

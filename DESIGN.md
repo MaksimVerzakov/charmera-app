@@ -145,7 +145,7 @@ Every visible string, subtitle, badge, and banner competes with the user's photo
 | **Delete dialog** | Title `Delete photo?` + single-line checkbox `Also delete from Charmera` + `Cancel` / `Delete` | Explaining sync-tombstone behavior in a paragraph + adding a subtitle under the checkbox |
 | **Post-delete feedback** | Remove the item immediately from the grid/viewer (no banner) | Showing a persistent dismissible banner `"Deleted from phone · Queued to delete..."` |
 | **Settings card** | `"Remove synced files from Charmera."` | `"Delete photos and videos from your Charmera that are already synced to this phone."` |
-| **Viewer header** | Timestamp + index (`Tue, 22 Dec 2026 · 12:35`, `2 / 314`) | Adding raw camera filenames (`PICT0003.jpg`) in low-contrast text |
+| **Viewer header** | Centered two-row date & time (`Tue, 22 Dec 2026` / `12:35`) | Adding raw camera filenames (`PICT0003.jpg`), item counters, or format tags |
 | **Sync progress** | `"Preparing sync..."`, `"Scanning Charmera..."` | `"Preparing one-way sync..."`, `"Scanning Charmera read-only..."` |
 
 ---
