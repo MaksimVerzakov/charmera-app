@@ -18,8 +18,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -149,6 +158,15 @@ fun CharmeraApp(
     onDismissCleanUp = galleryViewModel::dismissCleanup,
     onDismissBanner = galleryViewModel::dismissBanner,
     onItemClick = { item -> viewerItem = item },
+    onToggleSelection = galleryViewModel::toggleSelection,
+    onSelectAllForTab = galleryViewModel::selectAllForTab,
+    onClearSelection = galleryViewModel::clearSelection,
+    onDeleteSelected = {
+      val chosen = galleryState.selectedItems
+      if (chosen.isNotEmpty()) {
+        pendingDeleteDialogItems = chosen
+      }
+    },
     onCloseViewer = { viewerItem = null },
     onShareItem = { item -> shareMediaItem(context, item) },
     onDeleteItem = { item ->
@@ -212,6 +230,10 @@ fun CharmeraAppShell(
   onDismissCleanUp: () -> Unit = {},
   onDismissBanner: () -> Unit = {},
   onItemClick: (PhoneMediaItem) -> Unit = {},
+  onToggleSelection: (String) -> Unit = {},
+  onSelectAllForTab: (GalleryTab) -> Unit = {},
+  onClearSelection: () -> Unit = {},
+  onDeleteSelected: () -> Unit = {},
   onCloseViewer: () -> Unit = {},
   onShareItem: (PhoneMediaItem) -> Unit = {},
   onDeleteItem: (PhoneMediaItem) -> Unit = {},
@@ -221,11 +243,11 @@ fun CharmeraAppShell(
   var previewEdition by rememberSaveable { mutableStateOf(BlindBoxEdition.FLING_1987) }
   val activeEdition = selectedEdition ?: previewEdition
 
-  BackHandler(enabled = viewedItem != null || showSettings) {
-    if (viewedItem != null) {
-      onCloseViewer()
-    } else if (showSettings) {
-      showSettings = false
+  BackHandler(enabled = viewedItem != null || showSettings || galleryState.isSelectionMode) {
+    when {
+      viewedItem != null -> onCloseViewer()
+      showSettings -> showSettings = false
+      galleryState.isSelectionMode -> onClearSelection()
     }
   }
 
@@ -235,16 +257,25 @@ fun CharmeraAppShell(
       Scaffold(
         containerColor = colors.surfaceCanvas,
         topBar = {
-          CharmeraTopBar(
-            title = "CHARMERA",
-            badgeText = null,
-            actions = {
-              CharmeraDeviceIcon(
-                isConnected = galleryState.isDeviceConnected,
-                onClick = { showSettings = true },
-              )
-            },
-          )
+          if (galleryState.isSelectionMode) {
+            SelectionTopBar(
+              selectedCount = galleryState.selectedIds.size,
+              onClearSelection = onClearSelection,
+              onSelectAll = { onSelectAllForTab(selectedTab) },
+              onDeleteSelected = onDeleteSelected,
+            )
+          } else {
+            CharmeraTopBar(
+              title = "CHARMERA",
+              badgeText = null,
+              actions = {
+                CharmeraDeviceIcon(
+                  isConnected = galleryState.isDeviceConnected,
+                  onClick = { showSettings = true },
+                )
+              },
+            )
+          }
         },
       ) { innerPadding ->
         Box(
@@ -261,13 +292,19 @@ fun CharmeraAppShell(
             onCancelSync = onCancelSync,
             onDismissBanner = onDismissBanner,
             onItemClick = onItemClick,
+            onToggleSelection = onToggleSelection,
           )
 
-          CharmeraBottomBar(
-            selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it },
-            modifier = Modifier.align(Alignment.BottomCenter),
-          )
+          if (!galleryState.isSelectionMode) {
+            CharmeraBottomBar(
+              selectedTab = selectedTab,
+              onSelectTab = {
+                selectedTab = it
+                onClearSelection()
+              },
+              modifier = Modifier.align(Alignment.BottomCenter),
+            )
+          }
         }
       }
 
@@ -310,6 +347,62 @@ fun CharmeraAppShell(
           onBack = onCloseViewer,
           onShare = onShareItem,
           onDelete = onDeleteItem,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SelectionTopBar(
+  selectedCount: Int,
+  onClearSelection: () -> Unit,
+  onSelectAll: () -> Unit,
+  onDeleteSelected: () -> Unit,
+) {
+  val colors = CharmeraTheme.colors
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .background(colors.inkPrimary)
+      .statusBarsPadding()
+      .padding(horizontal = CharmeraSpacing.Sm, vertical = CharmeraSpacing.Sm),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+    ) {
+      IconButton(onClick = onClearSelection) {
+        Icon(
+          imageVector = Icons.Outlined.Close,
+          contentDescription = "Exit selection",
+          tint = colors.inkInverse,
+        )
+      }
+      Text(
+        text = "$selectedCount selected",
+        style = CharmeraTheme.type.title,
+        color = colors.inkInverse,
+      )
+    }
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+    ) {
+      IconButton(onClick = onSelectAll) {
+        Icon(
+          imageVector = Icons.Outlined.SelectAll,
+          contentDescription = "Select all",
+          tint = colors.inkInverse,
+        )
+      }
+      IconButton(onClick = onDeleteSelected) {
+        Icon(
+          imageVector = Icons.Outlined.DeleteOutline,
+          contentDescription = "Delete selected",
+          tint = colors.brandYellow,
         )
       }
     }
@@ -372,6 +465,28 @@ fun PhotosWithMediaDisconnectedPreview() {
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
       allMedia = samplePhotos,
+    ),
+    initialTab = GalleryTab.Photos,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PhotosMultiSelectPreview() {
+  val sampleTime = 1797970000000L
+  val samplePhotos = listOf(
+    PhoneMediaItem("img:1", 1L, "", "PICT0001.jpg", MediaType.Photo, 420_000, sampleTime),
+    PhoneMediaItem("img:2", 2L, "", "PICT0002.jpg", MediaType.Photo, 415_000, sampleTime - 60_000),
+    PhoneMediaItem("img:3", 3L, "", "PICT0003.jpg", MediaType.Photo, 438_000, sampleTime - 120_000),
+    PhoneMediaItem("img:4", 4L, "", "PICT0004.jpg", MediaType.Photo, 412_000, sampleTime - 86_400_000),
+    PhoneMediaItem("img:5", 5L, "", "PICT0005.jpg", MediaType.Photo, 449_000, sampleTime - 86_500_000),
+    PhoneMediaItem("img:6", 6L, "", "PICT0006.jpg", MediaType.Photo, 405_000, sampleTime - 86_600_000),
+  )
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      allMedia = samplePhotos,
+      selectedIds = setOf("img:1", "img:3", "img:5"),
     ),
     initialTab = GalleryTab.Photos,
   )
