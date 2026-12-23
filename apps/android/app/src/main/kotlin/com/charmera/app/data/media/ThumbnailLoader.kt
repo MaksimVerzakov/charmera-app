@@ -1,6 +1,7 @@
 package com.charmera.app.data.media
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -12,6 +13,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.avi.AviDemuxer
 import com.charmera.core.avi.AviParseResult
+import com.charmera.core.gallery.FocalPoint
+import com.charmera.core.gallery.SmartCropFocalPoint
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,8 +27,11 @@ class ThumbnailLoader(
   private val context: Context,
 ) {
   private val cache = LruCache<String, ImageBitmap>(120)
+  private val focalCache = LruCache<String, FocalPoint>(240)
 
   fun getCached(uriString: String): ImageBitmap? = cache.get(uriString)
+
+  fun getCachedFocalPoint(uriString: String): FocalPoint? = focalCache.get(uriString)
 
   fun getCachedFullPhoto(uriString: String): ImageBitmap? = cache.get("full:$uriString")
 
@@ -70,6 +76,7 @@ class ThumbnailLoader(
             context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
           }.getOrNull()
           if (fastThumb != null) {
+            cacheFocalPoint(uriString, fastThumb)
             val imageBitmap = fastThumb.asImageBitmap()
             cache.put(uriString, imageBitmap)
             return@runCatching imageBitmap
@@ -87,6 +94,7 @@ class ThumbnailLoader(
         val bitmap = openStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
           ?: return@runCatching null
 
+        cacheFocalPoint(uriString, bitmap)
         val imageBitmap = bitmap.asImageBitmap()
         cache.put(uriString, imageBitmap)
         imageBitmap
@@ -114,6 +122,7 @@ class ThumbnailLoader(
               context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
             }.getOrNull()
             if (fastThumb != null) {
+              cacheFocalPoint(uriString, fastThumb)
               val imageBitmap = fastThumb.asImageBitmap()
               cache.put(uriString, imageBitmap)
               return@runCatching imageBitmap
@@ -134,6 +143,7 @@ class ThumbnailLoader(
               retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             }
             if (frame != null) {
+              cacheFocalPoint(uriString, frame)
               val imageBitmap = frame.asImageBitmap()
               cache.put(uriString, imageBitmap)
               return@runCatching imageBitmap
@@ -158,11 +168,29 @@ class ThumbnailLoader(
           val bitmap = BitmapFactory.decodeByteArray(frameJpeg, 0, frameJpeg.size, decodeOpts)
             ?: return@use null
 
+          cacheFocalPoint(uriString, bitmap)
           val imageBitmap = bitmap.asImageBitmap()
           cache.put(uriString, imageBitmap)
           imageBitmap
         }
       }.getOrNull()
+    }
+  }
+
+  private fun cacheFocalPoint(uriString: String, bitmap: Bitmap) {
+    if (focalCache.get(uriString) != null) return
+    runCatching {
+      val sampleW = 32
+      val sampleH = 24
+      val scaled = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
+      try {
+        val pixels = IntArray(sampleW * sampleH)
+        scaled.getPixels(pixels, 0, sampleW, 0, 0, sampleW, sampleH)
+        val focal = SmartCropFocalPoint.estimate(pixels, sampleW, sampleH)
+        focalCache.put(uriString, focal)
+      } finally {
+        if (scaled !== bitmap) scaled.recycle()
+      }
     }
   }
 
