@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.charmera.core.model.MediaType
 import com.charmera.core.sync.DeletedMediaTombstone
 import com.charmera.core.sync.OneWaySyncPlanner
+import com.charmera.core.sync.PendingCameraDeleteTarget
 import com.charmera.core.sync.SyncedLedgerRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,12 +59,31 @@ class SyncLedgerDatabase private constructor(
     )
     db.execSQL("CREATE INDEX idx_sync_ledger_synced_at ON $TABLE_SYNC_LEDGER(synced_epoch_ms DESC)")
     createDeletedTombstonesTable(db)
+    createPendingCameraDeletesTable(db)
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
     if (oldVersion < 2) {
       createDeletedTombstonesTable(db)
     }
+    if (oldVersion < 3) {
+      createPendingCameraDeletesTable(db)
+    }
+  }
+
+  private fun createPendingCameraDeletesTable(db: SQLiteDatabase) {
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS $TABLE_PENDING_CAMERA_DELETES (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fingerprint TEXT,
+        name_stem TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        captured_epoch_ms INTEGER NOT NULL,
+        queued_epoch_ms INTEGER NOT NULL
+      )
+      """.trimIndent(),
+    )
   }
 
   private fun createDeletedTombstonesTable(db: SQLiteDatabase) {
@@ -158,6 +178,64 @@ class SyncLedgerDatabase private constructor(
     }
   }
 
+  suspend fun enqueueCameraDelete(
+    savedUri: String,
+    displayName: String,
+    type: MediaType,
+    capturedEpochMs: Long,
+  ) = withContext(Dispatchers.IO) {
+    synchronized(this@SyncLedgerDatabase) {
+      val fingerprint = readableDatabase.rawQuery(
+        "SELECT fingerprint FROM $TABLE_SYNC_LEDGER WHERE saved_uri = ? LIMIT 1",
+        arrayOf(savedUri),
+      ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+      val values = ContentValues().apply {
+        if (fingerprint != null) put("fingerprint", fingerprint) else putNull("fingerprint")
+        put("name_stem", OneWaySyncPlanner.normalizeStem(displayName))
+        put("media_type", type.name)
+        put("captured_epoch_ms", capturedEpochMs)
+        put("queued_epoch_ms", System.currentTimeMillis())
+      }
+      writableDatabase.insert(TABLE_PENDING_CAMERA_DELETES, null, values)
+    }
+  }
+
+  suspend fun getPendingCameraDeletes(): List<PendingCameraDeleteTarget> = withContext(Dispatchers.IO) {
+    synchronized(this@SyncLedgerDatabase) {
+      val out = mutableListOf<PendingCameraDeleteTarget>()
+      readableDatabase.rawQuery(
+        "SELECT id, fingerprint, name_stem, media_type, captured_epoch_ms FROM $TABLE_PENDING_CAMERA_DELETES ORDER BY id ASC",
+        null,
+      ).use { c ->
+        while (c.moveToNext()) {
+          val id = c.getLong(0)
+          val fp = if (c.isNull(1)) null else c.getString(1)
+          val stem = c.getString(2)
+          val type = runCatching { MediaType.valueOf(c.getString(3)) }.getOrDefault(MediaType.Photo)
+          val capturedMs = c.getLong(4)
+          out += PendingCameraDeleteTarget(
+            id = id,
+            fingerprint = fp,
+            nameStem = stem,
+            type = type,
+            capturedEpochMs = capturedMs,
+          )
+        }
+      }
+      out
+    }
+  }
+
+  suspend fun removePendingCameraDeletes(ids: Collection<Long>) = withContext(Dispatchers.IO) {
+    if (ids.isEmpty()) return@withContext
+    synchronized(this@SyncLedgerDatabase) {
+      val placeholders = ids.joinToString(",") { "?" }
+      val args = ids.map { it.toString() }.toTypedArray()
+      writableDatabase.delete(TABLE_PENDING_CAMERA_DELETES, "id IN ($placeholders)", args)
+    }
+  }
+
   suspend fun getSyncedLedgerMap(): Map<String, SyncedLedgerRecord> = withContext(Dispatchers.IO) {
     synchronized(this@SyncLedgerDatabase) {
       val out = HashMap<String, SyncedLedgerRecord>()
@@ -228,9 +306,10 @@ class SyncLedgerDatabase private constructor(
 
   companion object {
     private const val DB_NAME = "charmera_sync_ledger.db"
-    private const val DB_VERSION = 2
+    private const val DB_VERSION = 3
     private const val TABLE_SYNC_LEDGER = "sync_ledger"
     private const val TABLE_DELETED_TOMBSTONES = "deleted_tombstones"
+    private const val TABLE_PENDING_CAMERA_DELETES = "pending_camera_deletes"
 
     @Volatile
     private var instance: SyncLedgerDatabase? = null

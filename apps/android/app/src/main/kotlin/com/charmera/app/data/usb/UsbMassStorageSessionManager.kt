@@ -12,6 +12,9 @@ import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.scanner.CameraPathPolicy
 import com.charmera.core.sync.ContentFingerprinter
+import com.charmera.core.sync.FingerprintedCameraItem
+import com.charmera.core.sync.PendingCameraDeleteMatcher
+import com.charmera.core.sync.PendingCameraDeleteTarget
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +28,12 @@ data class CameraCleanupPlan(
 data class CameraCleanupResult(
   val deletedCount: Int,
   val failedCount: Int,
+  val freedBytes: Long,
+)
+
+data class TargetedCameraDeleteResult(
+  val deletedCount: Int,
+  val completedTargetIds: Set<Long>,
   val freedBytes: Long,
 )
 
@@ -239,6 +248,76 @@ class UsbMassStorageSessionManager private constructor(
       CameraCleanupResult(
         deletedCount = deletedCount,
         failedCount = failedCount,
+        freedBytes = freedBytes,
+      )
+    }
+  }
+
+  /**
+   * Executes user-confirmed deletes (immediate or queued from offline deletions) against the
+   * currently mounted Charmera FAT32 volume.
+   */
+  suspend fun executeTargetedDeletes(
+    targets: List<PendingCameraDeleteTarget>,
+  ): Result<TargetedCameraDeleteResult> = withContext(Dispatchers.IO) {
+    if (targets.isEmpty()) {
+      return@withContext Result.success(TargetedCameraDeleteResult(0, emptySet(), 0L))
+    }
+    val session = synchronized(sessionLock) { activeSession }
+      ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
+
+    runCatching {
+      val fingerprinted = ArrayList<FingerprintedCameraItem>(session.items.size)
+      for (item in session.items) {
+        val entry = session.entriesByPath[item.relativePath] ?: continue
+        val fp = synchronized(session.fileSystem) {
+          ContentFingerprinter.fingerprint(session.fileSystem.openFile(entry))
+        }
+        fingerprinted += FingerprintedCameraItem(item = item, fingerprint = fp)
+      }
+
+      val matches = PendingCameraDeleteMatcher.match(fingerprinted, targets)
+      if (matches.isEmpty()) {
+        return@runCatching TargetedCameraDeleteResult(0, emptySet(), 0L)
+      }
+
+      var deletedCount = 0
+      var freedBytes = 0L
+      val completedTargetIds = HashSet<Long>()
+      val deletedPaths = HashSet<String>()
+
+      for (matched in matches) {
+        val item = matched.cameraItem.item
+        val entry = session.entriesByPath[item.relativePath] ?: continue
+        val outcome = synchronized(session.fileSystem) {
+          session.fileSystem.deleteFile(entry)
+        }
+        if (outcome is Fat32DeleteResult.Deleted) {
+          deletedCount++
+          freedBytes += item.sizeBytes
+          completedTargetIds += matched.target.id
+          deletedPaths += item.relativePath
+        }
+      }
+
+      if (deletedPaths.isNotEmpty()) {
+        synchronized(session.fileSystem) {
+          session.fileSystem.flushWrites()
+        }
+        synchronized(sessionLock) {
+          val current = activeSession
+          if (current != null && current.deviceId == session.deviceId) {
+            activeSession = current.copy(
+              entriesByPath = current.entriesByPath.filterKeys { it !in deletedPaths },
+              items = current.items.filterNot { it.relativePath in deletedPaths },
+            )
+          }
+        }
+      }
+
+      TargetedCameraDeleteResult(
+        deletedCount = deletedCount,
+        completedTargetIds = completedTargetIds,
         freedBytes = freedBytes,
       )
     }

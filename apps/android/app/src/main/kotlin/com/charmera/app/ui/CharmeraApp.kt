@@ -19,10 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,6 +50,7 @@ import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.components.SpecRow
 import com.charmera.app.ui.components.StatusBadgeTone
 import com.charmera.app.ui.gallery.CameraCleanupUiState
+import com.charmera.app.ui.gallery.DeleteMediaDialog
 import com.charmera.app.ui.gallery.PhoneGalleryScreen
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.gallery.PhoneGalleryViewModel
@@ -79,8 +77,8 @@ fun CharmeraApp(
   val appVersionName = remember(context) { resolveAppVersionName(context) }
 
   var viewerItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
-  var pendingDeleteItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
-  var legacyDeleteConfirmItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
+  var pendingDeleteDialogItems by remember { mutableStateOf<List<PhoneMediaItem>>(emptyList()) }
+  var pendingSystemDeleteRequest by remember { mutableStateOf<Pair<List<PhoneMediaItem>, Boolean>?>(null) }
 
   val permissionsLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -91,16 +89,23 @@ fun CharmeraApp(
   val deleteRequestLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartIntentSenderForResult(),
   ) { result ->
-    val target = pendingDeleteItem
-    pendingDeleteItem = null
-    if (result.resultCode == Activity.RESULT_OK && target != null) {
-      val currentList = if (target.type == MediaType.Photo) galleryState.photos else galleryState.videos
-      val idx = currentList.indexOfFirst { it.id == target.id }
-      val nextItem = currentList.filterNot { it.id == target.id }
-        .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
-      galleryViewModel.onMediaDeletedInApp(target)
-      if (viewerItem != null) {
-        viewerItem = nextItem
+    val req = pendingSystemDeleteRequest
+    pendingSystemDeleteRequest = null
+    if (result.resultCode == Activity.RESULT_OK && req != null) {
+      val (targets, alsoDeleteFromCharmera) = req
+      val targetIds = targets.mapTo(HashSet()) { it.id }
+      val firstTarget = targets.firstOrNull()
+      val nextViewerItem = if (viewerItem != null && firstTarget != null) {
+        val currentList = if (firstTarget.type == MediaType.Photo) galleryState.photos else galleryState.videos
+        val idx = currentList.indexOfFirst { it.id in targetIds }.coerceAtLeast(0)
+        currentList.filterNot { it.id in targetIds }
+          .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
+      } else {
+        viewerItem
+      }
+      galleryViewModel.onMediaDeletedInApp(targets, alsoDeleteFromCharmera)
+      if (viewerItem != null && viewerItem?.id in targetIds) {
+        viewerItem = nextViewerItem
       }
     }
   }
@@ -147,68 +152,44 @@ fun CharmeraApp(
     onCloseViewer = { viewerItem = null },
     onShareItem = { item -> shareMediaItem(context, item) },
     onDeleteItem = { item ->
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val pendingIntent = MediaStore.createDeleteRequest(
-          context.contentResolver,
-          listOf(Uri.parse(item.contentUriString)),
-        )
-        pendingDeleteItem = item
-        deleteRequestLauncher.launch(
-          IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
-        )
-      } else {
-        legacyDeleteConfirmItem = item
-      }
+      pendingDeleteDialogItems = listOf(item)
     },
   )
 
-  val confirmItem = legacyDeleteConfirmItem
-  if (confirmItem != null) {
-    AlertDialog(
-      onDismissRequest = { legacyDeleteConfirmItem = null },
-      title = {
-        Text(
-          text = if (confirmItem.type == MediaType.Video) "Delete video?" else "Delete photo?",
-          style = CharmeraTheme.type.title,
-        )
-      },
-      text = {
-        Text(
-          text = "This removes it from your phone and remembers your choice so Charmera won't restore it on reconnect.",
-          style = CharmeraTheme.type.body,
-        )
-      },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            legacyDeleteConfirmItem = null
-            val currentList = if (confirmItem.type == MediaType.Photo) galleryState.photos else galleryState.videos
-            val idx = currentList.indexOfFirst { it.id == confirmItem.id }
-            val nextItem = currentList.filterNot { it.id == confirmItem.id }
+  if (pendingDeleteDialogItems.isNotEmpty()) {
+    val dialogItems = pendingDeleteDialogItems
+    CharmeraTheme(edition = uiPrefs.selectedEdition) {
+      DeleteMediaDialog(
+        items = dialogItems,
+        initialAlsoDeleteFromCharmera = uiPrefs.deleteFromCharmeraByDefault,
+        isCharmeraConnected = galleryState.isDeviceConnected,
+        onConfirm = { alsoDeleteFromCharmera ->
+          pendingDeleteDialogItems = emptyList()
+          appPrefs.setDeleteFromCharmeraByDefault(alsoDeleteFromCharmera)
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val uris = dialogItems.map { Uri.parse(it.contentUriString) }
+            val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+            pendingSystemDeleteRequest = dialogItems to alsoDeleteFromCharmera
+            deleteRequestLauncher.launch(
+              IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+            )
+          } else {
+            val targetIds = dialogItems.mapTo(HashSet()) { it.id }
+            val firstTarget = dialogItems.first()
+            val currentList = if (firstTarget.type == MediaType.Photo) galleryState.photos else galleryState.videos
+            val idx = currentList.indexOfFirst { it.id in targetIds }.coerceAtLeast(0)
+            val nextViewerItem = currentList.filterNot { it.id in targetIds }
               .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
-            galleryViewModel.deleteMediaLegacy(confirmItem) {
-              if (viewerItem != null) {
-                viewerItem = nextItem
+            galleryViewModel.deleteMediaLegacy(dialogItems, alsoDeleteFromCharmera) {
+              if (viewerItem != null && viewerItem?.id in targetIds) {
+                viewerItem = nextViewerItem
               }
             }
-          },
-        ) {
-          Text(
-            text = "Delete",
-            style = CharmeraTheme.type.label,
-            color = CharmeraTheme.colors.statusError,
-          )
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { legacyDeleteConfirmItem = null }) {
-          Text(
-            text = "Cancel",
-            style = CharmeraTheme.type.label,
-          )
-        }
-      },
-    )
+          }
+        },
+        onDismiss = { pendingDeleteDialogItems = emptyList() },
+      )
+    }
   }
 }
 
@@ -450,6 +431,35 @@ fun AviVideoViewerPreview() {
   CharmeraAppShell(
     viewedItem = sampleAvi,
   )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun DeleteMediaDialogPreview() {
+  val samplePhoto = PhoneMediaItem(
+    id = "img:1",
+    mediaStoreId = 1L,
+    contentUriString = "",
+    displayName = "PICT0001.jpg",
+    type = MediaType.Photo,
+    sizeBytes = 420_000L,
+    capturedEpochMs = 1797970000000L,
+  )
+  CharmeraTheme {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(CharmeraTheme.colors.surfaceTicker),
+    ) {
+      DeleteMediaDialog(
+        items = listOf(samplePhoto),
+        initialAlsoDeleteFromCharmera = true,
+        isCharmeraConnected = false,
+        onConfirm = {},
+        onDismiss = {},
+      )
+    }
+  }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
