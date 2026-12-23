@@ -110,7 +110,7 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 | Component | Role & Visual Pattern |
 | :--- | :--- |
 | `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) Material 3 `TopAppBar` with bold `Barlow` `CHARMERA` title and right-corner actions |
-| `CharmeraDeviceIcon` | Material 3 `IconButton` with circular Charmera keychain-camera badge in the header's top-right corner that opens Settings and displays a live green connected dot |
+| `CharmeraDeviceIcon` | Material 3 `IconButton` with circular badge showing the active 3D Charmera edition thumbnail in the header's top-right corner that opens Settings and displays a live green connected dot |
 | `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), filled/outlined icon states, and active Blind-Box colorway |
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
 | `Charmera3dTurntablePicker` | Interactive 3D Charmera edition selector with horizontal-drag WebP turntable hero stage (`-32°` to `+32°`) and a bottom strip of 7 visual camera preview thumbnails (no variant text labels, TalkBack accessible) |

@@ -64,7 +64,7 @@ private const val MAX_SUBFRAME_TILT_DEG = 2.4f
  * Process-scoped bitmap cache for decoded 3D WebP turntable frames & thumbnails.
  * Keeps horizontal turntable scrubbing locked at 60/120fps without repeated asset I/O.
  */
-private object Charmera3dBitmapCache {
+internal object Charmera3dBitmapCache {
   // 126 WebP assets decoded on demand; cap at ~32 MB so the active edition + all 7 thumbs stay hot.
   private val cache = object : LruCache<String, ImageBitmap>(32 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int =
