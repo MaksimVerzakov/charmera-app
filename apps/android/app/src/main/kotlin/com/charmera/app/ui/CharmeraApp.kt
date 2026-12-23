@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -368,52 +366,34 @@ private fun SelectionTopBar(
   onDeleteSelected: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .background(colors.inkPrimary)
-      .statusBarsPadding()
-      .padding(horizontal = CharmeraSpacing.Sm, vertical = CharmeraSpacing.Sm),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-    ) {
+  CharmeraTopBar(
+    title = "$selectedCount selected",
+    navigationIcon = {
       IconButton(onClick = onClearSelection) {
         Icon(
           imageVector = Icons.Outlined.Close,
           contentDescription = "Exit selection",
-          tint = colors.inkInverse,
+          tint = colors.headerContent,
         )
       }
-      Text(
-        text = "$selectedCount selected",
-        style = CharmeraTheme.type.title,
-        color = colors.inkInverse,
-      )
-    }
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-    ) {
+    },
+    actions = {
       IconButton(onClick = onSelectAll) {
         Icon(
           imageVector = Icons.Outlined.SelectAll,
           contentDescription = "Select all",
-          tint = colors.inkInverse,
+          tint = colors.headerContent,
         )
       }
       IconButton(onClick = onDeleteSelected) {
         Icon(
           imageVector = Icons.Outlined.DeleteOutline,
           contentDescription = "Delete selected",
-          tint = colors.brandYellow,
+          tint = colors.headerContent,
         )
       }
-    }
-  }
+    },
+  )
 }
 
 private fun shareMediaItem(
