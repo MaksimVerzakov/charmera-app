@@ -70,4 +70,13 @@ class EmptyGalleryTest {
     compose.onNodeWithText("No videos yet").assertIsDisplayed()
     compose.onNodeWithText("Select your Charmera").assertDoesNotExist()
   }
+
+  @Test
+  fun connectedCameraOffersSyncWithoutRepeatingIt() {
+    show(PhoneGalleryUiState(isLoadingGallery = false, isCameraMounted = true))
+
+    compose.onNodeWithText("Charmera connected").assertIsDisplayed()
+    compose.onNodeWithText("Sync now").assertIsDisplayed()
+    compose.onNodeWithText("Ready to sync").assertDoesNotExist()
+  }
 }

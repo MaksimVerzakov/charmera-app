@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,21 +50,13 @@ fun CharmeraConnectionCard(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(
-          start = CharmeraSpacing.Xl,
-          end = CharmeraSpacing.Xl,
-          top = CharmeraSpacing.Xl,
-          bottom = if (isDeviceConnected || syncState.isRunning || isUsbAttached) {
-            CharmeraSpacing.Sm
-          } else {
-            CharmeraSpacing.Xl
-          },
-        ),
-      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
+        .padding(CharmeraSpacing.Xl),
+      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
     ) {
       val isDisconnected = !isDeviceConnected && !syncState.isRunning
+      val hasTitleOnly = !syncState.isRunning && !isCleanupBusy && cameraStorageStats == null
       Row(
-        verticalAlignment = if (isDisconnected) Alignment.CenterVertically else Alignment.Top,
+        verticalAlignment = if (isDisconnected || hasTitleOnly) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
       ) {
         val leadingIcon = when {
@@ -168,22 +159,24 @@ fun CharmeraConnectionCard(
             cleanupState is CameraCleanupUiState.Cleaning -> {
               "Cleaning ${cleanupState.done + 1}/${cleanupState.total} · ${cleanupState.currentFileName}"
             }
-            isDisconnected && isUsbAttached -> "Tap Connect to allow USB access."
+            isDisconnected && isUsbAttached -> "Allow USB access to sync."
             isDisconnected -> "Plug in over USB-C to sync."
             cameraStorageStats != null -> {
               "${formatCleanupBytes(cameraStorageStats.usedBytes)} of ${formatStorageCapacity(cameraStorageStats.totalBytes)}"
             }
-            else -> "Ready to sync"
+            else -> null
           }
-          Text(
-            text = subtitle,
-            style = if (!isDisconnected && cameraStorageStats != null && !syncState.isRunning && !isCleanupBusy) {
-              CharmeraTheme.type.monoMeta
-            } else {
-              CharmeraTheme.type.body
-            },
-            color = colors.inkSecondary,
-          )
+          if (subtitle != null) {
+            Text(
+              text = subtitle,
+              style = if (!isDisconnected && cameraStorageStats != null && !syncState.isRunning && !isCleanupBusy) {
+                CharmeraTheme.type.monoMeta
+              } else {
+                CharmeraTheme.type.body
+              },
+              color = colors.inkSecondary,
+            )
+          }
 
           if (syncState.problem != null) {
             Text(
@@ -212,55 +205,34 @@ fun CharmeraConnectionCard(
         }
       }
 
-      // Subtle right-aligned text action (Sync now and Clean up space when connected; Connect only when USB attached without permission)
-      if (syncState.isRunning) {
-        Row(
+      when {
+        syncState.isRunning -> CharmeraPillButton(
+          text = "Cancel sync",
+          onClick = onCancelSync,
+          variant = CharmeraButtonVariant.Outlined,
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.End,
-        ) {
-          TextButton(onClick = onCancelSync) {
-            Text(
-              text = "Cancel sync",
-              style = CharmeraTheme.type.label,
-              color = colors.inkPrimary,
-            )
-          }
-        }
-      } else if (isDeviceConnected && !isCleanupBusy) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.End,
-        ) {
-          TextButton(onClick = onSyncNow) {
-            Text(
-              text = if (syncState.problem != null) "Try again" else "Sync now",
-              style = CharmeraTheme.type.label,
-              color = colors.inkPrimary,
-            )
-          }
+        )
+        isCleanupBusy -> Unit
+        isDeviceConnected -> Column(verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm)) {
+          CharmeraPillButton(
+            text = if (syncState.problem != null) "Try again" else "Sync now",
+            onClick = onSyncNow,
+            modifier = Modifier.fillMaxWidth(),
+          )
           if (onCleanUpCharmera != null) {
-            TextButton(onClick = onCleanUpCharmera) {
-              Text(
-                text = "Clean up space",
-                style = CharmeraTheme.type.label,
-                color = colors.inkPrimary,
-              )
-            }
-          }
-        }
-      } else if (isUsbAttached && !isCleanupBusy) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.End,
-        ) {
-          TextButton(onClick = onConnectCamera) {
-            Text(
-              text = "Connect",
-              style = CharmeraTheme.type.label,
-              color = colors.inkPrimary,
+            CharmeraPillButton(
+              text = "Clean up space",
+              onClick = onCleanUpCharmera,
+              variant = CharmeraButtonVariant.Outlined,
+              modifier = Modifier.fillMaxWidth(),
             )
           }
         }
+        isUsbAttached -> CharmeraPillButton(
+          text = "Connect",
+          onClick = onConnectCamera,
+          modifier = Modifier.fillMaxWidth(),
+        )
       }
     }
   }
