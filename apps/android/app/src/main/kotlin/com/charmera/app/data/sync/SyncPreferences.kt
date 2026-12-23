@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 data class SyncSettings(
   val autoSyncOnConnect: Boolean = true,
   val skipDeletedFromPhone: Boolean = true,
-  val lastSyncEpochMs: Long? = null,
-  val lastSyncSummary: String? = null,
+  /** Why the last sync did not save everything, until the next sync or until the user dismisses it. */
+  val syncProblem: String? = null,
 )
 
 class SyncPreferences private constructor(
@@ -29,27 +29,22 @@ class SyncPreferences private constructor(
     _settings.value = readCurrent()
   }
 
-  fun recordLastSync(epochMs: Long, summary: String) {
-    prefs.edit()
-      .putLong(KEY_LAST_SYNC_MS, epochMs)
-      .putString(KEY_LAST_SYNC_SUMMARY, summary)
-      .apply()
+  fun setSyncProblem(problem: String?) {
+    prefs.edit().putString(KEY_SYNC_PROBLEM, problem).apply()
     _settings.value = readCurrent()
   }
 
   private fun readCurrent(): SyncSettings = SyncSettings(
     autoSyncOnConnect = prefs.getBoolean(KEY_AUTO_SYNC, true),
     skipDeletedFromPhone = true,
-    lastSyncEpochMs = prefs.getLong(KEY_LAST_SYNC_MS, -1L).takeIf { it > 0L },
-    lastSyncSummary = prefs.getString(KEY_LAST_SYNC_SUMMARY, null),
+    syncProblem = prefs.getString(KEY_SYNC_PROBLEM, null),
   )
 
   companion object {
     private const val PREFS_NAME = "charmera_sync_prefs"
     private const val KEY_AUTO_SYNC = "auto_sync_on_connect"
     private const val KEY_SKIP_DELETED = "skip_deleted_from_phone"
-    private const val KEY_LAST_SYNC_MS = "last_sync_epoch_ms"
-    private const val KEY_LAST_SYNC_SUMMARY = "last_sync_summary"
+    private const val KEY_SYNC_PROBLEM = "sync_problem"
 
     @Volatile
     private var instance: SyncPreferences? = null

@@ -20,6 +20,9 @@ import com.charmera.core.sync.PendingCameraDeleteMatcher
 import com.charmera.core.sync.PendingCameraDeleteTarget
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 data class CameraCleanupResult(
@@ -53,8 +56,17 @@ class UsbMassStorageSessionManager private constructor(
     val items: List<CameraMediaItem>,
   )
 
+  private val _isMounted = MutableStateFlow(false)
+
+  /** Follows the real session, so the UI never shows a camera that is no longer mounted. */
+  val isMounted: StateFlow<Boolean> = _isMounted.asStateFlow()
+
   private val sessionLock = Any()
   private var activeSession: ActiveSession? = null
+    set(value) {
+      field = value
+      _isMounted.value = value != null
+    }
 
   val hasActiveSession: Boolean
     get() = synchronized(sessionLock) { activeSession != null }

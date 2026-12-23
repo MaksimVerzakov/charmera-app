@@ -74,6 +74,7 @@ fun CharmeraSettingsSheet(
   onConnectCamera: () -> Unit = {},
   isUsbAttached: Boolean = false,
   onCancelSync: () -> Unit,
+  onRetrySync: () -> Unit,
   onCleanUpCharmera: () -> Unit,
   onConfirmCleanUp: (deleteAll: Boolean) -> Unit,
   onDismissCleanUp: () -> Unit,
@@ -81,7 +82,6 @@ fun CharmeraSettingsSheet(
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
-  val canSyncNow = isDeviceConnected || syncState.hasConnectedCamera
   val isCleanupBusy = cleanupState is CameraCleanupUiState.Scanning || cleanupState is CameraCleanupUiState.Cleaning
   var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
 
@@ -151,7 +151,7 @@ fun CharmeraSettingsSheet(
                 start = CharmeraSpacing.Xl,
                 end = CharmeraSpacing.Xl,
                 top = CharmeraSpacing.Xl,
-                bottom = if (canSyncNow || syncState.isRunning || isUsbAttached) {
+                bottom = if (isDeviceConnected || syncState.isRunning || isUsbAttached) {
                   CharmeraSpacing.Sm
                 } else {
                   CharmeraSpacing.Xl
@@ -159,14 +159,14 @@ fun CharmeraSettingsSheet(
               ),
             verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
           ) {
-            val isDisconnected = !canSyncNow && !syncState.isRunning
+            val isDisconnected = !isDeviceConnected && !syncState.isRunning
             Row(
               verticalAlignment = if (isDisconnected) Alignment.CenterVertically else Alignment.Top,
               horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
             ) {
               val leadingIcon = when {
                 syncState.isRunning -> Icons.Outlined.Sync
-                canSyncNow -> Icons.Outlined.SdStorage
+                isDeviceConnected -> Icons.Outlined.SdStorage
                 else -> Icons.Outlined.Usb
               }
 
@@ -244,7 +244,7 @@ fun CharmeraSettingsSheet(
                       strokeCap = StrokeCap.Round,
                     )
                   }
-                  canSyncNow && cameraStorageStats != null -> {
+                  isDeviceConnected && cameraStorageStats != null -> {
                     LinearProgressIndicator(
                       progress = { cameraStorageStats.usedFraction },
                       modifier = Modifier
@@ -281,9 +281,9 @@ fun CharmeraSettingsSheet(
                   color = colors.inkSecondary,
                 )
 
-                if (syncState.lastWorkerError != null) {
+                if (syncState.problem != null) {
                   Text(
-                    text = syncState.lastWorkerError,
+                    text = syncState.problem,
                     style = CharmeraTheme.type.body,
                     color = colors.statusError,
                   )
@@ -322,11 +322,20 @@ fun CharmeraSettingsSheet(
                   )
                 }
               }
-            } else if (canSyncNow && !isCleanupBusy) {
+            } else if (isDeviceConnected && !isCleanupBusy) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
               ) {
+                if (syncState.problem != null) {
+                  TextButton(onClick = onRetrySync) {
+                    Text(
+                      text = "Try again",
+                      style = CharmeraTheme.type.label,
+                      color = colors.inkPrimary,
+                    )
+                  }
+                }
                 TextButton(onClick = onCleanUpCharmera) {
                   Text(
                     text = "Clean up space",

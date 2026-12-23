@@ -17,10 +17,12 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.charmera.app.R
 import com.charmera.app.data.sync.OneWaySyncEngine
+import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.usb.CharmeraUsbClassifier
 import com.charmera.core.usb.UsbDeviceDescriptor
 import com.charmera.core.usb.UsbDeviceMatch
+import kotlinx.coroutines.CancellationException
 
 /**
  * Expedited foreground [CoroutineWorker] running non-destructive One-Way Auto-Sync directly from
@@ -31,7 +33,21 @@ class CharmeraAutoSyncWorker(
   params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
-  override suspend fun doWork(): Result {
+  private val prefs = SyncPreferences.getInstance(appContext)
+
+  override suspend fun doWork(): Result = try {
+    val problem = sync()
+    prefs.setSyncProblem(problem)
+    if (problem == null) Result.success() else Result.failure()
+  } catch (cancelled: CancellationException) {
+    throw cancelled
+  } catch (_: Exception) {
+    prefs.setSyncProblem("Sync didn't finish.")
+    Result.failure()
+  }
+
+  /** Runs one sync and returns what to tell the user when something was not saved, or null. */
+  private suspend fun sync(): String? {
     ensureNotificationChannel()
     runCatching { setForeground(buildForegroundInfo("Scanning Charmera...", 0, 0)) }
 
@@ -50,10 +66,10 @@ class CharmeraAutoSyncWorker(
         )
         (match == UsbDeviceMatch.KodakCharmera || match == UsbDeviceMatch.MassStorageReader) &&
           usbManager.hasPermission(dev)
-      } ?: return Result.failure(workDataOf(KEY_SUMMARY to "Connect your Charmera over USB-C first."))
+      } ?: return "Connect your Charmera over USB-C first."
 
       session.mountAndScanReadOnly(device).getOrElse { err ->
-        return Result.failure(workDataOf(KEY_SUMMARY to (err.message ?: "Unable to read Charmera over USB.")))
+        return err.message ?: "Unable to read Charmera over USB."
       }.second
     }
 
@@ -74,14 +90,7 @@ class CharmeraAutoSyncWorker(
       runCatching { setForegroundAsync(buildForegroundInfo(text, prog.completed, prog.total)) }
     }
 
-    return Result.success(
-      workDataOf(
-        KEY_SUMMARY to report.summary,
-        KEY_IMPORTED_PHOTOS to report.importedPhotos,
-        KEY_IMPORTED_VIDEOS to report.importedVideos,
-        KEY_SKIPPED to report.skippedAlreadySynced,
-      ),
-    )
+    return report.problem
   }
 
   private fun ensureNotificationChannel() {
@@ -127,10 +136,6 @@ class CharmeraAutoSyncWorker(
     const val KEY_PROGRESS_TEXT = "progress_text"
     const val KEY_PROGRESS_DONE = "progress_done"
     const val KEY_PROGRESS_TOTAL = "progress_total"
-    const val KEY_SUMMARY = "summary"
-    const val KEY_IMPORTED_PHOTOS = "imported_photos"
-    const val KEY_IMPORTED_VIDEOS = "imported_videos"
-    const val KEY_SKIPPED = "skipped"
 
     fun enqueue(context: Context) {
       val request = OneTimeWorkRequestBuilder<CharmeraAutoSyncWorker>()

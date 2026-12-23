@@ -28,9 +28,22 @@ data class SyncRunReport(
   val importedPhotos: Int,
   val importedVideos: Int,
   val skippedAlreadySynced: Int,
-  val failedCount: Int,
-  val summary: String,
-)
+  val failedPhotos: Int,
+  val failedVideos: Int,
+) {
+  /** What to tell the user when shots were not saved, or null when everything was. */
+  val problem: String?
+    get() {
+      val failed = listOf(failedPhotos to "photo", failedVideos to "video")
+        .filter { (count, _) -> count > 0 }
+        .joinToString(" and ") { (count, noun) -> if (count == 1) "1 $noun" else "$count ${noun}s" }
+      return when (failedPhotos + failedVideos) {
+        0 -> null
+        1 -> "$failed wasn't saved."
+        else -> "$failed weren't saved."
+      }
+    }
+}
 
 /**
  * Strict One-Way Non-Destructive Sync Engine (Camera -> Phone).
@@ -46,7 +59,6 @@ class OneWaySyncEngine(
   private val photoImporter: PhotoImporter,
   private val videoImporter: VideoImporter,
   private val phoneMedia: PhoneMediaLookup,
-  private val recordLastSync: (epochMs: Long, summary: String) -> Unit,
 ) {
   constructor(context: Context) : this(
     ledger = SyncLedgerDatabase.getInstance(context),
@@ -54,7 +66,6 @@ class OneWaySyncEngine(
     photoImporter = MediaStorePhotoImporter(context),
     videoImporter = MediaStoreVideoImporter(context),
     phoneMedia = MediaStorePhoneMediaLookup(context),
-    recordLastSync = SyncPreferences.getInstance(context)::recordLastSync,
   )
 
   suspend fun syncItemsOneWay(
@@ -62,12 +73,16 @@ class OneWaySyncEngine(
     onProgress: (SyncRunProgress) -> Unit = {},
   ): SyncRunReport = withContext(Dispatchers.IO) {
     if (cameraItems.isEmpty()) {
-      val msg = "Camera card has 0 files · Phone gallery untouched"
-      recordLastSync(System.currentTimeMillis(), msg)
-      return@withContext SyncRunReport(0, 0, 0, 0, msg)
+      return@withContext SyncRunReport(0, 0, 0, 0, 0)
     }
 
     onProgress(SyncRunProgress(phase = "Fingerprinting", completed = 0, total = cameraItems.size))
+
+    var failedPhotos = 0
+    var failedVideos = 0
+    fun countFailure(type: MediaType) {
+      if (type == MediaType.Video) failedVideos++ else failedPhotos++
+    }
 
     val fingerprinted = ArrayList<FingerprintedCameraItem>(cameraItems.size)
     cameraItems.forEachIndexed { idx, item ->
@@ -75,6 +90,8 @@ class OneWaySyncEngine(
       val fp = fingerprinter.fingerprint(item)
       if (fp != null) {
         fingerprinted += FingerprintedCameraItem(item = item, fingerprint = fp)
+      } else {
+        countFailure(item.type) // unreadable, usually because the camera was unplugged
       }
       onProgress(
         SyncRunProgress(
@@ -96,22 +113,8 @@ class OneWaySyncEngine(
       deletedTombstones = deletedTombstones,
     )
 
-    if (plan.toImport.isEmpty()) {
-      val itemLabel = if (plan.alreadySyncedCount == 1) "item" else "items"
-      val msg = "Up to date · ${plan.alreadySyncedCount} $itemLabel already synced"
-      recordLastSync(System.currentTimeMillis(), msg)
-      return@withContext SyncRunReport(
-        importedPhotos = 0,
-        importedVideos = 0,
-        skippedAlreadySynced = plan.alreadySyncedCount,
-        failedCount = 0,
-        summary = msg,
-      )
-    }
-
     var importedPhotos = 0
     var importedVideos = 0
-    var failedCount = 0
 
     plan.toImport.forEachIndexed { idx, candidate ->
       currentCoroutineContext().ensureActive()
@@ -156,7 +159,7 @@ class OneWaySyncEngine(
               ),
             )
           }
-          is VideoImportResult.Failed -> failedCount++
+          is VideoImportResult.Failed -> countFailure(item.type)
         }
       } else {
         when (val res = photoImporter.importPhoto(item)) {
@@ -175,36 +178,17 @@ class OneWaySyncEngine(
               ),
             )
           }
-          is PhotoImportResult.Failed -> failedCount++
+          is PhotoImportResult.Failed -> countFailure(item.type)
         }
       }
     }
 
-    val summary = buildString {
-      val parts = buildList {
-        if (importedPhotos > 0) add(if (importedPhotos == 1) "1 photo" else "$importedPhotos photos")
-        if (importedVideos > 0) add(if (importedVideos == 1) "1 video" else "$importedVideos videos")
-      }
-      if (parts.isNotEmpty()) {
-        append("Synced ${parts.joinToString(" & ")}")
-      } else {
-        append("Sync finished with 0 new imports")
-      }
-      if (plan.alreadySyncedCount > 0) {
-        append(" · ${plan.alreadySyncedCount} skipped")
-      }
-      if (failedCount > 0) {
-        append(" · $failedCount failed")
-      }
-    }
-
-    recordLastSync(System.currentTimeMillis(), summary)
     SyncRunReport(
       importedPhotos = importedPhotos,
       importedVideos = importedVideos,
       skippedAlreadySynced = plan.alreadySyncedCount,
-      failedCount = failedCount,
-      summary = summary,
+      failedPhotos = failedPhotos,
+      failedVideos = failedVideos,
     )
   }
 }

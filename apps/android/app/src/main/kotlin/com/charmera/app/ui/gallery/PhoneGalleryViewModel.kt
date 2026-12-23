@@ -96,6 +96,7 @@ class PhoneGalleryViewModel(
     observePhoneFolderChanges()
     observeSyncLedgerUpdates()
     observeUsbConnection()
+    observeCameraSession()
   }
 
   fun refreshPhoneGallery() {
@@ -374,6 +375,19 @@ class PhoneGalleryViewModel(
     }
   }
 
+  private fun observeCameraSession() {
+    viewModelScope.launch {
+      usbSession.isMounted.collect { mounted ->
+        _uiState.update { it.copy(isCameraMounted = mounted) }
+        // The session outlives this view model, so a reopened screen has to load the details again.
+        if (mounted && _uiState.value.cameraStorageStats == null) {
+          val stats = usbSession.readStorageStats()
+          _uiState.update { it.copy(cameraLabel = usbSession.activeVolumeLabel, cameraStorageStats = stats) }
+        }
+      }
+    }
+  }
+
   private fun observeUsbConnection() {
     usbMonitor.start()
     viewModelScope.launch {
@@ -395,7 +409,6 @@ class PhoneGalleryViewModel(
               usbSession.disconnect()
               _uiState.update {
                 it.copy(
-                  isCameraMounted = false,
                   isMountingCamera = false,
                   cameraLabel = null,
                   cameraStorageStats = null,
@@ -426,7 +439,6 @@ class PhoneGalleryViewModel(
           _uiState.update {
             it.copy(
               isMountingCamera = false,
-              isCameraMounted = true,
               cameraLabel = label,
               cameraStorageStats = storageStats,
             )
@@ -438,7 +450,6 @@ class PhoneGalleryViewModel(
           _uiState.update {
             it.copy(
               isMountingCamera = false,
-              isCameraMounted = false,
               errorMessage = err.message ?: "Unable to read Charmera over USB.",
             )
           }
