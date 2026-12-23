@@ -114,6 +114,7 @@ internal class CharmeraGlController(
     private var uAlphaLoc = -1
     private var uUseTextureLoc = -1
     private var uUnlitLoc = -1
+    private var uHolePunchLoc = -1
     private var uTexSamplerLoc = -1
 
     // Reusable transform matrices
@@ -251,6 +252,7 @@ internal class CharmeraGlController(
       uAlphaLoc = GLES30.glGetUniformLocation(program, "uAlpha")
       uUseTextureLoc = GLES30.glGetUniformLocation(program, "uUseTexture")
       uUnlitLoc = GLES30.glGetUniformLocation(program, "uUnlit")
+      uHolePunchLoc = GLES30.glGetUniformLocation(program, "uHolePunch")
       uTexSamplerLoc = GLES30.glGetUniformLocation(program, "uTex")
 
       GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -361,7 +363,15 @@ internal class CharmeraGlController(
         Matrix.multiplyMM(mvpMatrix, 0, viewProjMatrix, 0, modelMatrix, 0)
 
         val mat = part.material
-        GLES30.glDepthMask(mat.depthWrite)
+        if (mat.isHolePunch) {
+          // Punch a true transparent see-through viewfinder opening and reset its depth to far plane
+          GLES30.glDisable(GLES30.GL_BLEND)
+          GLES30.glDepthFunc(GLES30.GL_ALWAYS)
+          GLES30.glDepthRangef(1f, 1f)
+          GLES30.glDepthMask(true)
+        } else {
+          GLES30.glDepthMask(mat.depthWrite)
+        }
         if (mat.cullFrontFaces) {
           GLES30.glEnable(GLES30.GL_CULL_FACE)
           GLES30.glCullFace(GLES30.GL_FRONT)
@@ -395,6 +405,7 @@ internal class CharmeraGlController(
         GLES30.glUniform1f(uFresnelLoc, mat.fresnelStrength)
         GLES30.glUniform1f(uAlphaLoc, mat.alpha)
         GLES30.glUniform1i(uUnlitLoc, if (mat.unlit) 1 else 0)
+        GLES30.glUniform1i(uHolePunchLoc, if (mat.isHolePunch) 1 else 0)
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, part.vbo)
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, part.ibo)
@@ -407,6 +418,12 @@ internal class CharmeraGlController(
         GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, GlMeshData.STRIDE_BYTES, 24)
 
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, part.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+
+        if (mat.isHolePunch) {
+          GLES30.glDepthRangef(0f, 1f)
+          GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+          GLES30.glEnable(GLES30.GL_BLEND)
+        }
       }
 
       GLES30.glDepthMask(true)
@@ -554,11 +571,16 @@ internal class CharmeraGlController(
       uniform float uAlpha;
       uniform int uUseTexture;
       uniform int uUnlit;
+      uniform int uHolePunch;
       uniform sampler2D uTex;
 
       out vec4 fragColor;
 
       void main() {
+        if (uHolePunch == 1) {
+          fragColor = vec4(0.0, 0.0, 0.0, 0.0);
+          return;
+        }
         vec4 texSample = (uUseTexture == 1) ? texture(uTex, vUv) : vec4(1.0);
         float outAlpha = uAlpha * texSample.a;
         if (outAlpha < 0.005) discard;

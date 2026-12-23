@@ -158,75 +158,71 @@ internal object Charmera3dTextureFactory {
 
     when (edition) {
       BlindBoxEdition.FLING_1987 -> {
-        drawHeaderWordmark(canvas, 278f, 68f, argb(0xD91C22), argb(0x1A1A1A), 36f)
+        drawHeaderWordmark(canvas, 278f, 74f, argb(0xD91C22), argb(0x1A1A1A), 36f)
         canvas.drawText(
           "MINI DIGITAL CAMERA",
           280f,
-          98f,
+          104f,
           makeTextPaint(argb(0x3A3320, 0xD2), 18f, bold = true, letterSpacing = 0.09f),
         )
 
-        val panel = RectF(56f, 150f, 1104f, 444f)
-        val clipPath = Path().apply { addRoundRect(panel, 16f, 16f, Path.Direction.CW) }
-        canvas.save()
-        canvas.clipPath(clipPath)
-
-        fill.color = argb(0x1E2028)
-        canvas.drawRect(panel, fill)
-
+        // Graphic panel sits cleanly below the optical viewfinder (vf bottom ~169px)
+        // Two black-outlined dark/sunset regions separated by a seamless open yellow '<' chevron
+        val panel = RectF(56f, 182f, 1104f, 448f)
         val bands = listOf(
-          Triple(254f, 42f, 0x2A3E98),
-          Triple(296f, 40f, 0x6E2E8C),
-          Triple(336f, 38f, 0xC9243F),
-          Triple(374f, 36f, 0xE85A24),
-          Triple(410f, 36f, 0xF79E1B),
+          Triple(276f, 34f, 0x2A46A8),
+          Triple(310f, 34f, 0x6C3378),
+          Triple(344f, 34f, 0xE32E3C),
+          Triple(378f, 34f, 0xED5D2B),
+          Triple(412f, 38f, 0xF27920),
         )
-        for ((by, bh, hex) in bands) {
-          fill.color = argb(hex)
-          canvas.drawRect(panel.left, by, panel.right, by + bh, fill)
-        }
 
-        // Yellow chevron motif
-        val outerChev = Path().apply {
-          moveTo(56f, 150f)
-          lineTo(240f, 150f)
-          lineTo(112f, 274f)
-          lineTo(256f, 444f)
-          lineTo(56f, 444f)
+        val leftPanel = Path().apply {
+          moveTo(72f, 182f)
+          lineTo(190f, 182f)
+          lineTo(88f, 315f)
+          lineTo(190f, 448f)
+          lineTo(72f, 448f)
+          quadTo(56f, 448f, 56f, 432f)
+          lineTo(56f, 198f)
+          quadTo(56f, 182f, 72f, 182f)
           close()
         }
-        fill.color = argb(0xFFB700)
-        canvas.drawPath(outerChev, fill)
-
-        val innerTri = Path().apply {
-          moveTo(56f, 166f)
-          lineTo(174f, 166f)
-          lineTo(76f, 274f)
-          lineTo(192f, 428f)
-          lineTo(56f, 428f)
+        val rightPanel = Path().apply {
+          moveTo(254f, 182f)
+          lineTo(1088f, 182f)
+          quadTo(1104f, 182f, 1104f, 198f)
+          lineTo(1104f, 432f)
+          quadTo(1104f, 448f, 1088f, 448f)
+          lineTo(254f, 448f)
+          lineTo(122f, 315f)
           close()
         }
-        canvas.save()
-        canvas.clipPath(innerTri)
-        fill.color = argb(0x1E2028)
-        canvas.drawRect(56f, 166f, 200f, 428f, fill)
-        for ((by, bh, hex) in bands) {
-          fill.color = argb(hex)
-          canvas.drawRect(56f, by, 200f, by + bh, fill)
+
+        fun fillBandedRegion(region: Path) {
+          canvas.save()
+          canvas.clipPath(region)
+          fill.color = argb(0x22242C)
+          canvas.drawRect(panel, fill)
+          for ((by, bh, hex) in bands) {
+            fill.color = argb(hex)
+            canvas.drawRect(panel.left, by, panel.right, by + bh, fill)
+          }
+          canvas.restore()
+          stroke.color = argb(0x1A1A1A)
+          stroke.strokeWidth = 5f
+          canvas.drawPath(region, stroke)
         }
-        canvas.restore()
+
+        fillBandedRegion(leftPanel)
+        fillBandedRegion(rightPanel)
 
         canvas.drawText(
           "1987",
           768f,
-          252f,
-          makeTextPaint(argb(0xFFFFFF), 98f, bold = true, letterSpacing = -0.02f),
+          264f,
+          makeTextPaint(argb(0xFFFFFF), 86f, bold = true, letterSpacing = -0.03f),
         )
-        canvas.restore()
-
-        stroke.color = argb(0x1A1A1A)
-        stroke.strokeWidth = 5f
-        canvas.drawPath(clipPath, stroke)
       }
 
       BlindBoxEdition.RETRO_BLUE -> {
@@ -469,15 +465,15 @@ internal object Charmera3dTextureFactory {
 
     when (edition) {
       BlindBoxEdition.FLING_1987 -> {
-        val rect = RectF(34f, 150f, 366f, 444f)
+        val rect = RectF(34f, 182f, 366f, 448f)
         fill.color = argb(0x1E2028)
         canvas.drawRect(rect, fill)
         val bands = listOf(
-          Triple(254f, 42f, 0x2A3E98),
-          Triple(296f, 40f, 0x6E2E8C),
-          Triple(336f, 38f, 0xC9243F),
-          Triple(374f, 36f, 0xE85A24),
-          Triple(410f, 36f, 0xF79E1B),
+          Triple(278f, 34f, 0x2A3E98),
+          Triple(312f, 34f, 0x6E2E8C),
+          Triple(346f, 34f, 0xC9243F),
+          Triple(380f, 34f, 0xE85A24),
+          Triple(414f, 34f, 0xF79E1B),
         )
         for ((by, bh, hex) in bands) {
           fill.color = argb(hex)

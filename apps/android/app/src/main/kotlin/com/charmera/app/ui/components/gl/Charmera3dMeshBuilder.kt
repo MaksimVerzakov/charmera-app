@@ -42,6 +42,7 @@ internal data class CharmeraMaterialSpec(
   val clearCoat: Float = 0.22f,
   val fresnelStrength: Float = 0.15f,
   val unlit: Boolean = false,
+  val isHolePunch: Boolean = false,
   val textureSlot: CharmeraTextureSlot = CharmeraTextureSlot.NONE,
   val depthWrite: Boolean = true,
   val cullFrontFaces: Boolean = false,
@@ -709,33 +710,116 @@ internal object Charmera3dMeshBuilder {
       renderPass = 3,
     )
 
-    // 3. Top-Right Recessed Dark Optical Viewfinder (x=+2.20, y=+0.66)
+    // 3. Top-Right Optical Through-Hole Viewfinder (x=+2.20, y=+0.66)
+    // Punches a transparent hole straight through the body + recessed 3D dark tunnel walls + 4-bar bezel
     val vfX = 2.20f
     val vfY = 0.66f
-    parts += CharmeraMeshPart(
-      mesh = buildRoundedBox(0.82f, 0.56f, 0.05f, radius = 0.02f, cx = vfX, cy = vfY, cz = frontZ - 0.005f, bevelSegments = 1),
-      material = CharmeraMaterialSpec(r = 0.10f, g = 0.11f, b = 0.13f, roughness = 0.36f, metalness = 0.14f),
-      renderPass = 2,
-    )
+    val vfOuterW = 0.84f
+    val vfOuterH = 0.56f
+    val vfInnerW = 0.54f
+    val vfInnerH = 0.34f
+    val vfHalfInnerW = vfInnerW * 0.5f
+    val vfHalfInnerH = vfInnerH * 0.5f
+    val vfFrameT = (vfOuterW - vfInnerW) * 0.5f // 0.15f side walls
+    val vfFrameV = (vfOuterH - vfInnerH) * 0.5f // 0.11f top/bottom walls
+
+    // Pass 4: Transparent hole punch through front face (clears alpha to 0 and resets depth to 1.0)
     parts += CharmeraMeshPart(
       mesh = buildQuad(
-        cx = vfX, cy = vfY, cz = frontZ + 0.023f,
+        cx = vfX, cy = vfY, cz = frontZ + 0.012f,
         ux = 1f, uy = 0f, uz = 0f,
         vx = 0f, vy = 1f, vz = 0f,
-        halfU = 0.34f, halfV = 0.21f,
+        halfU = vfHalfInnerW, halfV = vfHalfInnerH,
         nx = 0f, ny = 0f, nz = 1f,
       ),
       material = CharmeraMaterialSpec(
-        r = 0.11f, g = 0.14f, b = 0.19f,
-        roughness = 0.05f,
-        metalness = 0.24f,
-        clearCoat = 1.0f,
-        fresnelStrength = 0.40f,
+        r = 0f, g = 0f, b = 0f,
+        alpha = 0f,
+        unlit = true,
+        isHolePunch = true,
+        depthWrite = true,
       ),
-      renderPass = 2,
+      renderPass = 4,
     )
 
-    // 4. Top-Left Compact Horizontal LED Flash Capsule (x=-2.02, y=+0.78)
+    // Pass 5: 4 recessed inner dark tunnel walls (depth-clipped automatically by surrounding body!)
+    val vfTunnelDepth = 0.88f
+    val vfTunnelCenterZ = frontZ + 0.012f - vfTunnelDepth * 0.5f
+    val vfTunnelMat = CharmeraMaterialSpec(r = 0.14f, g = 0.15f, b = 0.18f, roughness = 0.45f, metalness = 0.08f)
+    // Top inner wall (normal pointing -Y into tunnel)
+    parts += CharmeraMeshPart(
+      mesh = buildQuad(
+        cx = vfX, cy = vfY + vfHalfInnerH, cz = vfTunnelCenterZ,
+        ux = 1f, uy = 0f, uz = 0f,
+        vx = 0f, vy = 0f, vz = 1f,
+        halfU = vfHalfInnerW + 0.01f, halfV = vfTunnelDepth * 0.5f,
+        nx = 0f, ny = -1f, nz = 0f,
+      ),
+      material = vfTunnelMat,
+      renderPass = 5,
+    )
+    // Bottom inner wall (normal pointing +Y into tunnel)
+    parts += CharmeraMeshPart(
+      mesh = buildQuad(
+        cx = vfX, cy = vfY - vfHalfInnerH, cz = vfTunnelCenterZ,
+        ux = 1f, uy = 0f, uz = 0f,
+        vx = 0f, vy = 0f, vz = -1f,
+        halfU = vfHalfInnerW + 0.01f, halfV = vfTunnelDepth * 0.5f,
+        nx = 0f, ny = 1f, nz = 0f,
+      ),
+      material = vfTunnelMat,
+      renderPass = 5,
+    )
+    // Left inner wall (normal pointing +X into tunnel)
+    parts += CharmeraMeshPart(
+      mesh = buildQuad(
+        cx = vfX - vfHalfInnerW, cy = vfY, cz = vfTunnelCenterZ,
+        ux = 0f, uy = 0f, uz = -1f,
+        vx = 0f, vy = 1f, vz = 0f,
+        halfU = vfTunnelDepth * 0.5f, halfV = vfHalfInnerH + 0.01f,
+        nx = 1f, ny = 0f, nz = 0f,
+      ),
+      material = vfTunnelMat,
+      renderPass = 5,
+    )
+    // Right inner wall (normal pointing -X into tunnel)
+    parts += CharmeraMeshPart(
+      mesh = buildQuad(
+        cx = vfX + vfHalfInnerW, cy = vfY, cz = vfTunnelCenterZ,
+        ux = 0f, uy = 0f, uz = 1f,
+        vx = 0f, vy = 1f, vz = 0f,
+        halfU = vfTunnelDepth * 0.5f, halfV = vfHalfInnerH + 0.01f,
+        nx = -1f, ny = 0f, nz = 0f,
+      ),
+      material = vfTunnelMat,
+      renderPass = 5,
+    )
+
+    // Pass 5: 4-bar hollow dark charcoal outer bezel frame surrounding the open viewfinder hole
+    val vfFrameMat = CharmeraMaterialSpec(r = 0.14f, g = 0.15f, b = 0.18f, roughness = 0.36f, metalness = 0.12f)
+    val vfFrameZ = frontZ + 0.008f
+    parts += CharmeraMeshPart(
+      mesh = buildRoundedBox(vfOuterW, vfFrameV, 0.05f, radius = 0.015f, cx = vfX, cy = vfY + vfHalfInnerH + vfFrameV * 0.5f, cz = vfFrameZ, bevelSegments = 1),
+      material = vfFrameMat,
+      renderPass = 5,
+    )
+    parts += CharmeraMeshPart(
+      mesh = buildRoundedBox(vfOuterW, vfFrameV, 0.05f, radius = 0.015f, cx = vfX, cy = vfY - vfHalfInnerH - vfFrameV * 0.5f, cz = vfFrameZ, bevelSegments = 1),
+      material = vfFrameMat,
+      renderPass = 5,
+    )
+    parts += CharmeraMeshPart(
+      mesh = buildRoundedBox(vfFrameT, vfInnerH + 0.02f, 0.05f, radius = 0.015f, cx = vfX - vfHalfInnerW - vfFrameT * 0.5f, cy = vfY, cz = vfFrameZ, bevelSegments = 1),
+      material = vfFrameMat,
+      renderPass = 5,
+    )
+    parts += CharmeraMeshPart(
+      mesh = buildRoundedBox(vfFrameT, vfInnerH + 0.02f, 0.05f, radius = 0.015f, cx = vfX + vfHalfInnerW + vfFrameT * 0.5f, cy = vfY, cz = vfFrameZ, bevelSegments = 1),
+      material = vfFrameMat,
+      renderPass = 5,
+    )
+
+    // 4. Top-Left Compact Horizontal LED Flash Capsule (x=-2.02, y=+0.78) with CENTERED LED emitter
     val flX = -2.02f
     val flY = 0.78f
     parts += CharmeraMeshPart(
@@ -744,8 +828,8 @@ internal object Charmera3dMeshBuilder {
       renderPass = 2,
     )
     parts += CharmeraMeshPart(
-      mesh = buildRoundedBox(0.22f, 0.12f, 0.03f, radius = 0.02f, cx = flX - 0.08f, cy = flY, cz = frontZ + 0.008f, bevelSegments = 1),
-      material = CharmeraMaterialSpec(r = 0.91f, g = 0.87f, b = 0.45f, roughness = 0.14f, metalness = 0.10f, clearCoat = 0.9f),
+      mesh = buildRoundedBox(0.28f, 0.14f, 0.03f, radius = 0.02f, cx = flX, cy = flY, cz = frontZ + 0.008f, bevelSegments = 1),
+      material = CharmeraMaterialSpec(r = 0.86f, g = 0.84f, b = 0.42f, roughness = 0.14f, metalness = 0.10f, clearCoat = 0.9f),
       renderPass = 2,
     )
 

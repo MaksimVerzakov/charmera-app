@@ -58,7 +58,7 @@ Canonical source: [`packages/design-tokens/tokens.json`](./packages/design-token
 | `status.errorBg` | `#FEE7E7` | Error banner background |
 
 ### Colorway Full-App Themes (1987 Charmera Editions)
-Every Charmera edition drives the full app palette (top bar, subtle `3dp` 1987 shell stripe, canvas tint, card panels, floating pills, ink, borders, interactive accents, and live-animated Settings sheet). `edition.secretClear` (Frosted / Transparent) adapts transparently to the Android device's current light/dark system theme (and Material You dynamic color on Android 12+):
+Every Charmera edition drives the full app palette (top bar, tinted canvas, card panels, floating pills, ink, borders, interactive accents, and live-animated Settings sheet). `edition.secretClear` (Frosted / Transparent) adapts transparently to the Android device's current light/dark system theme (and Material You dynamic color on Android 12+):
 
 | Edition Token | Display Name | Mode | Header Fill / Ink | Canvas / Card | Accent Fill / Ink |
 | :--- | :--- | :--- | :--- | :--- | :--- |

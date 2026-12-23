@@ -18,7 +18,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -119,12 +118,6 @@ class DesignSystemGuardrailTest {
       assertTokenColor("editions.${edition.tokenKey}.borderHairline", jsonObj["borderHairline"]!!.jsonPrimitive.content, edition.borderHairline)
       assertTokenColor("editions.${edition.tokenKey}.accent", jsonObj["accent"]!!.jsonPrimitive.content, edition.accent)
       assertTokenColor("editions.${edition.tokenKey}.accentContent", jsonObj["accentContent"]!!.jsonPrimitive.content, edition.accentContent)
-
-      val expectedStripe = jsonObj["stripe"]!!.jsonArray.map { it.jsonPrimitive.content }
-      assertEquals("editions.${edition.tokenKey}.stripe size", expectedStripe.size, edition.stripe.size)
-      expectedStripe.forEachIndexed { idx, hex ->
-        assertTokenColor("editions.${edition.tokenKey}.stripe[$idx]", hex, edition.stripe[idx])
-      }
     }
   }
 

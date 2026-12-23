@@ -100,15 +100,6 @@ if (fs.existsSync(tokensPath)) {
           `Invalid hex color at color.editions.${key}.${field}: ${ed[field]}`
         );
       }
-      check(Array.isArray(ed.stripe), `Missing stripe array at color.editions.${key}.stripe`);
-      if (Array.isArray(ed.stripe)) {
-        for (const [idx, s] of ed.stripe.entries()) {
-          check(
-            typeof s === 'string' && hexRe.test(s),
-            `Invalid hex color at color.editions.${key}.stripe[${idx}]: ${s}`
-          );
-        }
-      }
     }
 
     // Validate typography roles

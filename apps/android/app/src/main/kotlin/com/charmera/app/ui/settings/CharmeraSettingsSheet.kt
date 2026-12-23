@@ -12,12 +12,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,6 +50,7 @@ import com.charmera.app.ui.theme.CharmeraTheme
  * 3. Clean up Charmera button (safely deletes ONLY already-synced files after confirmation)
  * 4. App version footer
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharmeraSettingsSheet(
   selectedEdition: BlindBoxEdition,
@@ -82,11 +84,11 @@ fun CharmeraSettingsSheet(
     ) {
       CharmeraTopBar(
         title = "Settings",
-        actions = {
+        navigationIcon = {
           IconButton(onClick = onClose) {
             Icon(
-              imageVector = Icons.Outlined.Close,
-              contentDescription = "Close settings",
+              imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+              contentDescription = "Back",
               tint = colors.headerContent,
             )
           }
