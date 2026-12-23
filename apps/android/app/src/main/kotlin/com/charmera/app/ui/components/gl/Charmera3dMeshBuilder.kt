@@ -581,13 +581,13 @@ internal object Charmera3dMeshBuilder {
           b = bodyRgb.third,
           roughness = bodyRoughness,
           metalness = 0.02f,
-          clearCoat = 0.26f,
-          fresnelStrength = 0.18f,
+          clearCoat = 0.16f,
+          fresnelStrength = 0.10f,
         ),
         renderPass = 1,
       )
 
-      // Flush high-res front graphic faceplate
+      // Flush high-res front graphic faceplate (satin-matte print, zero milky glare)
       val inset = CHAMFER * 1.18f
       parts += CharmeraMeshPart(
         mesh = buildQuad(
@@ -600,9 +600,10 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = bodyRoughness,
-          metalness = 0.02f,
-          clearCoat = 0.24f,
+          roughness = (bodyRoughness + 0.18f).coerceAtMost(0.55f),
+          metalness = 0.0f,
+          clearCoat = 0.06f,
+          fresnelStrength = 0.04f,
           textureSlot = CharmeraTextureSlot.FRONT,
         ),
         renderPass = 2,
@@ -620,9 +621,10 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = bodyRoughness,
-          metalness = 0.02f,
-          clearCoat = 0.22f,
+          roughness = (bodyRoughness + 0.16f).coerceAtMost(0.55f),
+          metalness = 0.0f,
+          clearCoat = 0.06f,
+          fresnelStrength = 0.04f,
           textureSlot = CharmeraTextureSlot.RIGHT,
         ),
         renderPass = 2,
@@ -640,9 +642,10 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = bodyRoughness,
-          metalness = 0.02f,
-          clearCoat = 0.22f,
+          roughness = (bodyRoughness + 0.16f).coerceAtMost(0.55f),
+          metalness = 0.0f,
+          clearCoat = 0.06f,
+          fresnelStrength = 0.04f,
           textureSlot = CharmeraTextureSlot.LEFT,
         ),
         renderPass = 2,
@@ -660,9 +663,10 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = bodyRoughness,
-          metalness = 0.02f,
-          clearCoat = 0.22f,
+          roughness = (bodyRoughness + 0.16f).coerceAtMost(0.55f),
+          metalness = 0.0f,
+          clearCoat = 0.06f,
+          fresnelStrength = 0.04f,
           textureSlot = CharmeraTextureSlot.TOP,
         ),
         renderPass = 2,
@@ -670,10 +674,23 @@ internal object Charmera3dMeshBuilder {
     }
 
     // 2. Compact Matte-Black Multi-Stepped Lens (x=+0.08, y=-0.22)
+    // Authentic matte ABS barrel & aperture ring (no metallic spinning-bearing glare on tilt)
     val lensX = 0.08f
     val lensY = -0.22f
-    val darkMatte = CharmeraMaterialSpec(r = 0.14f, g = 0.15f, b = 0.18f, roughness = 0.34f, metalness = 0.14f, clearCoat = 0.18f)
-    val darkerCone = CharmeraMaterialSpec(r = 0.10f, g = 0.11f, b = 0.13f, roughness = 0.28f, metalness = 0.18f, clearCoat = 0.22f)
+    val darkMatte = CharmeraMaterialSpec(
+      r = 0.16f, g = 0.17f, b = 0.20f,
+      roughness = 0.78f,
+      metalness = 0.0f,
+      clearCoat = 0.0f,
+      fresnelStrength = 0.03f,
+    )
+    val darkerCone = CharmeraMaterialSpec(
+      r = 0.11f, g = 0.12f, b = 0.14f,
+      roughness = 0.82f,
+      metalness = 0.0f,
+      clearCoat = 0.0f,
+      fresnelStrength = 0.02f,
+    )
 
     parts += CharmeraMeshPart(
       mesh = buildFrustum(0.56f, 0.55f, 0.16f, lensX, lensY, frontZ + 0.06f, alongY = false, segments = 44),
@@ -687,24 +704,36 @@ internal object Charmera3dMeshBuilder {
     )
     parts += CharmeraMeshPart(
       mesh = buildTorusZ(0.31f, 0.032f, lensX, lensY, frontZ + 0.22f, majorSegments = 36, minorSegments = 10),
-      material = CharmeraMaterialSpec(r = 0.22f, g = 0.24f, b = 0.28f, roughness = 0.24f, metalness = 0.52f),
+      material = CharmeraMaterialSpec(
+        r = 0.18f, g = 0.20f, b = 0.23f,
+        roughness = 0.74f,
+        metalness = 0.02f,
+        clearCoat = 0.0f,
+        fresnelStrength = 0.03f,
+      ),
       renderPass = 2,
     )
     parts += CharmeraMeshPart(
       mesh = buildFrustum(0.26f, 0.26f, 0.04f, lensX, lensY, frontZ + 0.21f, alongY = false, segments = 32),
-      material = CharmeraMaterialSpec(r = 0.03f, g = 0.04f, b = 0.06f, roughness = 0.08f, metalness = 0.25f),
+      material = CharmeraMaterialSpec(
+        r = 0.04f, g = 0.05f, b = 0.07f,
+        roughness = 0.50f,
+        metalness = 0.04f,
+        clearCoat = 0.0f,
+        fresnelStrength = 0.04f,
+      ),
       renderPass = 2,
     )
-    // Glossy dark-blue anti-reflective glass lens dome
+    // Quiet coated dark-blue central glass lens dome (subtle sheen, no orbiting flash)
     parts += CharmeraMeshPart(
-      mesh = buildLensDome(0.19f, zScale = 0.34f, cx = lensX, cy = lensY, cz = frontZ + 0.22f),
+      mesh = buildLensDome(0.18f, zScale = 0.28f, cx = lensX, cy = lensY, cz = frontZ + 0.22f),
       material = CharmeraMaterialSpec(
-        r = 0.08f, g = 0.16f, b = 0.28f,
-        alpha = 0.88f,
-        roughness = 0.04f,
-        metalness = 0.28f,
-        clearCoat = 1.0f,
-        fresnelStrength = 0.55f,
+        r = 0.07f, g = 0.13f, b = 0.22f,
+        alpha = 0.86f,
+        roughness = 0.22f,
+        metalness = 0.06f,
+        clearCoat = 0.28f,
+        fresnelStrength = 0.14f,
         depthWrite = false,
       ),
       renderPass = 3,

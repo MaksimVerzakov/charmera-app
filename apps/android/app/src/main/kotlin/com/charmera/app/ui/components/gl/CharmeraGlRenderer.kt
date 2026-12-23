@@ -585,65 +585,78 @@ internal class CharmeraGlController(
         float outAlpha = uAlpha * texSample.a;
         if (outAlpha < 0.005) discard;
 
-        vec3 albedo = uBaseColor * texSample.rgb;
+        vec3 srgbAlbedo = clamp(uBaseColor * texSample.rgb, 0.0, 1.0);
         if (uUnlit == 1) {
-          fragColor = vec4(albedo * outAlpha, outAlpha);
+          fragColor = vec4(srgbAlbedo * outAlpha, outAlpha);
           return;
         }
+
+        // Convert sRGB albedo to linear light space so colors stay rich and match SceneKit WebP previews
+        vec3 albedo = pow(srgbAlbedo, vec3(2.2));
 
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(uCameraPos - vWorldPos);
         float NdotV = max(dot(N, V), 0.0);
 
-        // Studio hemisphere ambient (overhead softbox + soft neutral floor bounce)
+        // Balanced linear-space studio hemisphere ambient (no milky gray wash)
         float hemi = N.y * 0.5 + 0.5;
-        vec3 skyColor = vec3(0.95, 0.96, 0.99);
-        vec3 groundColor = vec3(0.56, 0.58, 0.63);
-        vec3 ambient = mix(groundColor, skyColor, hemi) * 0.56;
+        vec3 skyColor = vec3(0.56, 0.57, 0.60);
+        vec3 groundColor = vec3(0.24, 0.25, 0.28);
+        vec3 ambient = mix(groundColor, skyColor, hemi);
 
-        // 3-point studio directional lights
+        // 3-point studio directional lights in linear space
         vec3 L1 = normalize(vec3(-0.42, 0.70, 0.85)); // warm-white front-left key
-        vec3 L2 = normalize(vec3(0.75, 0.25, 0.62));  // cool soft right fill
-        vec3 L3 = normalize(vec3(0.18, 0.85, -0.50)); // crisp overhead rim
+        vec3 L2 = normalize(vec3(0.75, 0.25, 0.62));  // soft cool right fill
+        vec3 L3 = normalize(vec3(0.18, 0.85, -0.50)); // overhead rim
 
         float diff1 = max(dot(N, L1), 0.0);
         float diff2 = max(dot(N, L2), 0.0);
         float diff3 = max(dot(N, L3), 0.0);
 
         vec3 diffuseLight = ambient
-          + vec3(1.00, 0.99, 0.96) * diff1 * 0.52
-          + vec3(0.90, 0.94, 1.00) * diff2 * 0.24
-          + vec3(1.00, 1.00, 1.00) * diff3 * 0.16;
+          + vec3(1.00, 0.99, 0.96) * diff1 * 0.58
+          + vec3(0.92, 0.95, 1.00) * diff2 * 0.22
+          + vec3(1.00, 1.00, 1.00) * diff3 * 0.14;
 
-        // Physically-inspired Blinn-Phong specular + clearcoat sheen
-        float shininess = mix(140.0, 14.0, clamp(uRoughness, 0.04, 1.0));
+        // Subtle energy-conserving linear Blinn-Phong specular (no milky veil on matte surfaces)
+        float rough = clamp(uRoughness, 0.06, 1.0);
+        float shininess = mix(140.0, 10.0, rough);
+        float specStrength = (1.0 - rough * 0.78) * mix(0.06, 0.55, uMetalness);
+
         vec3 H1 = normalize(L1 + V);
         vec3 H2 = normalize(L2 + V);
         vec3 H3 = normalize(L3 + V);
 
         float spec1 = pow(max(dot(N, H1), 0.0), shininess);
-        float spec2 = pow(max(dot(N, H2), 0.0), shininess * 0.7) * 0.45;
-        float spec3 = pow(max(dot(N, H3), 0.0), shininess * 1.1) * 0.50;
+        float spec2 = pow(max(dot(N, H2), 0.0), shininess * 0.75) * 0.35;
+        float spec3 = pow(max(dot(N, H3), 0.0), shininess * 1.1) * 0.40;
 
         vec3 specTint = mix(vec3(1.0), albedo, uMetalness);
-        vec3 specular = specTint * (spec1 + spec2 + spec3) * mix(0.28, 0.95, uMetalness);
+        vec3 specular = specTint * (spec1 + spec2 + spec3) * specStrength;
 
-        // Tight glossy clearcoat specular lobe (makes lens glass & chamfer bevels gleam on tilt!)
-        float coatSpec = pow(max(dot(N, H1), 0.0), 120.0) * 0.65
-          + pow(max(dot(N, H3), 0.0), 96.0) * 0.40;
+        // Tight clearcoat highlight strictly on glossy bevels & glass (zero wash on matte faceplates)
+        float coatSpec = pow(max(dot(N, H1), 0.0), 160.0) * 0.35
+          + pow(max(dot(N, H3), 0.0), 120.0) * 0.22;
         vec3 clearCoatColor = vec3(1.0) * coatSpec * uClearCoat;
 
-        // Subtle studio Fresnel rim reflection
-        float fresnel = pow(1.0 - NdotV, 3.0) * uFresnel;
-        vec3 rimColor = mix(vec3(0.92, 0.95, 1.0), specTint, 0.3) * fresnel;
+        // Gentle grazing Fresnel rim reflection
+        float fresnel = pow(1.0 - NdotV, 4.0) * uFresnel;
+        vec3 rimColor = mix(vec3(0.85, 0.90, 0.98), specTint, 0.35) * fresnel * 0.45;
 
-        vec3 color = albedo * diffuseLight * (1.0 - uMetalness * 0.45) + specular + clearCoatColor + rimColor;
-        // Soft filmic highlight compression so cream/gray/clear stay crisp without clipping
-        color = color / (color + vec3(0.22)) * 1.22;
-        color = clamp(color, 0.0, 1.0);
+        vec3 linearColor = albedo * diffuseLight * (1.0 - uMetalness * 0.55) + specular + clearCoatColor + rimColor;
+
+        // Hue- & saturation-preserving highlight soft-clip (never lifts blacks or washes out primaries)
+        float peak = max(linearColor.r, max(linearColor.g, linearColor.b));
+        if (peak > 1.0) {
+          float compressed = 1.0 - 0.18 / (peak - 0.82);
+          linearColor *= (compressed / peak);
+        }
+
+        // Encode back to sRGB for crisp, true-to-texture color parity with WebP previews
+        vec3 color = pow(clamp(linearColor, 0.0, 1.0), vec3(1.0 / 2.2));
 
         // Premultiplied alpha output for seamless TextureView compositing
-        float finalAlpha = clamp(outAlpha + fresnel * 0.35, 0.0, 1.0);
+        float finalAlpha = clamp(outAlpha + fresnel * 0.28, 0.0, 1.0);
         fragColor = vec4(color * finalAlpha, finalAlpha);
       }
     """.trimIndent()
