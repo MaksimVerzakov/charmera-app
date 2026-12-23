@@ -72,7 +72,6 @@ fun CharmeraSettingsSheet(
   cameraStorageStats: Fat32StorageStats? = null,
   onConnectCamera: () -> Unit = {},
   isUsbAttached: Boolean = false,
-  onSyncNow: () -> Unit,
   onCancelSync: () -> Unit,
   onCleanUpCharmera: () -> Unit,
   onConfirmCleanUp: (deleteAll: Boolean) -> Unit,
@@ -258,6 +257,7 @@ fun CharmeraSettingsSheet(
                   cleanupState is CameraCleanupUiState.Cleaning -> {
                     "Cleaning ${cleanupState.done + 1}/${cleanupState.total} · ${cleanupState.currentFileName}"
                   }
+                  isDisconnected && isUsbAttached -> "Tap Connect to allow USB access."
                   isDisconnected -> "Plug in over USB-C to sync."
                   cameraStorageStats != null -> {
                     "${formatCleanupBytes(cameraStorageStats.usedBytes)} of ${formatStorageCapacity(cameraStorageStats.totalBytes)}"
@@ -301,7 +301,7 @@ fun CharmeraSettingsSheet(
               }
             }
 
-            // Subtle right-aligned text actions (matching Google storage card pattern)
+            // Subtle right-aligned text action (Clean up space when connected; Connect only when USB attached without permission)
             if (syncState.isRunning) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -318,15 +318,8 @@ fun CharmeraSettingsSheet(
             } else if (canSyncNow && !isCleanupBusy) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm, Alignment.End),
+                horizontalArrangement = Arrangement.End,
               ) {
-                TextButton(onClick = onSyncNow) {
-                  Text(
-                    text = "Sync now",
-                    style = CharmeraTheme.type.label,
-                    color = colors.inkPrimary,
-                  )
-                }
                 TextButton(onClick = onCleanUpCharmera) {
                   Text(
                     text = "Clean up space",

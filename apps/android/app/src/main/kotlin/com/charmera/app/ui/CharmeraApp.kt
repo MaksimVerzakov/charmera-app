@@ -444,7 +444,7 @@ fun CharmeraAppShell(
         CharmeraSettingsSheet(
           selectedEdition = activeEdition,
           syncState = syncState,
-          isDeviceConnected = galleryState.isDeviceConnected,
+          isDeviceConnected = galleryState.isCameraMounted,
           appVersionName = appVersionName,
           cleanupState = galleryState.cleanupState,
           cameraStorageStats = galleryState.cameraStorageStats,
@@ -453,8 +453,7 @@ fun CharmeraAppShell(
             onSelectEdition?.invoke(edition)
           },
           onConnectCamera = onConnectCamera,
-          isUsbAttached = galleryState.usbState is UsbConnectionState.Attached,
-          onSyncNow = onSyncNow,
+          isUsbAttached = galleryState.usbState is UsbConnectionState.Attached && !galleryState.isCameraMounted,
           onCancelSync = onCancelSync,
           onCleanUpCharmera = onCleanUpCharmera,
           onConfirmCleanUp = onConfirmCleanUp,
