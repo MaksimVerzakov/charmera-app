@@ -1,12 +1,9 @@
 package com.charmera.app.ui.components
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -23,16 +20,13 @@ import androidx.compose.ui.unit.dp
 import com.charmera.app.R
 import com.charmera.app.data.assets.Charmera3dAssetSpec
 import com.charmera.app.ui.theme.BlindBoxEdition
-import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSizes
-import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 
 /**
  * Borderless 3D Charmera edition thumbnail button for the top-right header corner (opens Settings).
- * Displays the user's selected 3D Charmera render directly on the header chrome with a live green
- * connection dot when Charmera is attached.
+ * Displays the user's selected 3D Charmera render directly on the header chrome.
  */
 @Composable
 fun CharmeraDeviceIcon(
@@ -43,7 +37,6 @@ fun CharmeraDeviceIcon(
   contentDescriptionText: String? = null,
 ) {
   val context = LocalContext.current
-  val colors = CharmeraTheme.colors
   val resolvedDescription = contentDescriptionText ?: if (isConnected) {
     "Open Charmera settings, camera connected"
   } else {
@@ -81,22 +74,6 @@ fun CharmeraDeviceIcon(
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = Modifier.size(CharmeraSizes.DeviceBadge),
-      )
-    }
-
-    if (isConnected) {
-      Box(
-        modifier = Modifier
-          .align(Alignment.BottomEnd)
-          .padding(end = CharmeraSpacing.Xs, bottom = CharmeraSpacing.Xs)
-          .size(CharmeraSpacing.Md)
-          .clip(CharmeraShapes.Full)
-          .background(colors.statusSuccess)
-          .border(
-            width = CharmeraBorders.Emphasis,
-            color = colors.surfaceCanvas,
-            shape = CharmeraShapes.Full,
-          ),
       )
     }
   }
