@@ -23,7 +23,7 @@ packages/charmera-core/src/commonMain/kotlin/com/charmera/core/   # Pure Kotlin,
 ├── avi/        # Bounds-checked RIFF/AVI + idx1 demuxer
 ├── mp4/        # MP4 creation-time patcher
 ├── fat32/      # FAT32 reader, and the delete used by user-confirmed cleanup
-├── exfat/      # exFAT reader (read-only)
+├── exfat/      # exFAT reader, and the delete used by user-confirmed cleanup
 ├── sync/       # Fingerprinting and one-way sync planning
 ├── gallery/    # Bento grid layout and smart crop
 ├── usb/        # Camera detection by USB ids

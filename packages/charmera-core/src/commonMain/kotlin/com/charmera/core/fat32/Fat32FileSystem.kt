@@ -73,8 +73,6 @@ class Fat32FileSystem private constructor(
   private val totalDataClusters: Long,
   private val fsInfoSectorOffset: Int,
 ) : CameraFileSystem {
-  override val canDeleteFiles: Boolean = true
-
   private val bytesPerCluster: Int = bytesPerSector * sectorsPerCluster
 
   // Tiny LRU-style sector cache for FAT table lookups

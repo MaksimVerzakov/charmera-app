@@ -18,9 +18,6 @@ interface CameraFileEntry {
 interface CameraFileSystem {
   val volumeLabel: String
 
-  /** False when the app can only read this card format. [deleteFile] then always fails. */
-  val canDeleteFiles: Boolean
-
   fun scanCameraMedia(
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
     maxDepth: Int = 3,

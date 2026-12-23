@@ -5,9 +5,11 @@ import com.charmera.core.fat32.CameraDirEntry
 import com.charmera.core.fat32.CameraFileEntry
 import com.charmera.core.fat32.CameraFileSystem
 import com.charmera.core.fat32.Fat32DeleteResult
+import com.charmera.core.fat32.Fat32DirEntrySlot
 import com.charmera.core.fat32.Fat32FileSystem
 import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.fat32.ReadOnlyBlockDevice
+import com.charmera.core.fat32.WritableBlockDevice
 import com.charmera.core.fat32.readBlocksFully
 import com.charmera.core.fat32.scanCameraFolders
 import com.charmera.core.scanner.CameraPathPolicy
@@ -19,6 +21,8 @@ class ExFatFileEntry internal constructor(
   override val sizeBytes: Long,
   override val lastModifiedEpochMs: Long,
   internal val data: ExFatStream,
+  /** The file's own slots in its folder: file, stream, then name. */
+  internal val slots: List<Fat32DirEntrySlot>,
 ) : CameraFileEntry
 
 /** Where a file's or folder's bytes are on the card. */
@@ -38,8 +42,8 @@ sealed interface ExFatMountResult {
 }
 
 /**
- * Bounds-checked exFAT reader for camera cards. It only ever reads: there is no code here that
- * writes, so "Clean up space" is not available on these cards.
+ * Bounds-checked exFAT driver for camera cards. Scanning and reading only use [ReadOnlyBlockDevice].
+ * [deleteFile] is the only code that writes, and needs a [WritableBlockDevice].
  *
  * Every number on the card is untrusted (SECURITY.md §4). A cluster outside the card ends the file
  * there, which readers report as an incomplete file, and a block that can't be read throws.
@@ -54,6 +58,7 @@ class ExFatFileSystem private constructor(
   private val clusterCount: Long,
   private val sectorsPerCluster: Long,
   private val rootCluster: Long,
+  private val hasSecondFat: Boolean,
 ) : CameraFileSystem {
   private val sectorSize = device.blockSizeBytes
   private val clusterSize = sectorsPerCluster * sectorSize
@@ -64,12 +69,12 @@ class ExFatFileSystem private constructor(
   private var cachedFatLba = -1L
   private val cachedFatSector = ByteArray(sectorSize)
 
-  private val rootSlots: ByteArray by lazy {
-    // The root folder has no recorded size: it ends with its cluster chain.
-    readDirectorySlots(clusterChain(rootCluster, maxClustersFor(MAX_DIRECTORY_BYTES)))
-  }
+  /** Kept for the label and the allocation bitmap, which never move. Files are always read again. */
+  private val rootSlots: ByteArray by lazy { readRoot().bytes }
 
-  override val canDeleteFiles: Boolean = false
+  // The root folder has no recorded size: it ends with its cluster chain.
+  private fun readRoot(): Directory =
+    readDirectory(clusterChain(rootCluster, maxClustersFor(MAX_DIRECTORY_BYTES)))
 
   override val volumeLabel: String by lazy {
     val slot = findRootSlot(TYPE_VOLUME_LABEL) ?: return@lazy ""
@@ -78,9 +83,9 @@ class ExFatFileSystem private constructor(
   }
 
   override fun scanCameraMedia(timeZone: TimeZone, maxDepth: Int): List<ExFatFileEntry> =
-    scanCameraFolders(parseDirectory(rootSlots, timeZone), maxDepth) { folder ->
+    scanCameraFolders(parseDirectory(readRoot(), timeZone), maxDepth) { folder ->
       val size = folder.data.sizeBytes.coerceAtMost(MAX_DIRECTORY_BYTES)
-      parseDirectory(readDirectorySlots(clustersOf(folder.data, size)), timeZone)
+      parseDirectory(readDirectory(clustersOf(folder.data, size)), timeZone)
     }.map { (path, entry) ->
       ExFatFileEntry(
         displayName = entry.name,
@@ -88,6 +93,7 @@ class ExFatFileSystem private constructor(
         sizeBytes = entry.sizeBytes,
         lastModifiedEpochMs = entry.lastModifiedEpochMs,
         data = entry.data,
+        slots = entry.slots,
       )
     }
 
@@ -96,10 +102,101 @@ class ExFatFileSystem private constructor(
     return FileByteSource(clustersOf(entry.data, entry.data.writtenBytes), entry.data)
   }
 
-  override fun deleteFile(entry: CameraFileEntry): Fat32DeleteResult =
-    Fat32DeleteResult.Failed("The app can't delete from exFAT cards yet.")
+  /**
+   * Deletes one photo or video. Everything is read and checked before the first write, and anything
+   * unexpected leaves the card as it was.
+   *
+   * The file's slots are marked unused first, and its clusters are freed after that. If the cable is
+   * pulled in between, some space stays taken, but no listed file ever points at freed clusters. The
+   * FAT is left alone: exFAT decides what is free by the allocation bitmap only.
+   */
+  override fun deleteFile(entry: CameraFileEntry): Fat32DeleteResult {
+    require(entry is ExFatFileEntry) { "Not an exFAT file: '${entry.displayName}'" }
+    val writable = device as? WritableBlockDevice
+      ?: return Fat32DeleteResult.Failed("Storage device is mounted read-only.")
+    if (CameraPathPolicy.classifyMediaType(entry.displayName) == null) {
+      return Fat32DeleteResult.Failed("Refusing to delete unsupported or unsafe file '${entry.displayName}'.")
+    }
 
-  override fun flushWrites() = Unit
+    return runCatching {
+      val folderSectors = readSectors(entry.slots.map { it.lba })
+      check(slotsStillDescribe(entry, folderSectors)) {
+        "'${entry.displayName}' changed on the camera since it was scanned."
+      }
+      val clusters = allClustersOf(entry)
+      val bitmapSectors = clearedBitmapSectors(clusters)
+
+      for (slot in entry.slots) {
+        val sector = folderSectors.getValue(slot.lba)
+        sector[slot.byteOffset] = (sector.u8(slot.byteOffset) and SLOT_IN_USE.inv()).toByte()
+      }
+      for ((lba, sector) in folderSectors + bitmapSectors) writable.writeBlocks(lba, 1, sector, 0)
+      Fat32DeleteResult.Deleted(freedClusters = clusters.size)
+    }.getOrElse { err ->
+      Fat32DeleteResult.Failed(err.message ?: "Failed deleting '${entry.displayName}' from the card.")
+    }
+  }
+
+  private fun readSectors(lbas: List<Long>): Map<Long, ByteArray> =
+    lbas.distinct().associateWith { lba -> ByteArray(sectorSize).also { device.readBlocksFully(lba, 1, it) } }
+
+  /** True when the slots still hold the same file, and their checksum shows that they are intact. */
+  private fun slotsStillDescribe(entry: ExFatFileEntry, sectors: Map<Long, ByteArray>): Boolean {
+    val bytes = ByteArray(entry.slots.size * SLOT_BYTES)
+    entry.slots.forEachIndexed { index, slot ->
+      sectors.getValue(slot.lba).copyInto(bytes, index * SLOT_BYTES, slot.byteOffset, slot.byteOffset + SLOT_BYTES)
+    }
+    if (bytes.u8(0) != TYPE_FILE || (1 + bytes.u8(1)) * SLOT_BYTES != bytes.size) return false
+
+    var checksum = 0
+    for (index in bytes.indices) {
+      if (index == 2 || index == 3) continue // the checksum itself
+      checksum = ((checksum shl 15) or (checksum ushr 1)) + bytes.u8(index) and 0xFFFF
+    }
+    if (checksum != bytes.u16(2)) return false
+
+    val now = parseFile(Directory(bytes, LongArray(0)), 0, TimeZone.UTC) ?: return false
+    return !now.isDirectory && now.name == entry.displayName && now.data == entry.data
+  }
+
+  /** Every cluster of the file. Throws unless the card's records of them are complete. */
+  private fun allClustersOf(entry: ExFatFileEntry): LongArray {
+    val needed = (entry.sizeBytes - 1L) / clusterSize + 1L
+    val clusters = clustersOf(entry.data, entry.sizeBytes)
+    check(clusters.size.toLong() == needed && (entry.data.isContiguous || nextCluster(clusters.last()) == END_OF_CHAIN)) {
+      "The card's record of '${entry.displayName}' is damaged."
+    }
+    return clusters
+  }
+
+  /** The allocation bitmap's sectors with the bits of [clusters] cleared, ready to be written. */
+  private fun clearedBitmapSectors(clusters: LongArray): Map<Long, ByteArray> {
+    check(!hasSecondFat) { "Deleting is not supported on cards with two file tables." }
+    val bitmap = checkNotNull(findBitmap()) { "The card's record of free space is damaged." }
+    val bitmapClusters = clustersOf(bitmap, bitmap.sizeBytes)
+    val systemClusters = bitmapClusters.toSet() + clusterChain(rootCluster, maxClustersFor(MAX_DIRECTORY_BYTES)).toSet()
+
+    val sectors = LinkedHashMap<Long, ByteArray>()
+    for (cluster in clusters) {
+      check(cluster !in systemClusters) { "The card's folders are damaged." }
+      val bit = cluster - 2L
+      val byte = bit / 8
+      val bitmapCluster = checkNotNull(bitmapClusters.getOrNull((byte / clusterSize).toInt())) {
+        "The card's record of free space is damaged."
+      }
+      val lba = clusterLba(bitmapCluster) + byte % clusterSize / sectorSize
+      val sector = sectors.getOrPut(lba) { ByteArray(sectorSize).also { device.readBlocksFully(lba, 1, it) } }
+      val at = (byte % sectorSize).toInt()
+      val mask = 1 shl (bit % 8).toInt()
+      check(sector.u8(at) and mask != 0) { "The card's record of free space is damaged." }
+      sector[at] = (sector.u8(at) and mask.inv()).toByte()
+    }
+    return sectors
+  }
+
+  override fun flushWrites() {
+    (device as? WritableBlockDevice)?.flush()
+  }
 
   override fun readStorageStats(fallbackMediaUsedBytes: Long): Fat32StorageStats {
     val totalBytes = clusterCount * clusterSize
@@ -110,12 +207,8 @@ class ExFatFileSystem private constructor(
 
   /** Counts the set bits in the allocation bitmap, which has one bit per cluster. */
   private fun countUsedClusters(): Long? {
-    val slot = findRootSlot(TYPE_ALLOCATION_BITMAP) ?: return null
-    val bitmapBytes = (clusterCount + 7) / 8
-    val recordedBytes = rootSlots.i64(slot + 24)
-    if (recordedBytes < bitmapBytes || bitmapBytes > MAX_BITMAP_BYTES) return null
-
-    val stream = ExFatStream(rootSlots.u32(slot + 20), bitmapBytes, bitmapBytes, isContiguous = false)
+    val stream = findBitmap() ?: return null
+    val bitmapBytes = stream.sizeBytes
     val bitmap = FileByteSource(clustersOf(stream, bitmapBytes), stream)
     val buffer = ByteArray(chunkSize)
     var used = 0L
@@ -127,6 +220,13 @@ class ExFatFileSystem private constructor(
       position += read
     }
     return used.coerceAtMost(clusterCount)
+  }
+
+  private fun findBitmap(): ExFatStream? {
+    val slot = findRootSlot(TYPE_ALLOCATION_BITMAP) ?: return null
+    val bitmapBytes = (clusterCount + 7) / 8
+    if (rootSlots.i64(slot + 24) < bitmapBytes || bitmapBytes > MAX_BITMAP_BYTES) return null
+    return ExFatStream(rootSlots.u32(slot + 20), bitmapBytes, bitmapBytes, isContiguous = false)
   }
 
   // --- Clusters ---
@@ -169,25 +269,29 @@ class ExFatFileSystem private constructor(
     return cachedFatSector.u32((offset % sectorSize).toInt())
   }
 
+  private fun clusterLba(cluster: Long): Long = heapStartLba + (cluster - 2L) * sectorsPerCluster
+
   private fun readChunk(cluster: Long, chunkInCluster: Long, dest: ByteArray) {
     val sectorsPerChunk = chunkSize / sectorSize
-    val lba = heapStartLba + (cluster - 2L) * sectorsPerCluster + chunkInCluster * sectorsPerChunk
-    device.readBlocksFully(lba, sectorsPerChunk, dest)
+    device.readBlocksFully(clusterLba(cluster) + chunkInCluster * sectorsPerChunk, sectorsPerChunk, dest)
   }
 
   // --- Folders ---
+
+  private class Directory(val bytes: ByteArray, val clusters: LongArray)
 
   private class DirEntry(
     override val name: String,
     override val isDirectory: Boolean,
     val lastModifiedEpochMs: Long,
     val data: ExFatStream,
+    val slots: List<Fat32DirEntrySlot>,
   ) : CameraDirEntry {
     override val sizeBytes: Long get() = data.sizeBytes
   }
 
   /** Reads a folder up to its end marker. */
-  private fun readDirectorySlots(clusters: LongArray): ByteArray {
+  private fun readDirectory(clusters: LongArray): Directory {
     val chunks = mutableListOf<ByteArray>()
     val maxChunks = MAX_DIRECTORY_BYTES / chunkSize
     read@ for (cluster in clusters) {
@@ -201,7 +305,7 @@ class ExFatFileSystem private constructor(
     }
     val slots = ByteArray(chunks.size * chunkSize)
     chunks.forEachIndexed { index, chunk -> chunk.copyInto(slots, index * chunkSize) }
-    return slots
+    return Directory(slots, clusters)
   }
 
   private fun findRootSlot(type: Int): Int? {
@@ -212,11 +316,18 @@ class ExFatFileSystem private constructor(
     return null
   }
 
-  private fun parseDirectory(slots: ByteArray, timeZone: TimeZone): List<DirEntry> {
+  private fun slotAt(directory: Directory, offset: Int): Fat32DirEntrySlot? {
+    val cluster = directory.clusters.getOrNull((offset / clusterSize).toInt()) ?: return null
+    val inCluster = offset % clusterSize
+    return Fat32DirEntrySlot(lba = clusterLba(cluster) + inCluster / sectorSize, byteOffset = (inCluster % sectorSize).toInt())
+  }
+
+  private fun parseDirectory(directory: Directory, timeZone: TimeZone): List<DirEntry> {
+    val slots = directory.bytes
     val entries = mutableListOf<DirEntry>()
     var slot = 0
     while (slot < slots.size && slots[slot] != END_OF_DIRECTORY) {
-      val entry = if (slots.u8(slot) == TYPE_FILE) parseFile(slots, slot, timeZone) else null
+      val entry = if (slots.u8(slot) == TYPE_FILE) parseFile(directory, slot, timeZone) else null
       if (entry != null && CameraPathPolicy.isSafeName(entry.name)) entries += entry
       // The slots that follow a file have their own types, so they are passed over here.
       slot += SLOT_BYTES
@@ -226,10 +337,11 @@ class ExFatFileSystem private constructor(
 
   /**
    * Reads one file: a file slot, a stream slot, and the slots with its name. Returns null if they
-   * don't belong together. The checksum is not enforced: nothing is written based on this data, and a
-   * shot is better imported than hidden.
+   * don't belong together. The checksum is not enforced here: a shot is better imported than hidden.
+   * [deleteFile] does check it.
    */
-  private fun parseFile(slots: ByteArray, fileSlot: Int, timeZone: TimeZone): DirEntry? {
+  private fun parseFile(directory: Directory, fileSlot: Int, timeZone: TimeZone): DirEntry? {
+    val slots = directory.bytes
     val streamSlot = fileSlot + SLOT_BYTES
     val secondarySlots = slots.u8(fileSlot + 1)
     if (fileSlot + (1 + secondarySlots) * SLOT_BYTES > slots.size) return null
@@ -266,6 +378,7 @@ class ExFatFileSystem private constructor(
         writtenBytes = writtenBytes,
         isContiguous = slots.u8(streamSlot + 1) and FLAG_CONTIGUOUS != 0,
       ),
+      slots = (0..secondarySlots).mapNotNull { slotAt(directory, fileSlot + it * SLOT_BYTES) },
     )
   }
 
@@ -318,6 +431,7 @@ class ExFatFileSystem private constructor(
     private const val MAX_LABEL_CHARS = 11
     private const val END_OF_DIRECTORY: Byte = 0
     private const val END_OF_CHAIN = 0xFFFFFFFFL
+    private const val SLOT_IN_USE = 0x80
     private const val TYPE_ALLOCATION_BITMAP = 0x81
     private const val TYPE_VOLUME_LABEL = 0x83
     private const val TYPE_FILE = 0x85
@@ -391,6 +505,7 @@ class ExFatFileSystem private constructor(
           clusterCount = clusterCount,
           sectorsPerCluster = 1L shl clusterShift,
           rootCluster = rootCluster,
+          hasSecondFat = fatCount == 2,
         ),
       )
     }

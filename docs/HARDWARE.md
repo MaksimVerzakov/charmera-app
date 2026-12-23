@@ -10,7 +10,7 @@ All USB descriptors, directory layouts, JPEG EXIF defects, and AVI stream struct
 - **Chipset:** Generalplus 32-bit `GPCV` ARM7 SoC.
 - **Sensor & Lens:** 1/4" CMOS, 1.6MP (`1440 × 1080`), 35mm equivalent `f/2.4` fixed-focus lens, optical viewfinder + rear LCD, automatic LED flash.
 - **Physical & Power:** `58 × 24.5 × 20 mm`, `30 g`, ABS shell, rechargeable `200 mAh` LiPo, USB-C charging & data transfer.
-- **Storage:** microSD card (`1 GB – 128 GB`). The card we checked is **MS-DOS FAT32**, label `NO NAME`. Other owners report that the camera formats cards as **exFAT** (MBR partition type `0x07`): [rfoel/charmera](https://github.com/rfoel/charmera), [sparkyfen/charmera](https://github.com/sparkyfen/charmera). The app reads both, but can only delete from FAT32. exFAT has been tested with card images, not yet with a card from the camera.
+- **Storage:** microSD card (`1 GB – 128 GB`). The camera's own Format option made our 32 GB card **MS-DOS FAT32** (MBR, 32 KB clusters, label `NO NAME`). Other owners report cards formatted as **exFAT** (MBR partition type `0x07`): [rfoel/charmera](https://github.com/rfoel/charmera), [sparkyfen/charmera](https://github.com/sparkyfen/charmera). The app reads and cleans up both. exFAT has been tested with card images, not yet with a card from the camera.
 - **Creative Modes:** 4 built-in photo frames (Painter, Negative film, Kodak, 1987), 7 color/pixel filters, optional burned-in date stamp.
 
 ---
