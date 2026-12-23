@@ -15,8 +15,10 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -105,8 +107,24 @@ class DesignSystemGuardrailTest {
       val jsonObj = editionsJson[edition.tokenKey]?.jsonObject
         ?: error("BlindBoxEdition.${edition.name} key '${edition.tokenKey}' missing from tokens.json")
       assertEquals(jsonObj["name"]!!.jsonPrimitive.content, edition.displayName)
+      assertEquals(jsonObj["isDark"]!!.jsonPrimitive.boolean, edition.isDark)
+      assertEquals(jsonObj["followsSystem"]!!.jsonPrimitive.boolean, edition.followsSystem)
       assertTokenColor("editions.${edition.tokenKey}.headerBg", jsonObj["headerBg"]!!.jsonPrimitive.content, edition.headerBg)
       assertTokenColor("editions.${edition.tokenKey}.headerContent", jsonObj["headerContent"]!!.jsonPrimitive.content, edition.headerContent)
+      assertTokenColor("editions.${edition.tokenKey}.surfaceCanvas", jsonObj["surfaceCanvas"]!!.jsonPrimitive.content, edition.surfaceCanvas)
+      assertTokenColor("editions.${edition.tokenKey}.surfaceSpec", jsonObj["surfaceSpec"]!!.jsonPrimitive.content, edition.surfaceSpec)
+      assertTokenColor("editions.${edition.tokenKey}.surfaceFloating", jsonObj["surfaceFloating"]!!.jsonPrimitive.content, edition.surfaceFloating)
+      assertTokenColor("editions.${edition.tokenKey}.inkPrimary", jsonObj["inkPrimary"]!!.jsonPrimitive.content, edition.inkPrimary)
+      assertTokenColor("editions.${edition.tokenKey}.inkSecondary", jsonObj["inkSecondary"]!!.jsonPrimitive.content, edition.inkSecondary)
+      assertTokenColor("editions.${edition.tokenKey}.borderHairline", jsonObj["borderHairline"]!!.jsonPrimitive.content, edition.borderHairline)
+      assertTokenColor("editions.${edition.tokenKey}.accent", jsonObj["accent"]!!.jsonPrimitive.content, edition.accent)
+      assertTokenColor("editions.${edition.tokenKey}.accentContent", jsonObj["accentContent"]!!.jsonPrimitive.content, edition.accentContent)
+
+      val expectedStripe = jsonObj["stripe"]!!.jsonArray.map { it.jsonPrimitive.content }
+      assertEquals("editions.${edition.tokenKey}.stripe size", expectedStripe.size, edition.stripe.size)
+      expectedStripe.forEachIndexed { idx, hex ->
+        assertTokenColor("editions.${edition.tokenKey}.stripe[$idx]", hex, edition.stripe[idx])
+      }
     }
   }
 
@@ -114,11 +132,21 @@ class DesignSystemGuardrailTest {
   fun allSevenBlindBoxEditionsMeetWcagAaContrast() {
     assertEquals(7, BlindBoxEdition.entries.size)
     for (edition in BlindBoxEdition.entries) {
-      val ratio = wcagContrastRatio(edition.headerBg, edition.headerContent)
-      assertTrue(
-        "BlindBoxEdition.${edition.name} (${edition.displayName}) contrast ratio %.2f:1 is below WCAG AA 4.5:1".format(ratio),
-        ratio >= 4.5,
+      val pairs = listOf(
+        Triple("header", edition.headerBg, edition.headerContent),
+        Triple("inkPrimary on surfaceCanvas", edition.surfaceCanvas, edition.inkPrimary),
+        Triple("inkSecondary on surfaceCanvas", edition.surfaceCanvas, edition.inkSecondary),
+        Triple("inkPrimary on surfaceSpec", edition.surfaceSpec, edition.inkPrimary),
+        Triple("inkSecondary on surfaceSpec", edition.surfaceSpec, edition.inkSecondary),
+        Triple("accent", edition.accent, edition.accentContent),
       )
+      for ((role, bg, fg) in pairs) {
+        val ratio = wcagContrastRatio(bg, fg)
+        assertTrue(
+          "BlindBoxEdition.${edition.name} (${edition.displayName}) $role contrast ratio %.2f:1 is below WCAG AA 4.5:1".format(ratio),
+          ratio >= 4.5,
+        )
+      }
     }
   }
 

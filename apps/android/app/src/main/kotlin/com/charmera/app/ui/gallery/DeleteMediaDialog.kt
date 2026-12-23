@@ -71,9 +71,9 @@ fun DeleteMediaDialog(
           checked = alsoDeleteFromCharmera,
           onCheckedChange = null,
           colors = CheckboxDefaults.colors(
-            checkedColor = colors.inkPrimary,
+            checkedColor = colors.accent,
             uncheckedColor = colors.inkSecondary,
-            checkmarkColor = colors.inkInverse,
+            checkmarkColor = colors.accentContent,
           ),
         )
         Text(

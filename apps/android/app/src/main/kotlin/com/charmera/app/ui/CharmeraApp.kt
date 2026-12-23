@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -56,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -298,12 +300,8 @@ fun CharmeraAppShell(
     val colors = CharmeraTheme.colors
     if (!LocalInspectionMode.current) {
       val view = LocalView.current
-      val useLightStatusBars = when {
-        viewedItem != null -> false
-        showSettings -> true
-        else -> activeEdition.headerContent == CharmeraColors.InkPrimary
-      }
-      val useLightNavBars = viewedItem == null
+      val useLightStatusBars = viewedItem == null && colors.headerContent.luminance() < 0.5f
+      val useLightNavBars = viewedItem == null && !colors.isDark
       SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         val controller = WindowCompat.getInsetsController(window, view)
@@ -329,9 +327,9 @@ fun CharmeraAppShell(
           ) { data ->
             Snackbar(
               snackbarData = data,
-              containerColor = if (isErrorNotice) colors.statusError else colors.inkPrimary,
-              contentColor = colors.inkInverse,
-              actionColor = if (isErrorNotice) colors.inkInverse else colors.brandYellow,
+              containerColor = if (isErrorNotice) colors.statusError else MaterialTheme.colorScheme.inverseSurface,
+              contentColor = if (isErrorNotice) colors.inkInverse else MaterialTheme.colorScheme.inverseOnSurface,
+              actionColor = if (isErrorNotice) colors.inkInverse else colors.accent,
             )
           }
         },
@@ -725,6 +723,36 @@ fun SettingsSheetPreview() {
       ),
       hasConnectedCamera = false,
     ),
+    appVersionName = "0.12.0",
+    initialShowSettings = true,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsSheetMidnightPreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+    ),
+    syncState = SyncUiState(hasConnectedCamera = true),
+    selectedEdition = BlindBoxEdition.BLACK_RAINBOW,
+    appVersionName = "0.12.0",
+    initialShowSettings = true,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsSheetCobaltPreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+    ),
+    syncState = SyncUiState(hasConnectedCamera = true),
+    selectedEdition = BlindBoxEdition.RETRO_BLUE,
     appVersionName = "0.12.0",
     initialShowSettings = true,
   )

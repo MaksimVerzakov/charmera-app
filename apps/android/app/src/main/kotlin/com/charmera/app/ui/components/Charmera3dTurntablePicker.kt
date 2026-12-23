@@ -8,6 +8,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.LruCache
 import android.view.TextureView
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +29,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -302,14 +304,19 @@ fun Charmera3dTurntablePicker(
           Charmera3dBitmapCache.getOrDecode(context, thumbPath)
         }
 
+        val tileBorderColor by animateColorAsState(
+          targetValue = if (isSelected) colors.accent else colors.borderHairline,
+          label = "editionThumbBorder",
+        )
+
         Box(
           modifier = Modifier
             .size(width = 64.dp, height = 48.dp)
             .clip(CharmeraShapes.Card)
-            .background(colors.surfaceCanvas)
+            .background(colors.surfaceFloating)
             .border(
               width = if (isSelected) CharmeraBorders.Emphasis else CharmeraBorders.Hairline,
-              color = if (isSelected) colors.inkPrimary else colors.borderHairline,
+              color = tileBorderColor,
               shape = CharmeraShapes.Card,
             )
             .selectable(

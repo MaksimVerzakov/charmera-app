@@ -121,7 +121,7 @@ fun PhoneGalleryScreen(
           modifier = Modifier.fillMaxSize(),
           contentAlignment = Alignment.Center,
         ) {
-          CircularProgressIndicator(color = colors.inkPrimary)
+          CircularProgressIndicator(color = colors.accent)
         }
       }
 
@@ -277,7 +277,7 @@ private fun FloatingDatePill(
   Surface(
     modifier = modifier,
     shape = CharmeraShapes.Pill,
-    color = colors.surfaceCanvas,
+    color = colors.surfaceFloating,
     shadowElevation = CharmeraElevation.Floating,
     border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
   ) {
@@ -382,13 +382,13 @@ private fun ActiveSyncTopBanner(
         LinearProgressIndicator(
           progress = { progressFraction.coerceIn(0f, 1f) },
           modifier = Modifier.fillMaxWidth(),
-          color = colors.inkPrimary,
+          color = colors.accent,
           trackColor = colors.borderHairline,
         )
       } else {
         LinearProgressIndicator(
           modifier = Modifier.fillMaxWidth(),
-          color = colors.inkPrimary,
+          color = colors.accent,
           trackColor = colors.borderHairline,
         )
       }
@@ -542,26 +542,26 @@ private fun PhoneMediaTile(
     }
 
     if (isSelectionMode) {
-      Box(
-        modifier = Modifier
-          .align(Alignment.TopStart)
-          .padding(CharmeraSpacing.Sm)
-          .clip(CharmeraShapes.Full)
-          .background(
-            if (isSelected) {
-              colors.surfaceCanvas
-            } else {
-              colors.surfaceTicker.copy(alpha = 0.35f)
-            },
-          ),
-      ) {
-        Icon(
-          imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-          contentDescription = if (isSelected) "Selected" else "Not selected",
-          tint = if (isSelected) colors.inkPrimary else colors.inkInverse,
-          modifier = Modifier.size(CharmeraSpacing.Xl),
-        )
-      }
+        Box(
+          modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(CharmeraSpacing.Sm)
+            .clip(CharmeraShapes.Full)
+            .background(
+              if (isSelected) {
+                colors.accent
+              } else {
+                colors.surfaceTicker.copy(alpha = 0.35f)
+              },
+            ),
+        ) {
+          Icon(
+            imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            contentDescription = if (isSelected) "Selected" else "Not selected",
+            tint = if (isSelected) colors.accentContent else colors.inkInverse,
+            modifier = Modifier.size(CharmeraSpacing.Xl),
+          )
+        }
     }
   }
 }

@@ -32,17 +32,20 @@ fun CharmeraPillButton(
   val colors = CharmeraTheme.colors
 
   val containerColor = when (variant) {
-    CharmeraButtonVariant.Primary -> colors.inkPrimary
+    CharmeraButtonVariant.Primary -> colors.accent
     CharmeraButtonVariant.Outlined -> colors.surfaceCanvas
-    CharmeraButtonVariant.Accent -> colors.brandYellow
+    CharmeraButtonVariant.Accent -> colors.accent
   }
   val contentColor = when (variant) {
-    CharmeraButtonVariant.Primary -> colors.inkInverse
+    CharmeraButtonVariant.Primary -> colors.accentContent
     CharmeraButtonVariant.Outlined -> colors.inkPrimary
-    CharmeraButtonVariant.Accent -> colors.inkPrimary
+    CharmeraButtonVariant.Accent -> colors.accentContent
   }
   val border = when (variant) {
-    CharmeraButtonVariant.Outlined -> BorderStroke(CharmeraBorders.Hairline, colors.inkPrimary)
+    CharmeraButtonVariant.Outlined -> BorderStroke(
+      CharmeraBorders.Hairline,
+      if (enabled) colors.inkPrimary else colors.borderHairline,
+    )
     else -> null
   }
 
