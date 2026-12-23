@@ -93,7 +93,7 @@ fun PhoneGalleryScreen(
   thumbnailLoader: ThumbnailLoader?,
   onConnectCamera: () -> Unit,
   onCancelSync: () -> Unit,
-  onRetrySync: () -> Unit,
+  onSyncNow: () -> Unit,
   onDismissSyncProblem: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
   onToggleSelection: (String) -> Unit = {},
@@ -127,7 +127,7 @@ fun PhoneGalleryScreen(
       SyncProblemBanner(
         problem = syncState.problem,
         canRetry = uiState.isCameraMounted,
-        onRetry = onRetrySync,
+        onRetry = onSyncNow,
         onDismiss = onDismissSyncProblem,
       )
     }
@@ -175,6 +175,12 @@ fun PhoneGalleryScreen(
                 "Shoot and plug in anytime to sync."
               },
               badgeText = null,
+              primaryActionLabel = when {
+                isSyncingNow -> null
+                uiState.isCameraMounted -> "Sync now"
+                else -> "Connect"
+              },
+              onPrimaryAction = if (uiState.isCameraMounted) onSyncNow else onConnectCamera,
             )
           }
         }

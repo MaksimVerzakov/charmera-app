@@ -57,8 +57,8 @@ import com.charmera.core.fat32.Fat32StorageStats
 /**
  * Minimal live-themed Settings screen opened from the top-right Charmera icon in the header:
  * 1. Select your Charmera (interactive 3D tilt render + bottom visual previews)
- * 2. Unified Charmera connection, storage usage bar, and subtle Sync / Clean up space actions
- *    (cleanup actions only appear while Charmera is connected)
+ * 2. Unified Charmera connection, storage usage bar, and subtle Sync now / Clean up space actions
+ *    (they only appear while Charmera is connected)
  * 3. Privacy policy link and app version footer
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,7 +74,7 @@ fun CharmeraSettingsSheet(
   onConnectCamera: () -> Unit = {},
   isUsbAttached: Boolean = false,
   onCancelSync: () -> Unit,
-  onRetrySync: () -> Unit,
+  onSyncNow: () -> Unit,
   onCleanUpCharmera: () -> Unit,
   onConfirmCleanUp: (deleteAll: Boolean) -> Unit,
   onDismissCleanUp: () -> Unit,
@@ -308,7 +308,7 @@ fun CharmeraSettingsSheet(
               }
             }
 
-            // Subtle right-aligned text action (Clean up space when connected; Connect only when USB attached without permission)
+            // Subtle right-aligned text action (Sync now and Clean up space when connected; Connect only when USB attached without permission)
             if (syncState.isRunning) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -327,14 +327,12 @@ fun CharmeraSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
               ) {
-                if (syncState.problem != null) {
-                  TextButton(onClick = onRetrySync) {
-                    Text(
-                      text = "Try again",
-                      style = CharmeraTheme.type.label,
-                      color = colors.inkPrimary,
-                    )
-                  }
+                TextButton(onClick = onSyncNow) {
+                  Text(
+                    text = if (syncState.problem != null) "Try again" else "Sync now",
+                    style = CharmeraTheme.type.label,
+                    color = colors.inkPrimary,
+                  )
                 }
                 TextButton(onClick = onCleanUpCharmera) {
                   Text(

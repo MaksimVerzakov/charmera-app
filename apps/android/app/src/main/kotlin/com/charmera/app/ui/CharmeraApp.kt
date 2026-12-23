@@ -422,7 +422,7 @@ fun CharmeraAppShell(
               thumbnailLoader = thumbnailLoader,
               onConnectCamera = onConnectCamera,
               onCancelSync = onCancelSync,
-              onRetrySync = onSyncNow,
+              onSyncNow = onSyncNow,
               onDismissSyncProblem = onDismissSyncProblem,
               onItemClick = onItemClick,
               onToggleSelection = onToggleSelection,
@@ -465,7 +465,7 @@ fun CharmeraAppShell(
           onConnectCamera = onConnectCamera,
           isUsbAttached = galleryState.usbState is UsbConnectionState.Attached && !galleryState.isCameraMounted,
           onCancelSync = onCancelSync,
-          onRetrySync = onSyncNow,
+          onSyncNow = onSyncNow,
           onCleanUpCharmera = onCleanUpCharmera,
           onConfirmCleanUp = onConfirmCleanUp,
           onDismissCleanUp = onDismissCleanUp,
@@ -584,6 +584,15 @@ private fun resolveAppVersionName(context: Context): String = runCatching {
 fun PhotosEmptyDisconnectedPreview() {
   CharmeraAppShell(
     galleryState = PhoneGalleryUiState(isLoadingGallery = false),
+    initialTab = GalleryTab.Photos,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PhotosEmptyConnectedPreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(isLoadingGallery = false, isCameraMounted = true),
     initialTab = GalleryTab.Photos,
   )
 }
