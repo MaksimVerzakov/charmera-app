@@ -1,11 +1,14 @@
 package com.charmera.app.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,11 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,29 +30,35 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import com.charmera.app.ui.components.Charmera3dTurntablePicker
-import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraCard
-import com.charmera.app.ui.components.CharmeraPillButton
 import com.charmera.app.ui.components.CharmeraTopBar
 import com.charmera.app.ui.gallery.CameraCleanupUiState
 import com.charmera.app.ui.gallery.formatCleanupBytes
+import com.charmera.app.ui.gallery.formatStorageCapacity
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.core.fat32.Fat32StorageStats
 
 /**
- * Minimal Settings sheet opened from the top-right Charmera icon in the header.
- * Uses standard Material 3 TopAppBar, OutlinedCard (via CharmeraCard),
- * LinearProgressIndicator, and AlertDialog styled with Kodak Charmera tokens:
- * 1. Select your Charmera (interactive 3D turntable render + bottom visual previews)
- * 2. Sync status
- * 3. Clean up Charmera button (safely deletes ONLY already-synced files after confirmation)
- * 4. App version footer
+ * Minimal live-themed Settings screen opened from the top-right Charmera icon in the header:
+ * 1. Select your Charmera (interactive 3D tilt render + bottom visual previews)
+ * 2. Unified Charmera connection, storage usage bar, and subtle Sync / Clean up space actions
+ *    (cleanup actions only appear while Charmera is connected)
+ * 3. App version footer
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,12 +69,13 @@ fun CharmeraSettingsSheet(
   appVersionName: String,
   cleanupState: CameraCleanupUiState,
   onSelectEdition: (BlindBoxEdition) -> Unit,
+  cameraStorageStats: Fat32StorageStats? = null,
   onConnectCamera: () -> Unit = {},
   isUsbAttached: Boolean = false,
   onSyncNow: () -> Unit,
   onCancelSync: () -> Unit,
   onCleanUpCharmera: () -> Unit,
-  onConfirmCleanUp: () -> Unit,
+  onConfirmCleanUp: (deleteAll: Boolean) -> Unit,
   onDismissCleanUp: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
@@ -125,204 +136,218 @@ fun CharmeraSettingsSheet(
           }
         }
 
-        // 2. Connect Charmera / Sync status (directly below 3D camera picker)
+        // 2. Unified Charmera connection, storage indicator & cleanup card (Google-storage style)
         CharmeraCard {
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(CharmeraSpacing.Xl),
+              .padding(
+                start = CharmeraSpacing.Xl,
+                end = CharmeraSpacing.Xl,
+                top = CharmeraSpacing.Xl,
+                bottom = if (canSyncNow || syncState.isRunning || isUsbAttached) {
+                  CharmeraSpacing.Sm
+                } else {
+                  CharmeraSpacing.Xl
+                },
+              ),
             verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
           ) {
             val isDisconnected = !canSyncNow && !syncState.isRunning
             Row(
-              verticalAlignment = Alignment.CenterVertically,
+              verticalAlignment = if (isDisconnected) Alignment.CenterVertically else Alignment.Top,
               horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
             ) {
-              val statusIcon = when {
+              val leadingIcon = when {
                 syncState.isRunning -> Icons.Outlined.Sync
-                canSyncNow -> Icons.Outlined.CheckCircle
+                canSyncNow -> Icons.Outlined.SdStorage
                 else -> Icons.Outlined.Usb
               }
-              val statusTint = when {
-                syncState.isRunning -> colors.inkPrimary
-                canSyncNow -> colors.statusSuccess
-                else -> colors.inkPrimary
-              }
 
               Icon(
-                imageVector = statusIcon,
-                contentDescription = null,
-                tint = statusTint,
-                modifier = Modifier.size(CharmeraSpacing.Xl),
-              )
-              Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-              ) {
-                Text(
-                  text = if (isDisconnected) "Connect Charmera" else "Sync status",
-                  style = CharmeraTheme.type.title,
-                  color = colors.inkPrimary,
-                )
-                Text(
-                  text = when {
-                    syncState.isRunning -> syncState.progressText ?: "Syncing..."
-                    canSyncNow -> "Connected"
-                    else -> "Plug in over USB-C to sync."
-                  },
-                  style = CharmeraTheme.type.body,
-                  color = colors.inkSecondary,
-                )
-              }
-            }
-
-            if (syncState.isRunning) {
-              if (syncState.progressFraction != null) {
-                LinearProgressIndicator(
-                  progress = { syncState.progressFraction.coerceIn(0f, 1f) },
-                  modifier = Modifier.fillMaxWidth(),
-                  color = colors.accent,
-                  trackColor = colors.borderHairline,
-                )
-              } else {
-                LinearProgressIndicator(
-                  modifier = Modifier.fillMaxWidth(),
-                  color = colors.accent,
-                  trackColor = colors.borderHairline,
-                )
-              }
-              CharmeraPillButton(
-                text = "Cancel Sync",
-                onClick = onCancelSync,
-                variant = CharmeraButtonVariant.Outlined,
-                modifier = Modifier.fillMaxWidth(),
-              )
-            } else {
-              if (syncState.lastWorkerError != null) {
-                Text(
-                  text = syncState.lastWorkerError,
-                  style = CharmeraTheme.type.body,
-                  color = colors.statusError,
-                )
-              }
-              if (canSyncNow) {
-                CharmeraPillButton(
-                  text = "Sync Now",
-                  onClick = onSyncNow,
-                  enabled = !isCleanupBusy,
-                  variant = CharmeraButtonVariant.Primary,
-                  modifier = Modifier.fillMaxWidth(),
-                )
-              } else if (isUsbAttached) {
-                CharmeraPillButton(
-                  text = "Connect",
-                  onClick = onConnectCamera,
-                  enabled = !isCleanupBusy,
-                  variant = CharmeraButtonVariant.Primary,
-                  modifier = Modifier.fillMaxWidth(),
-                )
-              }
-            }
-          }
-        }
-
-        // 3. Clean up Charmera
-        CharmeraCard {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(CharmeraSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.DeleteSweep,
+                imageVector = leadingIcon,
                 contentDescription = null,
                 tint = colors.inkPrimary,
                 modifier = Modifier.size(CharmeraSpacing.Xl),
               )
+
               Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+                verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
               ) {
+                val headline = when {
+                  isDisconnected -> "Connect Charmera"
+                  cameraStorageStats != null -> {
+                    "${cameraStorageStats.usedPercent}% of ${formatStorageCapacity(cameraStorageStats.totalBytes)} used"
+                  }
+                  else -> "Charmera connected"
+                }
                 Text(
-                  text = "Clean up Charmera",
+                  text = headline,
                   style = CharmeraTheme.type.title,
                   color = colors.inkPrimary,
                 )
-                Text(
-                  text = if (canSyncNow) {
-                    "Remove synced files from Charmera."
-                  } else {
-                    "Connect Charmera to clean up."
-                  },
-                  style = CharmeraTheme.type.body,
-                  color = colors.inkSecondary,
-                )
-              }
-            }
 
-            when (cleanupState) {
-              CameraCleanupUiState.Scanning -> {
-                Text(
-                  text = "Checking synced files on Charmera...",
-                  style = CharmeraTheme.type.monoMeta,
-                  color = colors.inkPrimary,
-                )
-                LinearProgressIndicator(
-                  modifier = Modifier.fillMaxWidth(),
-                  color = colors.accent,
-                  trackColor = colors.borderHairline,
-                )
-              }
-              is CameraCleanupUiState.Cleaning -> {
-                val frac = if (cleanupState.total > 0) {
-                  (cleanupState.done.toFloat() / cleanupState.total.toFloat()).coerceIn(0f, 1f)
-                } else {
-                  0f
+                // Slim rounded storage or active operation progress bar
+                when {
+                  syncState.isRunning -> {
+                    if (syncState.progressFraction != null) {
+                      LinearProgressIndicator(
+                        progress = { syncState.progressFraction.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .height(CharmeraSpacing.Sm),
+                        color = colors.accent,
+                        trackColor = colors.borderHairline,
+                        strokeCap = StrokeCap.Round,
+                      )
+                    } else {
+                      LinearProgressIndicator(
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .height(CharmeraSpacing.Sm),
+                        color = colors.accent,
+                        trackColor = colors.borderHairline,
+                        strokeCap = StrokeCap.Round,
+                      )
+                    }
+                  }
+                  cleanupState is CameraCleanupUiState.Scanning -> {
+                    LinearProgressIndicator(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CharmeraSpacing.Sm),
+                      color = colors.accent,
+                      trackColor = colors.borderHairline,
+                      strokeCap = StrokeCap.Round,
+                    )
+                  }
+                  cleanupState is CameraCleanupUiState.Cleaning -> {
+                    val frac = if (cleanupState.total > 0) {
+                      (cleanupState.done.toFloat() / cleanupState.total.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                      0f
+                    }
+                    LinearProgressIndicator(
+                      progress = { frac },
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CharmeraSpacing.Sm),
+                      color = colors.accent,
+                      trackColor = colors.borderHairline,
+                      strokeCap = StrokeCap.Round,
+                    )
+                  }
+                  canSyncNow && cameraStorageStats != null -> {
+                    LinearProgressIndicator(
+                      progress = { cameraStorageStats.usedFraction },
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CharmeraSpacing.Sm),
+                      color = colors.accent,
+                      trackColor = colors.borderHairline,
+                      strokeCap = StrokeCap.Round,
+                      drawStopIndicator = {},
+                    )
+                  }
+                }
+
+                val subtitle = when {
+                  syncState.isRunning -> syncState.progressText ?: "Syncing..."
+                  cleanupState is CameraCleanupUiState.Scanning -> "Checking files on Charmera..."
+                  cleanupState is CameraCleanupUiState.Cleaning -> {
+                    "Cleaning ${cleanupState.done + 1}/${cleanupState.total} · ${cleanupState.currentFileName}"
+                  }
+                  isDisconnected -> "Plug in over USB-C to sync."
+                  cameraStorageStats != null -> {
+                    "${formatCleanupBytes(cameraStorageStats.usedBytes)} of ${formatStorageCapacity(cameraStorageStats.totalBytes)}"
+                  }
+                  else -> "Ready to sync"
                 }
                 Text(
-                  text = "Cleaning ${cleanupState.done + 1}/${cleanupState.total} · ${cleanupState.currentFileName}",
-                  style = CharmeraTheme.type.monoMeta,
-                  color = colors.inkPrimary,
+                  text = subtitle,
+                  style = if (!isDisconnected && cameraStorageStats != null && !syncState.isRunning && !isCleanupBusy) {
+                    CharmeraTheme.type.monoMeta
+                  } else {
+                    CharmeraTheme.type.body
+                  },
+                  color = colors.inkSecondary,
                 )
-                LinearProgressIndicator(
-                  progress = { frac },
-                  modifier = Modifier.fillMaxWidth(),
-                  color = colors.accent,
-                  trackColor = colors.borderHairline,
-                )
-              }
-              else -> {
-                CharmeraPillButton(
-                  text = "Clean up Charmera",
-                  onClick = onCleanUpCharmera,
-                  enabled = canSyncNow && !syncState.isRunning && !isCleanupBusy,
-                  variant = CharmeraButtonVariant.Outlined,
-                  modifier = Modifier.fillMaxWidth(),
-                )
+
+                if (syncState.lastWorkerError != null) {
+                  Text(
+                    text = syncState.lastWorkerError,
+                    style = CharmeraTheme.type.body,
+                    color = colors.statusError,
+                  )
+                }
+                when (cleanupState) {
+                  is CameraCleanupUiState.Completed -> {
+                    Text(
+                      text = cleanupState.message,
+                      style = CharmeraTheme.type.body,
+                      color = colors.statusSuccess,
+                    )
+                  }
+                  is CameraCleanupUiState.Error -> {
+                    Text(
+                      text = cleanupState.message,
+                      style = CharmeraTheme.type.body,
+                      color = colors.statusError,
+                    )
+                  }
+                  else -> Unit
+                }
               }
             }
 
-            when (cleanupState) {
-              is CameraCleanupUiState.Completed -> {
-                Text(
-                  text = cleanupState.message,
-                  style = CharmeraTheme.type.body,
-                  color = colors.statusSuccess,
-                )
+            // Subtle right-aligned text actions (matching Google storage card pattern)
+            if (syncState.isRunning) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+              ) {
+                TextButton(onClick = onCancelSync) {
+                  Text(
+                    text = "Cancel sync",
+                    style = CharmeraTheme.type.label,
+                    color = colors.inkPrimary,
+                  )
+                }
               }
-              is CameraCleanupUiState.Error -> {
-                Text(
-                  text = cleanupState.message,
-                  style = CharmeraTheme.type.body,
-                  color = colors.statusError,
-                )
+            } else if (canSyncNow && !isCleanupBusy) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm, Alignment.End),
+              ) {
+                TextButton(onClick = onSyncNow) {
+                  Text(
+                    text = "Sync now",
+                    style = CharmeraTheme.type.label,
+                    color = colors.inkPrimary,
+                  )
+                }
+                TextButton(onClick = onCleanUpCharmera) {
+                  Text(
+                    text = "Clean up space",
+                    style = CharmeraTheme.type.label,
+                    color = colors.inkPrimary,
+                  )
+                }
               }
-              else -> Unit
+            } else if (isUsbAttached && !isCleanupBusy) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+              ) {
+                TextButton(onClick = onConnectCamera) {
+                  Text(
+                    text = "Connect",
+                    style = CharmeraTheme.type.label,
+                    color = colors.inkPrimary,
+                  )
+                }
+              }
             }
           }
         }
@@ -330,7 +355,7 @@ fun CharmeraSettingsSheet(
         Spacer(modifier = Modifier.weight(1f))
       }
 
-      // 4. App version & unofficial companion disclaimer
+      // 3. App version & unofficial companion disclaimer
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -356,34 +381,79 @@ fun CharmeraSettingsSheet(
 
   if (cleanupState is CameraCleanupUiState.ConfirmReady) {
     val plan = cleanupState.plan
-    val count = plan.syncedItems.size
-    val sizeLabel = formatCleanupBytes(plan.reclaimableBytes)
-    val unsyncedNote = if (plan.unsyncedCount > 0) {
-      " ${plan.unsyncedCount} unsynced kept."
-    } else {
-      ""
-    }
+    var deleteAll by remember(plan) { mutableStateOf(false) }
+    val targetCount = if (deleteAll) plan.allItems.size else plan.syncedItems.size
+    val targetSizeLabel = formatCleanupBytes(if (deleteAll) plan.allBytes else plan.reclaimableBytes)
+
     AlertDialog(
       onDismissRequest = onDismissCleanUp,
       title = {
         Text(
-          text = "Clean up Charmera?",
+          text = "Clean up space?",
           style = CharmeraTheme.type.title,
         )
       },
       text = {
-        val fileLabel = if (count == 1) "synced file" else "synced files"
-        Text(
-          text = "Remove $count $fileLabel ($sizeLabel) from Charmera? Phone copies aren't affected.$unsyncedNote",
-          style = CharmeraTheme.type.body,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md)) {
+          val message = when {
+            deleteAll && plan.unsyncedCount > 0 -> {
+              "Deletes all ${plan.allItems.size} photos and videos ($targetSizeLabel) from Charmera, including ${plan.unsyncedCount} unsynced."
+            }
+            deleteAll -> {
+              "Deletes all ${plan.allItems.size} synced photos and videos ($targetSizeLabel) from Charmera. Phone copies aren't affected."
+            }
+            plan.syncedItems.isNotEmpty() -> {
+              "Deletes only synced photos and videos (${plan.syncedItems.size}, $targetSizeLabel) from Charmera. Phone copies aren't affected."
+            }
+            else -> {
+              "Only synced photos and videos are deleted by default (0 found). Check below to delete all files on Charmera."
+            }
+          }
+          Text(
+            text = message,
+            style = CharmeraTheme.type.body,
+            color = colors.inkPrimary,
+          )
+
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = CharmeraSpacing.Xl * 2)
+              .clip(CharmeraShapes.Input)
+              .clickable(role = Role.Checkbox) {
+                deleteAll = !deleteAll
+              }
+              .padding(vertical = CharmeraSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+          ) {
+            Checkbox(
+              checked = deleteAll,
+              onCheckedChange = null,
+              colors = CheckboxDefaults.colors(
+                checkedColor = colors.accent,
+                uncheckedColor = colors.inkSecondary,
+                checkmarkColor = colors.accentContent,
+              ),
+            )
+            Text(
+              text = "Delete all photos and videos",
+              style = CharmeraTheme.type.body,
+              color = colors.inkPrimary,
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
       },
       confirmButton = {
-        TextButton(onClick = onConfirmCleanUp) {
+        TextButton(
+          onClick = { onConfirmCleanUp(deleteAll) },
+          enabled = targetCount > 0,
+        ) {
           Text(
-            text = "Delete ($count)",
+            text = if (targetCount > 0) "Delete ($targetCount)" else "Delete",
             style = CharmeraTheme.type.label,
-            color = colors.statusError,
+            color = if (targetCount > 0) colors.statusError else colors.inkSecondary,
           )
         }
       },
@@ -392,6 +462,7 @@ fun CharmeraSettingsSheet(
           Text(
             text = "Cancel",
             style = CharmeraTheme.type.label,
+            color = colors.inkPrimary,
           )
         }
       },

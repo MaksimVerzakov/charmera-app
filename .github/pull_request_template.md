@@ -1,8 +1,6 @@
 ## Summary
 <!-- Concise description of what this PR changes and why -->
 
-- **Linear Issue:** `TES-XX`
-
 ## Before / After Screenshots *(Required for any UI change)*
 <!-- Capture with `android preview render` or `adb screencap`, upload via `node scripts/upload-pr-screenshots.mjs <pr-number> ...`, and embed below -->
 | Screen | Before (`main`) | After (PR) |

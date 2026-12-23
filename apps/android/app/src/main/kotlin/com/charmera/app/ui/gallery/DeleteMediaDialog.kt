@@ -98,6 +98,7 @@ fun DeleteMediaDialog(
         Text(
           text = "Cancel",
           style = CharmeraTheme.type.label,
+          color = colors.inkPrimary,
         )
       }
     },
