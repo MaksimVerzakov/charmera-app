@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class AppUiPrefs(
   val selectedEdition: BlindBoxEdition = BlindBoxEdition.FLING_1987,
+  val deleteFromCharmeraByDefault: Boolean = false,
 )
 
 class AppPreferences private constructor(
@@ -22,16 +23,26 @@ class AppPreferences private constructor(
     _uiPrefs.value = readCurrent()
   }
 
+  fun setDeleteFromCharmeraByDefault(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_DELETE_FROM_CHARMERA, enabled).apply()
+    _uiPrefs.value = readCurrent()
+  }
+
   private fun readCurrent(): AppUiPrefs {
     val savedKey = prefs.getString(KEY_EDITION, null)
     val edition = BlindBoxEdition.entries.firstOrNull { it.tokenKey == savedKey }
       ?: BlindBoxEdition.FLING_1987
-    return AppUiPrefs(selectedEdition = edition)
+    val deleteFromCamera = prefs.getBoolean(KEY_DELETE_FROM_CHARMERA, false)
+    return AppUiPrefs(
+      selectedEdition = edition,
+      deleteFromCharmeraByDefault = deleteFromCamera,
+    )
   }
 
   companion object {
     private const val PREFS_NAME = "charmera_app_ui_prefs"
     private const val KEY_EDITION = "blind_box_edition_key"
+    private const val KEY_DELETE_FROM_CHARMERA = "delete_from_charmera_by_default"
 
     @Volatile
     private var instance: AppPreferences? = null

@@ -219,36 +219,79 @@ class PhoneGalleryViewModel(
     _uiState.update { it.copy(cleanupState = CameraCleanupUiState.Idle) }
   }
 
-  fun onMediaDeletedInApp(item: PhoneMediaItem) {
+  fun onMediaDeletedInApp(
+    items: List<PhoneMediaItem>,
+    alsoDeleteFromCharmera: Boolean,
+  ) {
+    if (items.isEmpty()) return
     viewModelScope.launch {
-      syncLedger.recordInAppDeletion(
-        savedUri = item.contentUriString,
-        displayName = item.displayName,
-        type = item.type,
-        capturedEpochMs = item.capturedEpochMs,
-      )
+      for (item in items) {
+        syncLedger.recordInAppDeletion(
+          savedUri = item.contentUriString,
+          displayName = item.displayName,
+          type = item.type,
+          capturedEpochMs = item.capturedEpochMs,
+        )
+        if (alsoDeleteFromCharmera) {
+          syncLedger.enqueueCameraDelete(
+            savedUri = item.contentUriString,
+            displayName = item.displayName,
+            type = item.type,
+            capturedEpochMs = item.capturedEpochMs,
+          )
+        }
+      }
+      val deletedIds = items.mapTo(HashSet()) { it.id }
       _uiState.update { state ->
-        state.copy(allMedia = state.allMedia.filterNot { it.id == item.id })
+        state.copy(allMedia = state.allMedia.filterNot { it.id in deletedIds })
       }
       refreshPhoneGallery()
+
+      if (alsoDeleteFromCharmera) {
+        if (usbSession.hasActiveSession) {
+          val deletedOnCamera = drainPendingCameraDeletesInternal()
+          val msg = if (deletedOnCamera > 0) {
+            "Deleted from phone & Charmera ($deletedOnCamera removed from card)."
+          } else {
+            "Deleted from phone."
+          }
+          _uiState.update { it.copy(statusBannerMessage = msg) }
+        } else {
+          _uiState.update {
+            it.copy(statusBannerMessage = "Deleted from phone · Queued to delete from Charmera on next connect.")
+          }
+        }
+      }
     }
   }
 
   fun deleteMediaLegacy(
-    item: PhoneMediaItem,
+    items: List<PhoneMediaItem>,
+    alsoDeleteFromCharmera: Boolean,
     onDeleted: () -> Unit,
   ) {
+    if (items.isEmpty()) return
     viewModelScope.launch {
-      val deleted = repository.deleteMediaLegacy(item.contentUriString)
-      if (deleted) {
-        onMediaDeletedInApp(item)
+      val succeeded = items.filter { repository.deleteMediaLegacy(it.contentUriString) }
+      if (succeeded.isNotEmpty()) {
+        onMediaDeletedInApp(succeeded, alsoDeleteFromCharmera)
         onDeleted()
       } else {
         _uiState.update {
-          it.copy(errorMessage = "Unable to delete ${item.displayName}.")
+          it.copy(errorMessage = "Unable to delete selected media.")
         }
       }
     }
+  }
+
+  private suspend fun drainPendingCameraDeletesInternal(): Int {
+    val pending = syncLedger.getPendingCameraDeletes()
+    if (pending.isEmpty()) return 0
+    val result = usbSession.executeTargetedDeletes(pending).getOrNull() ?: return 0
+    if (result.completedTargetIds.isNotEmpty()) {
+      syncLedger.removePendingCameraDeletes(result.completedTargetIds)
+    }
+    return result.deletedCount
   }
 
   private fun observePhoneFolderChanges() {
@@ -325,14 +368,20 @@ class PhoneGalleryViewModel(
       val result = usbSession.mountAndScanReadOnly(device)
       result.fold(
         onSuccess = { (label, _) ->
+          val queuedDeleted = drainPendingCameraDeletesInternal()
           _uiState.update {
             it.copy(
               isMountingCamera = false,
               isCameraMounted = true,
               cameraLabel = label,
+              statusBannerMessage = if (queuedDeleted > 0) {
+                "Removed $queuedDeleted queued item(s) from Charmera."
+              } else {
+                it.statusBannerMessage
+              },
             )
           }
-          // Automatically sync new photos and videos into DCIM/Charmera immediately on connect.
+          // Automatically sync new photos and videos into Pictures/Charmera & Movies/Charmera on connect.
           CharmeraAutoSyncWorker.enqueue(getApplication())
         },
         onFailure = { err ->
