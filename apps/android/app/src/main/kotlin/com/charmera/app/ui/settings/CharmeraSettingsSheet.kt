@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +59,7 @@ import com.charmera.core.fat32.Fat32StorageStats
  * 1. Select your Charmera (interactive 3D tilt render + bottom visual previews)
  * 2. Unified Charmera connection, storage usage bar, and subtle Sync / Clean up space actions
  *    (cleanup actions only appear while Charmera is connected)
- * 3. App version footer
+ * 3. Privacy policy link and app version footer
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +83,12 @@ fun CharmeraSettingsSheet(
   val colors = CharmeraTheme.colors
   val canSyncNow = isDeviceConnected || syncState.hasConnectedCamera
   val isCleanupBusy = cleanupState is CameraCleanupUiState.Scanning || cleanupState is CameraCleanupUiState.Cleaning
+  var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
+
+  if (showPrivacyPolicy) {
+    PrivacyPolicyScreen(onBack = { showPrivacyPolicy = false }, modifier = modifier)
+    return
+  }
 
   Surface(
     modifier = modifier.fillMaxSize(),
@@ -348,7 +355,7 @@ fun CharmeraSettingsSheet(
         Spacer(modifier = Modifier.weight(1f))
       }
 
-      // 3. App version & unofficial companion disclaimer
+      // 3. Privacy policy, app version & unofficial companion disclaimer
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -356,6 +363,13 @@ fun CharmeraSettingsSheet(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
       ) {
+        TextButton(onClick = { showPrivacyPolicy = true }) {
+          Text(
+            text = "Privacy policy",
+            style = CharmeraTheme.type.label,
+            color = colors.inkPrimary,
+          )
+        }
         Text(
           text = "Version $appVersionName",
           style = CharmeraTheme.type.monoMeta,
