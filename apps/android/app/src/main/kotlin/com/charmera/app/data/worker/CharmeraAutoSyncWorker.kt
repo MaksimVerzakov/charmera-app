@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.hardware.usb.UsbManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -94,17 +93,15 @@ class CharmeraAutoSyncWorker(
   }
 
   private fun ensureNotificationChannel() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val mgr = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-      val channel = NotificationChannel(
-        CHANNEL_ID,
-        "Charmera Sync",
-        NotificationManager.IMPORTANCE_LOW,
-      ).apply {
-        description = "Progress while importing photos and videos from Charmera."
-      }
-      mgr.createNotificationChannel(channel)
+    val mgr = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    val channel = NotificationChannel(
+      CHANNEL_ID,
+      "Charmera Sync",
+      NotificationManager.IMPORTANCE_LOW,
+    ).apply {
+      description = "Progress while importing photos and videos from Charmera."
     }
+    mgr.createNotificationChannel(channel)
   }
 
   private fun buildForegroundInfo(text: String, done: Int, total: Int): ForegroundInfo {
@@ -117,15 +114,11 @@ class CharmeraAutoSyncWorker(
       .setProgress(total.coerceAtLeast(1), done.coerceAtLeast(0), total <= 0)
       .build()
 
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      ForegroundInfo(
-        NOTIFICATION_ID,
-        notification,
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-      )
-    } else {
-      ForegroundInfo(NOTIFICATION_ID, notification)
-    }
+    return ForegroundInfo(
+      NOTIFICATION_ID,
+      notification,
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+    )
   }
 
   companion object {

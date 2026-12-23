@@ -2,9 +2,6 @@ package com.charmera.app.data.media
 
 import android.content.ContentValues
 import android.content.Context
-import android.media.MediaScannerConnection
-import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.charmera.app.data.sync.VideoImporter
@@ -15,7 +12,6 @@ import com.charmera.core.model.MediaType
 import com.charmera.core.scanner.CameraPathPolicy
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -78,24 +74,14 @@ class MediaStoreVideoImporter(
 
       ensureActive()
 
-      val commitResult = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        writeViaMediaStoreQ(
-          displayName = outputDisplayName,
-          tempMp4 = tempMp4,
-          shotEpochMs = shotEpochMs,
-          shotEpochSec = shotEpochSec,
-          resolvedDate = resolvedDate,
-          durationMs = transcoded.durationMs,
-        )
-      } else {
-        writeLegacyMoviesDir(
-          displayName = outputDisplayName,
-          tempMp4 = tempMp4,
-          shotEpochMs = shotEpochMs,
-          resolvedDate = resolvedDate,
-          durationMs = transcoded.durationMs,
-        )
-      }
+      val commitResult = writeToMediaStore(
+        displayName = outputDisplayName,
+        tempMp4 = tempMp4,
+        shotEpochMs = shotEpochMs,
+        shotEpochSec = shotEpochSec,
+        resolvedDate = resolvedDate,
+        durationMs = transcoded.durationMs,
+      )
 
       onProgress(1.0f)
       commitResult
@@ -105,7 +91,7 @@ class MediaStoreVideoImporter(
     }
   }
 
-  private fun writeViaMediaStoreQ(
+  private fun writeToMediaStore(
     displayName: String,
     tempMp4: File,
     shotEpochMs: Long,
@@ -151,49 +137,6 @@ class MediaStoreVideoImporter(
       // SECURITY.md §5: Delete unfinished pending MediaStore row on error or disconnect.
       runCatching { resolver.delete(insertedUri, null, null) }
       VideoImportResult.Failed(t.message ?: "Interrupted while saving '$displayName'.")
-    }
-  }
-
-  @Suppress("DEPRECATION")
-  private fun writeLegacyMoviesDir(
-    displayName: String,
-    tempMp4: File,
-    shotEpochMs: Long,
-    resolvedDate: ResolvedCaptureDate,
-    durationMs: Long,
-  ): VideoImportResult {
-    val dir = File(
-      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-      ALBUM_FOLDER,
-    ).apply { mkdirs() }
-    val pendingFile = File(dir, ".pending_$displayName")
-    val finalFile = File(dir, displayName)
-
-    return try {
-      FileOutputStream(pendingFile).use { out ->
-        FileInputStream(tempMp4).use { input ->
-          input.copyTo(out, bufferSize = 64 * 1024)
-        }
-        out.flush()
-      }
-      pendingFile.setLastModified(shotEpochMs)
-      if (!pendingFile.renameTo(finalFile)) {
-        pendingFile.copyTo(finalFile, overwrite = true)
-        pendingFile.delete()
-      }
-      finalFile.setLastModified(shotEpochMs)
-      MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), arrayOf("video/mp4"), null)
-
-      check(finalFile.length() == tempMp4.length()) { "Saved copy of '$displayName' is incomplete." }
-      VideoImportResult.Saved(
-        savedUri = Uri.fromFile(finalFile).toString(),
-        outputFileName = displayName,
-        resolvedDate = resolvedDate,
-        durationMs = durationMs,
-      )
-    } catch (t: Throwable) {
-      runCatching { pendingFile.delete() }
-      VideoImportResult.Failed(t.message ?: "Failed saving '$displayName'.")
     }
   }
 

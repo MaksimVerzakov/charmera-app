@@ -54,7 +54,7 @@ android {
   compileSdk = 36
   defaultConfig {
     applicationId = "com.charmera.app"
-    minSdk = 26
+    minSdk = 29
     targetSdk = 36
     versionCode = resolvedVersionCode
     versionName = resolvedVersionName

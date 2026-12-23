@@ -2,7 +2,7 @@
 
 Native **Kotlin + Jetpack Compose + Material 3** companion app for the Kodak Charmera keychain digital camera.
 
-- **Status:** Active v1.0 target (`minSdk 26`, `targetSdk 36`, `compileSdk 36`).
+- **Status:** Active v1.0 target (`minSdk 29`, `targetSdk 36`, `compileSdk 36`).
 - **Offline-First:** Declares zero `INTERNET` permission (enforced by `SecurityGuardrailTest`).
 - **Design System:** Mapped 1:1 from [`../../packages/design-tokens/tokens.json`](../../packages/design-tokens/tokens.json) and enforced by `DesignSystemGuardrailTest`.
 

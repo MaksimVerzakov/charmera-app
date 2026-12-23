@@ -2,9 +2,7 @@ package com.charmera.app.data.media
 
 import android.content.ContentValues
 import android.content.Context
-import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.charmera.app.data.sync.PhotoImporter
@@ -18,7 +16,6 @@ import com.charmera.core.model.MediaType
 import com.charmera.core.scanner.CameraPathPolicy
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -83,25 +80,16 @@ class MediaStorePhotoImporter(
     val shotEpochMs = repaired.inspection.resolvedDate.epochMillis
     val shotEpochSec = (shotEpochMs / 1000L).coerceAtLeast(0L)
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      writeViaMediaStoreQ(
-        displayName = safeName,
-        jpegBytes = repaired.repairedBytes,
-        shotEpochMs = shotEpochMs,
-        shotEpochSec = shotEpochSec,
-        inspection = repaired.inspection,
-      )
-    } else {
-      writeLegacyPicturesDir(
-        displayName = safeName,
-        jpegBytes = repaired.repairedBytes,
-        shotEpochMs = shotEpochMs,
-        inspection = repaired.inspection,
-      )
-    }
+    writeToMediaStore(
+      displayName = safeName,
+      jpegBytes = repaired.repairedBytes,
+      shotEpochMs = shotEpochMs,
+      shotEpochSec = shotEpochSec,
+      inspection = repaired.inspection,
+    )
   }
 
-  private fun writeViaMediaStoreQ(
+  private fun writeToMediaStore(
     displayName: String,
     jpegBytes: ByteArray,
     shotEpochMs: Long,
@@ -142,44 +130,6 @@ class MediaStorePhotoImporter(
       // SECURITY.md §5: Always remove unfinished pending MediaStore row on failure or cancellation.
       runCatching { resolver.delete(insertedUri, null, null) }
       PhotoImportResult.Failed(t.message ?: "Interrupted while saving '$displayName'.")
-    }
-  }
-
-  @Suppress("DEPRECATION")
-  private fun writeLegacyPicturesDir(
-    displayName: String,
-    jpegBytes: ByteArray,
-    shotEpochMs: Long,
-    inspection: JpegExifInspection,
-  ): PhotoImportResult {
-    val dir = File(
-      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-      ALBUM_FOLDER,
-    ).apply { mkdirs() }
-
-    val tmpFile = File(dir, ".pending_$displayName")
-    val finalFile = File(dir, displayName)
-
-    return try {
-      FileOutputStream(tmpFile).use { out ->
-        out.write(jpegBytes)
-        out.flush()
-      }
-      tmpFile.setLastModified(shotEpochMs)
-      if (!tmpFile.renameTo(finalFile)) {
-        tmpFile.copyTo(finalFile, overwrite = true)
-        tmpFile.delete()
-      }
-      finalFile.setLastModified(shotEpochMs)
-      MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), arrayOf("image/jpeg"), null)
-      check(finalFile.length() == jpegBytes.size.toLong()) { "Saved copy of '$displayName' is incomplete." }
-      PhotoImportResult.Saved(
-        savedUri = Uri.fromFile(finalFile).toString(),
-        inspection = inspection,
-      )
-    } catch (t: Throwable) {
-      runCatching { tmpFile.delete() }
-      PhotoImportResult.Failed(t.message ?: "Failed saving '$displayName'.")
     }
   }
 
