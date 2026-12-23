@@ -53,9 +53,11 @@ class OneWaySyncEngine(
   private val videoImporter = MediaStoreVideoImporter(context)
 
   suspend fun computeFingerprint(item: CameraMediaItem): String? = withContext(Dispatchers.IO) {
-    UriByteSource.openReadOnly(context, item.uriString)?.use { source ->
-      ContentFingerprinter.fingerprint(source)
-    }
+    runCatching {
+      UriByteSource.openReadOnly(context, item.uriString)?.use { source ->
+        ContentFingerprinter.fingerprint(source)
+      }
+    }.getOrNull()
   }
 
   suspend fun syncItemsOneWay(

@@ -18,11 +18,8 @@ import java.io.IOException
  * `SYNCHRONIZE CACHE (10)` (`0x35`) are invoked exclusively by user-confirmed cleanup of
  * already-synced FAT32 files and refuse LBA 0 (MBR) writes.
  */
-class UsbMassStorageBlockDevice private constructor(
-  private val connection: UsbDeviceConnection,
-  private val usbInterface: UsbInterface,
-  private val bulkIn: UsbEndpoint,
-  private val bulkOut: UsbEndpoint,
+class UsbMassStorageBlockDevice internal constructor(
+  private val link: UsbBulkLink,
   override val blockSizeBytes: Int,
   override val blockCount: Long,
   val inquiryLabel: String,
@@ -58,15 +55,15 @@ class UsbMassStorageBlockDevice private constructor(
       writeBe32(cdb, 2, currentLba)
       writeBe16(cdb, 7, chunkBlocks)
 
-      val bytesRead = executeScsiReadWithRetry(
+      executeScsiReadWithRetry(
         cdb = cdb,
         dest = dest,
         destOffset = currentOffset,
         expectedBytes = chunkBytes,
       )
-      totalRead += bytesRead
+      totalRead += chunkBytes
       currentLba += chunkBlocks.toLong()
-      currentOffset += bytesRead
+      currentOffset += chunkBytes
       remainingBlocks -= chunkBlocks
     }
 
@@ -136,7 +133,7 @@ class UsbMassStorageBlockDevice private constructor(
       } catch (t: Throwable) {
         lastErr = t
         if (attempt == 0) {
-          performBotResetRecovery()
+          link.resetRecovery()
         }
       }
     }
@@ -152,7 +149,7 @@ class UsbMassStorageBlockDevice private constructor(
     val tag = ++tagCounter
     val cbw = buildCbw(tag = tag, dataLength = totalBytes, directionIn = false, cdb = cdb)
 
-    val sentCbw = connection.bulkTransfer(bulkOut, cbw, cbw.size, USB_TIMEOUT_MS)
+    val sentCbw = link.send(cbw, cbw.size)
     if (sentCbw != cbw.size) {
       throw IOException("USB write CBW send failed ($sentCbw/${cbw.size})")
     }
@@ -163,9 +160,9 @@ class UsbMassStorageBlockDevice private constructor(
       while (written < totalBytes) {
         val toSend = (totalBytes - written).coerceAtMost(chunkBuf.size)
         src.copyInto(chunkBuf, destinationOffset = 0, startIndex = srcOffset + written, endIndex = srcOffset + written + toSend)
-        val n = connection.bulkTransfer(bulkOut, chunkBuf, toSend, USB_TIMEOUT_MS)
+        val n = link.send(chunkBuf, toSend)
         if (n < 0) {
-          clearEndpointHalt(bulkOut)
+          link.clearSendHalt()
           throw IOException("USB bulk OUT write stalled at $written/$totalBytes")
         }
         if (n == 0) throw IOException("USB bulk OUT write returned 0 bytes")
@@ -176,7 +173,7 @@ class UsbMassStorageBlockDevice private constructor(
     val csw = readCsw(tag)
     val status = csw[12].toInt() and 0xFF
     if (status == CSW_STATUS_PHASE_ERROR) {
-      performBotResetRecovery()
+      link.resetRecovery()
       throw IOException("USB BOT write phase error")
     }
     if (status != CSW_STATUS_PASSED) {
@@ -189,15 +186,18 @@ class UsbMassStorageBlockDevice private constructor(
     dest: ByteArray,
     destOffset: Int,
     expectedBytes: Int,
-  ): Int {
+  ) {
     var lastErr: Throwable? = null
     for (attempt in 0 until 2) {
       try {
-        return executeScsiRead(cdb, dest, destOffset, expectedBytes)
+        val bytesRead = executeScsiRead(cdb, dest, destOffset, expectedBytes)
+        // The camera can report success after sending only part of the data.
+        if (bytesRead != expectedBytes) throw IOException("Short USB read ($bytesRead/$expectedBytes)")
+        return
       } catch (t: Throwable) {
         lastErr = t
         if (attempt == 0) {
-          performBotResetRecovery()
+          link.resetRecovery()
         }
       }
     }
@@ -213,7 +213,7 @@ class UsbMassStorageBlockDevice private constructor(
     val tag = ++tagCounter
     val cbw = buildCbw(tag = tag, dataLength = expectedBytes, directionIn = true, cdb = cdb)
 
-    val sent = connection.bulkTransfer(bulkOut, cbw, cbw.size, USB_TIMEOUT_MS)
+    val sent = link.send(cbw, cbw.size)
     if (sent != cbw.size) {
       throw IOException("USB CBW send failed ($sent/${cbw.size})")
     }
@@ -223,9 +223,9 @@ class UsbMassStorageBlockDevice private constructor(
       val transferBuf = ByteArray(expectedBytes.coerceAtMost(MAX_BULK_CHUNK_BYTES))
       while (totalRead < expectedBytes) {
         val toRead = (expectedBytes - totalRead).coerceAtMost(transferBuf.size)
-        val n = connection.bulkTransfer(bulkIn, transferBuf, toRead, USB_TIMEOUT_MS)
+        val n = link.receive(transferBuf, toRead)
         if (n < 0) {
-          clearEndpointHalt(bulkIn)
+          link.clearReceiveHalt()
           break
         }
         if (n == 0) break
@@ -237,7 +237,7 @@ class UsbMassStorageBlockDevice private constructor(
     val csw = readCsw(tag)
     val status = csw[12].toInt() and 0xFF
     if (status == CSW_STATUS_PHASE_ERROR) {
-      performBotResetRecovery()
+      link.resetRecovery()
       throw IOException("USB BOT phase error")
     }
     if (status != CSW_STATUS_PASSED) {
@@ -248,10 +248,10 @@ class UsbMassStorageBlockDevice private constructor(
 
   private fun readCsw(expectedTag: Int): ByteArray {
     val csw = ByteArray(13)
-    var n = connection.bulkTransfer(bulkIn, csw, csw.size, USB_TIMEOUT_MS)
+    var n = link.receive(csw, csw.size)
     if (n < 0) {
-      clearEndpointHalt(bulkIn)
-      n = connection.bulkTransfer(bulkIn, csw, csw.size, USB_TIMEOUT_MS)
+      link.clearReceiveHalt()
+      n = link.receive(csw, csw.size)
     }
     if (n != 13) {
       throw IOException("Short USB CSW response ($n/13)")
@@ -264,40 +264,11 @@ class UsbMassStorageBlockDevice private constructor(
     return csw
   }
 
-  private fun clearEndpointHalt(endpoint: UsbEndpoint) {
-    connection.controlTransfer(
-      0x02, // Host-to-device, Standard, Endpoint
-      0x01, // CLEAR_FEATURE
-      0x00, // ENDPOINT_HALT
-      endpoint.address,
-      null,
-      0,
-      USB_TIMEOUT_MS,
-    )
-  }
-
-  private fun performBotResetRecovery() {
-    runCatching {
-      connection.controlTransfer(
-        0x21, // Host-to-device, Class, Interface
-        0xFF, // Bulk-Only Mass Storage Reset
-        0,
-        usbInterface.id,
-        null,
-        0,
-        USB_TIMEOUT_MS,
-      )
-      clearEndpointHalt(bulkIn)
-      clearEndpointHalt(bulkOut)
-    }
-  }
-
   @Synchronized
   override fun close() {
     if (closed) return
     closed = true
-    runCatching { connection.releaseInterface(usbInterface) }
-    runCatching { connection.close() }
+    link.close()
   }
 
   private class ScsiCheckConditionException(message: String) : IOException(message)
@@ -320,7 +291,6 @@ class UsbMassStorageBlockDevice private constructor(
     private const val SCSI_OP_WRITE_10 = 0x2A
     private const val SCSI_OP_SYNCHRONIZE_CACHE_10 = 0x35
 
-    private const val USB_TIMEOUT_MS = 5_000
     private const val MAX_BLOCKS_PER_TRANSFER = 64 // 32 KB per SCSI READ(10) for Generalplus stability
     private const val MAX_WRITE_BLOCKS_PER_TRANSFER = 32 // 16 KB per SCSI WRITE(10)
     private const val MAX_BULK_CHUNK_BYTES = 16 * 1024
@@ -340,11 +310,9 @@ class UsbMassStorageBlockDevice private constructor(
         error("Unable to claim USB Mass Storage interface.")
       }
 
+      val link = AndroidUsbBulkLink(connection, usbInterface, bulkIn, bulkOut)
       val temp = UsbMassStorageBlockDevice(
-        connection = connection,
-        usbInterface = usbInterface,
-        bulkIn = bulkIn,
-        bulkOut = bulkOut,
+        link = link,
         blockSizeBytes = 512,
         blockCount = 1L,
         inquiryLabel = device.productName ?: "Charmera",
@@ -376,7 +344,7 @@ class UsbMassStorageBlockDevice private constructor(
             runCatching { temp.executeScsiRead(senseCdb, senseBuf, 0, 18) }
             Thread.sleep(150)
           } catch (_: IOException) {
-            temp.performBotResetRecovery()
+            link.resetRecovery()
             Thread.sleep(200)
           }
         }
@@ -387,8 +355,7 @@ class UsbMassStorageBlockDevice private constructor(
         // 3. READ CAPACITY (10) (8 bytes: lastLba BE32 + blockSize BE32)
         val capBuf = ByteArray(8)
         val capCdb = ByteArray(10).apply { this[0] = SCSI_OP_READ_CAPACITY_10.toByte() }
-        val capRead = temp.executeScsiReadWithRetry(capCdb, capBuf, 0, 8)
-        if (capRead < 8) error("Short READ CAPACITY response ($capRead bytes).")
+        temp.executeScsiReadWithRetry(capCdb, capBuf, 0, 8)
 
         val lastLba = readBe32Unsigned(capBuf, 0)
         val blockSize = readBe32Unsigned(capBuf, 4).toInt()
@@ -397,10 +364,7 @@ class UsbMassStorageBlockDevice private constructor(
         }
 
         UsbMassStorageBlockDevice(
-          connection = connection,
-          usbInterface = usbInterface,
-          bulkIn = bulkIn,
-          bulkOut = bulkOut,
+          link = link,
           blockSizeBytes = blockSize,
           blockCount = lastLba + 1L,
           inquiryLabel = productStr,
