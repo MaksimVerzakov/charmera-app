@@ -96,7 +96,7 @@ fun CharmeraBottomBar(
   )
 
   val activeThumbColor by animateColorAsState(
-    targetValue = colors.headerBg,
+    targetValue = colors.accent,
     animationSpec = tween(durationMillis = 220),
     label = "modeSwitchThumbColor",
   )
@@ -125,7 +125,7 @@ fun CharmeraBottomBar(
   ) {
     Surface(
       shape = CharmeraShapes.Pill,
-      color = colors.surfaceCanvas,
+      color = colors.surfaceFloating,
       shadowElevation = CharmeraElevation.Floating,
     ) {
       var accumulatedDrag by remember { mutableFloatStateOf(0f) }
@@ -174,7 +174,7 @@ fun CharmeraBottomBar(
           GalleryTab.entries.forEach { tab ->
             val isSelected = selectedTab == tab
             val contentColor by animateColorAsState(
-              targetValue = if (isSelected) colors.headerContent else colors.inkSecondary,
+              targetValue = if (isSelected) colors.accentContent else colors.inkSecondary,
               animationSpec = tween(durationMillis = 200),
               label = "modeSwitchIconTint",
             )

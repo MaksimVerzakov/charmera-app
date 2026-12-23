@@ -18,15 +18,12 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +32,7 @@ import com.charmera.app.ui.components.Charmera3dTurntablePicker
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraCard
 import com.charmera.app.ui.components.CharmeraPillButton
+import com.charmera.app.ui.components.CharmeraTopBar
 import com.charmera.app.ui.gallery.CameraCleanupUiState
 import com.charmera.app.ui.gallery.formatCleanupBytes
 import com.charmera.app.ui.sync.SyncUiState
@@ -51,7 +49,6 @@ import com.charmera.app.ui.theme.CharmeraTheme
  * 3. Clean up Charmera button (safely deletes ONLY already-synced files after confirmation)
  * 4. App version footer
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharmeraSettingsSheet(
   selectedEdition: BlindBoxEdition,
@@ -83,25 +80,14 @@ fun CharmeraSettingsSheet(
         .fillMaxSize()
         .navigationBarsPadding(),
     ) {
-      TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(
-          containerColor = colors.surfaceCanvas,
-          titleContentColor = colors.inkPrimary,
-          actionIconContentColor = colors.inkPrimary,
-        ),
-        title = {
-          Text(
-            text = "Settings",
-            style = CharmeraTheme.type.headline,
-            color = colors.inkPrimary,
-          )
-        },
+      CharmeraTopBar(
+        title = "Settings",
         actions = {
           IconButton(onClick = onClose) {
             Icon(
               imageVector = Icons.Outlined.Close,
               contentDescription = "Close settings",
-              tint = colors.inkPrimary,
+              tint = colors.headerContent,
             )
           }
         },
@@ -112,7 +98,7 @@ fun CharmeraSettingsSheet(
           .weight(1f)
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
+          .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Lg),
         verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
       ) {
         // 1. Select your Charmera (3D turntable stage + bottom visual previews)
@@ -193,13 +179,13 @@ fun CharmeraSettingsSheet(
                 LinearProgressIndicator(
                   progress = { syncState.progressFraction.coerceIn(0f, 1f) },
                   modifier = Modifier.fillMaxWidth(),
-                  color = colors.inkPrimary,
+                  color = colors.accent,
                   trackColor = colors.borderHairline,
                 )
               } else {
                 LinearProgressIndicator(
                   modifier = Modifier.fillMaxWidth(),
-                  color = colors.inkPrimary,
+                  color = colors.accent,
                   trackColor = colors.borderHairline,
                 )
               }
@@ -286,7 +272,7 @@ fun CharmeraSettingsSheet(
                 )
                 LinearProgressIndicator(
                   modifier = Modifier.fillMaxWidth(),
-                  color = colors.inkPrimary,
+                  color = colors.accent,
                   trackColor = colors.borderHairline,
                 )
               }
@@ -304,7 +290,7 @@ fun CharmeraSettingsSheet(
                 LinearProgressIndicator(
                   progress = { frac },
                   modifier = Modifier.fillMaxWidth(),
-                  color = colors.inkPrimary,
+                  color = colors.accent,
                   trackColor = colors.borderHairline,
                 )
               }

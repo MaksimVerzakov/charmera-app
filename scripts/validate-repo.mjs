@@ -79,9 +79,36 @@ if (fs.existsSync(tokensPath)) {
     const editions = tokens.color?.editions ?? {};
     const editionKeys = Object.keys(editions);
     check(editionKeys.length === 7, `Expected 7 blind-box editions in tokens.json, found ${editionKeys.length}`);
+    const editionColorFields = [
+      'headerBg',
+      'headerContent',
+      'surfaceCanvas',
+      'surfaceSpec',
+      'surfaceFloating',
+      'inkPrimary',
+      'inkSecondary',
+      'borderHairline',
+      'accent',
+      'accentContent',
+    ];
     for (const [key, ed] of Object.entries(editions)) {
-      check(hexRe.test(ed.headerBg), `Invalid hex color at color.editions.${key}.headerBg: ${ed.headerBg}`);
-      check(hexRe.test(ed.headerContent), `Invalid hex color at color.editions.${key}.headerContent: ${ed.headerContent}`);
+      check(typeof ed.isDark === 'boolean', `Missing boolean isDark on color.editions.${key}`);
+      check(typeof ed.followsSystem === 'boolean', `Missing boolean followsSystem on color.editions.${key}`);
+      for (const field of editionColorFields) {
+        check(
+          typeof ed[field] === 'string' && hexRe.test(ed[field]),
+          `Invalid hex color at color.editions.${key}.${field}: ${ed[field]}`
+        );
+      }
+      check(Array.isArray(ed.stripe), `Missing stripe array at color.editions.${key}.stripe`);
+      if (Array.isArray(ed.stripe)) {
+        for (const [idx, s] of ed.stripe.entries()) {
+          check(
+            typeof s === 'string' && hexRe.test(s),
+            `Invalid hex color at color.editions.${key}.stripe[${idx}]: ${s}`
+          );
+        }
+      }
     }
 
     // Validate typography roles

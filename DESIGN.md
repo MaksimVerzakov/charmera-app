@@ -57,18 +57,18 @@ Canonical source: [`packages/design-tokens/tokens.json`](./packages/design-token
 | `status.error` | `#C62828` | Error text, destructive actions, failed transfer badge (WCAG AA on light & `status.errorBg`) |
 | `status.errorBg` | `#FEE7E7` | Error banner background |
 
-### Colorway Accent Themes (Milestone 8)
-Optional user-selectable accent themes overriding only `brand.headerBg` and `brand.headerContent` while keeping all semantic ink/surface/status tokens intact:
+### Colorway Full-App Themes (1987 Charmera Editions)
+Every Charmera edition drives the full app palette (top bar, subtle `3dp` 1987 shell stripe, canvas tint, card panels, floating pills, ink, borders, interactive accents, and live-animated Settings sheet). `edition.secretClear` (Frosted / Transparent) adapts transparently to the Android device's current light/dark system theme (and Material You dynamic color on Android 12+):
 
-| Edition Token | Display Name | Header Fill | Header Ink |
-| :--- | :--- | :--- | :--- |
-| `edition.fling1987` (Default) | Amber | `#FFB700` | `#1A1A1A` |
-| `edition.redWordmark` | Crimson | `#E30613` | `#FFFFFF` |
-| `edition.blackRainbow` | Midnight | `#1A1A1A` | `#FFFFFF` |
-| `edition.retroBlue` | Cobalt | `#1E64C8` | `#FFFFFF` |
-| `edition.classicGray` | Silver | `#D9D9D9` | `#1A1A1A` |
-| `edition.creamGeometric` | Warm Cream | `#F5EFE0` | `#1A1A1A` |
-| `edition.secretClear` | Frosted | `#E8EDF2` | `#1A1A1A` |
+| Edition Token | Display Name | Mode | Header Fill / Ink | Canvas / Card | Accent Fill / Ink |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `edition.fling1987` (Default) | Amber | Light | `#FFB700` / `#1A1A1A` | `#FFFDF7` / `#F8F1DE` | `#FFB700` / `#1A1A1A` |
+| `edition.redWordmark` | Crimson | Light | `#E30613` / `#FFFFFF` | `#FFF9F9` / `#FBEBEC` | `#E30613` / `#FFFFFF` |
+| `edition.blackRainbow` | Midnight | Dark | `#121216` / `#F5F6FA` | `#0E0E12` / `#1B1C24` | `#FFB700` / `#121216` |
+| `edition.retroBlue` | Cobalt | Light | `#1E64C8` / `#FFFFFF` | `#F6F9FF` / `#E6EFFC` | `#1E64C8` / `#FFFFFF` |
+| `edition.classicGray` | Silver | Light | `#D9D9D9` / `#1A1A1A` | `#F7F7F8` / `#EAECEF` | `#C9185B` / `#FFFFFF` |
+| `edition.creamGeometric` | Warm Cream | Light | `#F5EFE0` / `#1A1A1A` | `#FBF8F1` / `#EFE7D6` | `#1E64C8` / `#FFFFFF` |
+| `edition.secretClear` | Frosted | System Light/Dark | Device system (fallback `#F3EDF7` / `#1D1B20`) | Device system (fallback `#FEF7FF` / `#ECE6F0`) | Device system (fallback `#6750A4` / `#FFFFFF`) |
 
 ---
 
