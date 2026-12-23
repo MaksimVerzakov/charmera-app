@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import com.charmera.app.R
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
+import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 
@@ -34,7 +35,7 @@ fun CharmeraDeviceIcon(
   contentDescriptionText: String? = null,
 ) {
   val colors = CharmeraTheme.colors
-  val badgeSize = CharmeraSpacing.Xxl + CharmeraSpacing.Sm // 40dp visual circle inside 48dp IconButton
+  val badgeSize = CharmeraSizes.DeviceBadge
   val resolvedDescription = contentDescriptionText ?: if (isConnected) {
     "Open Charmera settings, camera connected"
   } else {

@@ -120,3 +120,17 @@ object CharmeraBorders {
   val Hairline = 1.dp
   val Emphasis = 2.dp
 }
+
+object CharmeraElevation {
+  val None = 0.dp
+  val Floating = 8.dp
+}
+
+object CharmeraSizes {
+  val GridGap = 2.dp
+  val IconMd = 20.dp
+  val IconLg = 24.dp
+  val DeviceBadge = 40.dp
+  val TouchTargetMin = 48.dp
+  val BottomBarClearance = 112.dp
+}

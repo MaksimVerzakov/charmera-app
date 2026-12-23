@@ -443,8 +443,9 @@ fun CharmeraSettingsSheet(
         )
       },
       text = {
+        val fileLabel = if (count == 1) "synced file" else "synced files"
         Text(
-          text = "Remove $count synced files ($sizeLabel) from Charmera? Phone copies aren't affected.$unsyncedNote",
+          text = "Remove $count $fileLabel ($sizeLabel) from Charmera? Phone copies aren't affected.$unsyncedNote",
           style = CharmeraTheme.type.body,
         )
       },

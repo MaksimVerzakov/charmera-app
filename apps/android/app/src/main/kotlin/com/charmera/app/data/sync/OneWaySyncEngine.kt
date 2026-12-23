@@ -98,7 +98,8 @@ class OneWaySyncEngine(
     )
 
     if (plan.toImport.isEmpty()) {
-      val msg = "Up to date · ${plan.alreadySyncedCount} item(s) already synced"
+      val itemLabel = if (plan.alreadySyncedCount == 1) "item" else "items"
+      val msg = "Up to date · ${plan.alreadySyncedCount} $itemLabel already synced"
       prefs.recordLastSync(System.currentTimeMillis(), msg)
       return@withContext SyncRunReport(
         importedPhotos = 0,
@@ -182,8 +183,8 @@ class OneWaySyncEngine(
 
     val summary = buildString {
       val parts = buildList {
-        if (importedPhotos > 0) add("$importedPhotos photo(s)")
-        if (importedVideos > 0) add("$importedVideos MP4 video(s)")
+        if (importedPhotos > 0) add(if (importedPhotos == 1) "1 photo" else "$importedPhotos photos")
+        if (importedVideos > 0) add(if (importedVideos == 1) "1 video" else "$importedVideos videos")
       }
       if (parts.isNotEmpty()) {
         append("Synced ${parts.joinToString(" & ")}")

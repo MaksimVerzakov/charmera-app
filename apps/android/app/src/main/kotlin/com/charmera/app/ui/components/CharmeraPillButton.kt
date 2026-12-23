@@ -9,7 +9,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.charmera.app.ui.theme.CharmeraBorders
+import com.charmera.app.ui.theme.CharmeraElevation
 import com.charmera.app.ui.theme.CharmeraShapes
+import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 
@@ -46,7 +48,7 @@ fun CharmeraPillButton(
 
   Button(
     onClick = onClick,
-    modifier = modifier.defaultMinSize(minHeight = CharmeraSpacing.Xxl + CharmeraSpacing.Lg),
+    modifier = modifier.defaultMinSize(minHeight = CharmeraSizes.TouchTargetMin),
     enabled = enabled,
     shape = CharmeraShapes.Pill,
     colors = ButtonDefaults.buttonColors(
@@ -57,8 +59,8 @@ fun CharmeraPillButton(
     ),
     border = border,
     elevation = ButtonDefaults.buttonElevation(
-      defaultElevation = CharmeraSpacing.Xs * 0,
-      pressedElevation = CharmeraSpacing.Xs * 0,
+      defaultElevation = CharmeraElevation.None,
+      pressedElevation = CharmeraElevation.None,
     ),
     contentPadding = PaddingValues(
       horizontal = CharmeraSpacing.Xl,

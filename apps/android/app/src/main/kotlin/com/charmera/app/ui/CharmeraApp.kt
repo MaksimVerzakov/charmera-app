@@ -697,7 +697,7 @@ fun SettingsSheetPreview() {
     ),
     syncState = SyncUiState(
       settings = SyncSettings(
-        lastSyncSummary = "Synced 6 photo(s) & 2 MP4 video(s)",
+        lastSyncSummary = "Synced 6 photos & 2 videos",
       ),
       hasConnectedCamera = true,
     ),
@@ -735,7 +735,7 @@ fun SettingsCleanupConfirmPreview() {
     ),
     syncState = SyncUiState(
       settings = SyncSettings(
-        lastSyncSummary = "Synced 8 photo(s) · 2 new on card",
+        lastSyncSummary = "Synced 8 photos · 2 new",
       ),
       hasConnectedCamera = true,
     ),
@@ -752,12 +752,12 @@ fun SettingsCleanupDonePreview() {
       isLoadingGallery = false,
       isCameraMounted = true,
       cleanupState = CameraCleanupUiState.Completed(
-        message = "Removed 8 synced file(s) (14.8 MB freed). Phone gallery untouched.",
+        message = "Removed 8 synced files (14.8 MB freed).",
       ),
     ),
     syncState = SyncUiState(
       settings = SyncSettings(
-        lastSyncSummary = "Synced 8 photo(s)",
+        lastSyncSummary = "Synced 8 photos",
       ),
       hasConnectedCamera = true,
     ),
