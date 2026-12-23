@@ -8,13 +8,15 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: semver-tag
-  cancel-in-progress: false
-
 jobs:
   tag-release:
     runs-on: ubuntu-latest
+    # Job-level so a long release build never holds up (or drops) tagging of later merges.
+    concurrency:
+      group: semver-tag
+      cancel-in-progress: false
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,6 +32,7 @@ jobs:
         run: node scripts/validate-repo.mjs
 
       - name: Compute and Push Next SemVer Tag
+        id: tag
         run: |
           LATEST_TAG=$(git tag -l "v[0-9]*.[0-9]*.[0-9]*" --sort=-v:refname | head -n 1)
           LAST_MSG=$(git log -1 --pretty=%B)
@@ -64,4 +67,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "v${NEXT_VER}" -m "Release v${NEXT_VER}"
           git push origin "v${NEXT_VER}"
+          echo "tag=v${NEXT_VER}" >> "$GITHUB_OUTPUT"
           echo "Tagged and pushed v${NEXT_VER}"
+
+  # GitHub does not start workflows from tags pushed with GITHUB_TOKEN, so call the
+  # Android release workflow directly instead of relying on its tag trigger.
+  android-release:
+    needs: tag-release
+    if: needs.tag-release.outputs.tag != ''
+    uses: ./.github/workflows/android-release.yml
+    with:
+      tag: ${{ needs.tag-release.outputs.tag }}
+    secrets: inherit

@@ -53,7 +53,7 @@ Artifacts produced:
 
 ## 3. Configure Automated GitHub Releases
 
-Every merge to `main` automatically creates a `vX.Y.Z` tag via `.github/workflows/release.yml`. To automatically attach signed `.aab`, `.apk`, and `mapping.txt` to GitHub Releases via `.github/workflows/android-release.yml`, add these four **Repository Secrets** in GitHub (**Settings → Secrets and variables → Actions**):
+Every merge to `main` automatically creates a `vX.Y.Z` tag via `.github/workflows/release.yml`, which then calls `.github/workflows/android-release.yml` to build that tag and publish a GitHub Release. To attach signed, installable `.aab` and `.apk` files, add these four **Repository Secrets** in GitHub (**Settings → Secrets and variables → Actions**):
 
 | Secret Name | Value |
 | --- | --- |
@@ -62,7 +62,7 @@ Every merge to `main` automatically creates a `vX.Y.Z` tag via `.github/workflow
 | `CHARMERA_KEY_ALIAS` | `charmera-upload` |
 | `CHARMERA_KEY_PASSWORD` | Your key password |
 
-*(If these secrets are not yet configured, the workflow still builds unsigned release artifacts to verify R8 shrinking and uploads them as a draft release.)*
+*(If these secrets are not yet configured, the workflow still builds unsigned release artifacts to verify R8 shrinking and uploads them as a draft release. Android refuses to install an unsigned APK.)*
 
 ---
 
