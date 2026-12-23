@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Enforces SECURITY.md §1, §2 & §3:
  * - Camera volume is strictly read-only during sync.
- * - Offline-first / zero telemetry: never declare INTERNET or ACCESS_NETWORK_STATE.
+ * - Offline-first / zero telemetry: never declare INTERNET ([MergedManifestTest] covers what libraries add).
  * - Least-privilege storage: never declare broad MANAGE_EXTERNAL_STORAGE.
  */
 class SecurityGuardrailTest {
@@ -27,7 +27,6 @@ class SecurityGuardrailTest {
     val manifest = File(findRepoRoot(), "apps/android/app/src/main/AndroidManifest.xml").readText()
     assertTrue("Manifest should declare an <application> block", manifest.contains("<application"))
     assertFalse("SECURITY.md §2 violation: android.permission.INTERNET is forbidden", manifest.contains("android.permission.INTERNET"))
-    assertFalse("SECURITY.md §2 violation: ACCESS_NETWORK_STATE is forbidden", manifest.contains("ACCESS_NETWORK_STATE"))
     assertFalse("SECURITY.md §3 violation: MANAGE_EXTERNAL_STORAGE is forbidden", manifest.contains("MANAGE_EXTERNAL_STORAGE"))
   }
 
