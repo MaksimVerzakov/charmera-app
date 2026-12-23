@@ -12,7 +12,7 @@ androidxTestEspresso = "3.6.1"
 coroutines = "1.11.0"
 junit = "4.13.2"
 kotlin = "2.5.0"
-kotlinxDatetime = "0.9.0"
+kotlinxDatetime = "0.9.1"
 kotlinxSerializationJson = "1.13.0"
 robolectric = "4.18.1"
 
