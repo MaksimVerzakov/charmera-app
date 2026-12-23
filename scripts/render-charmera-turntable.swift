@@ -280,81 +280,63 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
   switch style {
   case .fling1987:
     // Top-center subtle red + ink header matching reference placement
-    drawHeaderWordmark(in: ctx, x: 278, y: 36, primaryHex: "#D91C22", secondaryHex: "#1A1A1A", size: 34)
-    drawText(in: ctx, "MINI DIGITAL CAMERA", at: CGPoint(x: 280, y: 80), size: 17, weight: .bold, hex: "#3A3320", alpha: 0.82, kern: 1.6)
+    drawHeaderWordmark(in: ctx, x: 278, y: 42, primaryHex: "#D91C22", secondaryHex: "#1A1A1A", size: 34)
+    drawText(in: ctx, "MINI DIGITAL CAMERA", at: CGPoint(x: 280, y: 86), size: 17, weight: .bold, hex: "#3A3320", alpha: 0.82, kern: 1.6)
 
-    // Iconic lower 1987 dark-to-sunset framed graphic panel
-    let panelRect = CGRect(x: 56, y: 150, width: 1048, height: 294)
-    ctx.saveGState()
-    let panelPath = CGPath(roundedRect: panelRect, cornerWidth: 16, cornerHeight: 16, transform: nil)
-    ctx.addPath(panelPath)
-    ctx.clip()
-
-    // Base dark charcoal top of panel
-    ctx.setFillColor(cgColor("#1E2028"))
-    ctx.fill(panelRect)
-
-    // Retro 1987 horizontal sunset bands across the lower two-thirds of the panel
+    // Iconic lower 1987 dark-to-sunset framed graphic panel (cleanly below viewfinder bottom ~169px)
+    // Two black-outlined dark/sunset regions separated by a seamless open yellow '<' chevron
+    let panelRect = CGRect(x: 56, y: 182, width: 1048, height: 266)
     let bands: [(CGFloat, CGFloat, String)] = [
-      (254, 42, "#2A3E98"),
-      (296, 40, "#6E2E8C"),
-      (336, 38, "#C9243F"),
-      (374, 36, "#E85A24"),
-      (410, 36, "#F79E1B"),
+      (276, 34, "#2A46A8"),
+      (310, 34, "#6C3378"),
+      (344, 34, "#E32E3C"),
+      (378, 34, "#ED5D2B"),
+      (412, 38, "#F27920"),
     ]
-    for (by, bh, hex) in bands {
-      ctx.setFillColor(cgColor(hex))
-      ctx.fill(CGRect(x: panelRect.minX, y: by, width: panelRect.width, height: bh))
+
+    let leftPanel = CGMutablePath()
+    leftPanel.move(to: CGPoint(x: 72, y: 182))
+    leftPanel.addLine(to: CGPoint(x: 190, y: 182))
+    leftPanel.addLine(to: CGPoint(x: 88, y: 315))
+    leftPanel.addLine(to: CGPoint(x: 190, y: 448))
+    leftPanel.addLine(to: CGPoint(x: 72, y: 448))
+    leftPanel.addQuadCurve(to: CGPoint(x: 56, y: 432), control: CGPoint(x: 56, y: 448))
+    leftPanel.addLine(to: CGPoint(x: 56, y: 198))
+    leftPanel.addQuadCurve(to: CGPoint(x: 72, y: 182), control: CGPoint(x: 56, y: 182))
+    leftPanel.closeSubpath()
+
+    let rightPanel = CGMutablePath()
+    rightPanel.move(to: CGPoint(x: 254, y: 182))
+    rightPanel.addLine(to: CGPoint(x: 1088, y: 182))
+    rightPanel.addQuadCurve(to: CGPoint(x: 1104, y: 198), control: CGPoint(x: 1104, y: 182))
+    rightPanel.addLine(to: CGPoint(x: 1104, y: 432))
+    rightPanel.addQuadCurve(to: CGPoint(x: 1088, y: 448), control: CGPoint(x: 1104, y: 448))
+    rightPanel.addLine(to: CGPoint(x: 254, y: 448))
+    rightPanel.addLine(to: CGPoint(x: 122, y: 315))
+    rightPanel.closeSubpath()
+
+    func fillBandedRegion(_ region: CGPath) {
+      ctx.saveGState()
+      ctx.addPath(region)
+      ctx.clip()
+      ctx.setFillColor(cgColor("#22242C"))
+      ctx.fill(panelRect)
+      for (by, bh, hex) in bands {
+        ctx.setFillColor(cgColor(hex))
+        ctx.fill(CGRect(x: panelRect.minX, y: by, width: panelRect.width, height: bh))
+      }
+      ctx.restoreGState()
+      ctx.setStrokeColor(cgColor("#1A1A1A"))
+      ctx.setLineWidth(5)
+      ctx.addPath(region)
+      ctx.strokePath()
     }
 
-    // Signature left yellow geometric chevron arrow (Fling 1987 homage, trademark-safe)
-    ctx.setFillColor(cgColor("#FFB700"))
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: 56, y: 150))
-    ctx.addLine(to: CGPoint(x: 240, y: 150))
-    ctx.addLine(to: CGPoint(x: 112, y: 274))
-    ctx.addLine(to: CGPoint(x: 256, y: 444))
-    ctx.addLine(to: CGPoint(x: 56, y: 444))
-    ctx.closePath()
-    ctx.fillPath()
-
-    // Inner dark cutout triangle on left edge for sharp double-chevron look
-    ctx.setFillColor(cgColor("#1E2028"))
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: 56, y: 166))
-    ctx.addLine(to: CGPoint(x: 174, y: 166))
-    ctx.addLine(to: CGPoint(x: 76, y: 274))
-    ctx.addLine(to: CGPoint(x: 192, y: 428))
-    ctx.addLine(to: CGPoint(x: 56, y: 428))
-    ctx.closePath()
-    ctx.fillPath()
-
-    // Inner sunset stripes inside left dark triangle
-    ctx.saveGState()
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: 56, y: 166))
-    ctx.addLine(to: CGPoint(x: 174, y: 166))
-    ctx.addLine(to: CGPoint(x: 76, y: 274))
-    ctx.addLine(to: CGPoint(x: 192, y: 428))
-    ctx.addLine(to: CGPoint(x: 56, y: 428))
-    ctx.closePath()
-    ctx.clip()
-    for (by, bh, hex) in bands {
-      ctx.setFillColor(cgColor(hex))
-      ctx.fill(CGRect(x: 56, y: by, width: 145, height: bh))
-    }
-    ctx.restoreGState()
+    fillBandedRegion(leftPanel)
+    fillBandedRegion(rightPanel)
 
     // Bold crisp white 1987 on the right of the dark band (below viewfinder)
-    drawText(in: ctx, "1987", at: CGPoint(x: 770, y: 168), size: 96, weight: .bold, hex: "#FFFFFF", kern: -2.0)
-
-    ctx.restoreGState()
-
-    // Crisp black outline around the panel
-    ctx.setStrokeColor(cgColor("#1A1A1A"))
-    ctx.setLineWidth(5)
-    ctx.addPath(panelPath)
-    ctx.strokePath()
+    drawText(in: ctx, "1987", at: CGPoint(x: 768, y: 186), size: 86, weight: .bold, hex: "#FFFFFF", kern: -2.4)
 
   case .retroBlue:
     // Rich cobalt top half -> crisp white horizontal divider -> cyan lower band -> crisp white bottom bar
@@ -631,15 +613,15 @@ func makeSideTexture(for style: EditionStyle, isRightSide: Bool) -> CGImage {
 
   switch style {
   case .fling1987:
-    let rect = CGRect(x: 34, y: 150, width: w - 68, height: 294)
+    let rect = CGRect(x: 34, y: 182, width: w - 68, height: 266)
     ctx.setFillColor(cgColor("#1E2028"))
     ctx.fill(rect)
     let bands: [(CGFloat, CGFloat, String)] = [
-      (254, 42, "#2A3E98"),
-      (296, 40, "#6E2E8C"),
-      (336, 38, "#C9243F"),
-      (374, 36, "#E85A24"),
-      (410, 36, "#F79E1B"),
+      (278, 34, "#2A3E98"),
+      (312, 34, "#6E2E8C"),
+      (346, 34, "#C9243F"),
+      (380, 34, "#E85A24"),
+      (414, 34, "#F79E1B"),
     ]
     for (by, bh, hex) in bands {
       ctx.setFillColor(cgColor(hex))
@@ -1026,41 +1008,48 @@ func buildCharmeraNode(style: EditionStyle) -> SCNNode {
 
   root.addChildNode(lensGroup)
 
-  // 3. Optical Viewfinder — TOP-RIGHT, CLOSE TO RIGHT EDGE (dark smoky recessed tunnel matching photo 1!)
+  // 3. Optical Through-Hole Viewfinder — TOP-RIGHT, CLOSE TO RIGHT EDGE (transparent see-through window!)
   let vfX: Float = 2.20
   let vfY: Float = 0.66
-  let vfW: CGFloat = 0.82
-  let vfH: CGFloat = 0.56
+  let vfOuterW: CGFloat = 0.84
+  let vfOuterH: CGFloat = 0.56
+  let vfInnerW: CGFloat = 0.54
+  let vfInnerH: CGFloat = 0.34
+  let vfFrameT: CGFloat = (vfOuterW - vfInnerW) / 2.0
+  let vfFrameV: CGFloat = (vfOuterH - vfInnerH) / 2.0
+  let vfFrameMat = pbrMaterial(color: nsColor("#24262C"), roughness: 0.36, metalness: 0.12)
 
-  // Outer thin flush dark frame
-  let vfBezel = SCNBox(width: vfW, height: vfH, length: 0.05, chamferRadius: 0.02)
-  vfBezel.materials = [pbrMaterial(color: nsColor("#181A1F"), roughness: 0.36, metalness: 0.14)]
-  let vfBezelNode = SCNNode(geometry: vfBezel)
-  vfBezelNode.position = SCNVector3(vfX, vfY, frontZ - 0.012)
-  vfBezelNode.renderingOrder = 30
-  root.addChildNode(vfBezelNode)
+  // Transparent aperture cutout punching a true see-through hole in the WebP alpha channel
+  let vfHoleGeo = SCNPlane(width: vfInnerW, height: vfInnerH)
+  let vfHoleMat = SCNMaterial()
+  vfHoleMat.lightingModel = .constant
+  vfHoleMat.diffuse.contents = NSColor.white
+  vfHoleMat.blendMode = .replace
+  vfHoleMat.writesToDepthBuffer = false
+  vfHoleMat.shaderModifiers = [.fragment: "_output.color = vec4(0.0, 0.0, 0.0, 0.0);"]
+  vfHoleGeo.materials = [vfHoleMat]
+  let vfHoleNode = SCNNode(geometry: vfHoleGeo)
+  vfHoleNode.position = SCNVector3(vfX, vfY, frontZ + 0.012)
+  vfHoleNode.renderingOrder = 32
+  root.addChildNode(vfHoleNode)
 
-  // Deep matte-black optical aperture interior
-  let vfInterior = SCNBox(width: vfW - 0.12, height: vfH - 0.12, length: 0.04, chamferRadius: 0.015)
-  vfInterior.materials = [pbrMaterial(color: nsColor("#0B0D11"), roughness: 0.42, metalness: 0.10)]
-  let vfInteriorNode = SCNNode(geometry: vfInterior)
-  vfInteriorNode.position = SCNVector3(vfX, vfY, frontZ - 0.002)
-  vfInteriorNode.renderingOrder = 31
-  root.addChildNode(vfInteriorNode)
+  // 4-bar hollow matte charcoal outer bezel frame surrounding the open viewfinder hole
+  let vfBars: [(CGFloat, CGFloat, Float, Float)] = [
+    (vfOuterW, vfFrameV, vfX, vfY + Float((vfInnerH + vfFrameV) / 2.0)),
+    (vfOuterW, vfFrameV, vfX, vfY - Float((vfInnerH + vfFrameV) / 2.0)),
+    (vfFrameT, vfInnerH + 0.02, vfX - Float((vfInnerW + vfFrameT) / 2.0), vfY),
+    (vfFrameT, vfInnerH + 0.02, vfX + Float((vfInnerW + vfFrameT) / 2.0), vfY),
+  ]
+  for (bw, bh, bx, by) in vfBars {
+    let bar = SCNBox(width: bw, height: bh, length: 0.05, chamferRadius: 0.015)
+    bar.materials = [vfFrameMat]
+    let barNode = SCNNode(geometry: bar)
+    barNode.position = SCNVector3(bx, by, frontZ + 0.004)
+    barNode.renderingOrder = 33
+    root.addChildNode(barNode)
+  }
 
-  // Dark smoky optical glass pane inside viewfinder (subtle realistic sheen without looking pale white)
-  let vfGlass = SCNPlane(width: vfW - 0.18, height: vfH - 0.18)
-  vfGlass.cornerRadius = 0.015
-  let vfGlassMat = pbrMaterial(color: nsColor("#1E2530"), roughness: 0.04, metalness: 0.20, transparency: 0.78)
-  vfGlassMat.clearCoat.contents = 1.0
-  vfGlassMat.clearCoatRoughness.contents = 0.03
-  vfGlass.materials = [vfGlassMat]
-  let vfGlassNode = SCNNode(geometry: vfGlass)
-  vfGlassNode.position = SCNVector3(vfX, vfY, frontZ + 0.020)
-  vfGlassNode.renderingOrder = 32
-  root.addChildNode(vfGlassNode)
-
-  // 4. Small Horizontal LED Flash Capsule — TOP-LEFT (compact, matching exact scale in photos!)
+  // 4. Small Horizontal LED Flash Capsule — TOP-LEFT with CENTERED LED emitter!
   let flX: Float = -2.02
   let flY: Float = 0.78
   let flW: CGFloat = 0.62
@@ -1073,25 +1062,16 @@ func buildCharmeraNode(style: EditionStyle) -> SCNNode {
   flashBezelNode.renderingOrder = 30
   root.addChildNode(flashBezelNode)
 
-  // Tiny warm-yellow LED emitter on left side of flash capsule (exact detail visible in photo 2!)
-  let flashLed = SCNBox(width: 0.22, height: 0.12, length: 0.03, chamferRadius: 0.03)
-  let flashLedMat = pbrMaterial(color: nsColor("#E7DF74"), roughness: 0.14, metalness: 0.10)
+  // Centered warm yellow-green LED emitter inside the flash capsule
+  let flashLed = SCNBox(width: 0.28, height: 0.14, length: 0.03, chamferRadius: 0.025)
+  let flashLedMat = pbrMaterial(color: nsColor("#DCD66B"), roughness: 0.14, metalness: 0.10)
   flashLedMat.clearCoat.contents = 0.9
   flashLedMat.clearCoatRoughness.contents = 0.05
   flashLed.materials = [flashLedMat]
   let flashLedNode = SCNNode(geometry: flashLed)
-  flashLedNode.position = SCNVector3(flX - 0.08, flY, frontZ + 0.004)
+  flashLedNode.position = SCNVector3(flX, flY, frontZ + 0.005)
   flashLedNode.renderingOrder = 31
   root.addChildNode(flashLedNode)
-
-  // Tiny dark sensor diode dot next to LED inside flash capsule
-  let flashDot = SCNCylinder(radius: 0.048, height: 0.03)
-  flashDot.materials = [pbrMaterial(color: nsColor("#0E1014"), roughness: 0.25)]
-  let flashDotNode = SCNNode(geometry: flashDot)
-  flashDotNode.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
-  flashDotNode.position = SCNVector3(flX + 0.14, flY, frontZ + 0.005)
-  flashDotNode.renderingOrder = 31
-  root.addChildNode(flashDotNode)
 
   // 5. Top Controls — LOW-PROFILE MATTE CHARCOAL BUTTONS ON LEFT-CENTER OF TOP FACE (exact match to photo 1!)
   let darkBtnMat = pbrMaterial(color: nsColor("#252830"), roughness: 0.34, metalness: 0.12)

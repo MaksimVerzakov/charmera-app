@@ -60,7 +60,6 @@ enum class BlindBoxEdition(
   val borderHairline: Color,
   val accent: Color,
   val accentContent: Color,
-  val stripe: List<Color>,
 ) {
   FLING_1987(
     tokenKey = "fling1987",
@@ -77,7 +76,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x241A1508),
     accent = Color(0xFFFFB700),
     accentContent = Color(0xFF1A1A1A),
-    stripe = listOf(Color(0xFFE30613), Color(0xFFF36F21), Color(0xFFB52B65), Color(0xFF1F2D6B)),
   ),
   RED_WORDMARK(
     tokenKey = "redWordmark",
@@ -94,7 +92,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x246E1015),
     accent = Color(0xFFE30613),
     accentContent = Color(0xFFFFFFFF),
-    stripe = listOf(Color(0xFF1A1A1A), Color(0xFFFFB700), Color(0xFF1A1A1A)),
   ),
   BLACK_RAINBOW(
     tokenKey = "blackRainbow",
@@ -111,13 +108,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x29FFFFFF),
     accent = Color(0xFFFFB700),
     accentContent = Color(0xFF121216),
-    stripe = listOf(
-      Color(0xFFE30613),
-      Color(0xFFFFB700),
-      Color(0xFF22C55E),
-      Color(0xFF06B6D4),
-      Color(0xFF8B5CF6),
-    ),
   ),
   RETRO_BLUE(
     tokenKey = "retroBlue",
@@ -134,7 +124,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x241E4080),
     accent = Color(0xFF1E64C8),
     accentContent = Color(0xFFFFFFFF),
-    stripe = listOf(Color(0xFF133C7A), Color(0xFF00B8C5), Color(0xFFFFB700)),
   ),
   CLASSIC_GRAY(
     tokenKey = "classicGray",
@@ -151,7 +140,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x261A1B1E),
     accent = Color(0xFFC9185B),
     accentContent = Color(0xFFFFFFFF),
-    stripe = listOf(Color(0xFFE91E63), Color(0xFFFF6D00), Color(0xFFFFB700), Color(0xFF1A1A1A)),
   ),
   CREAM_GEOMETRIC(
     tokenKey = "creamGeometric",
@@ -168,7 +156,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x262A2316),
     accent = Color(0xFF1E64C8),
     accentContent = Color(0xFFFFFFFF),
-    stripe = listOf(Color(0xFFE30613), Color(0xFF1E64C8), Color(0xFFFFB700)),
   ),
   SECRET_CLEAR(
     tokenKey = "secretClear",
@@ -185,7 +172,6 @@ enum class BlindBoxEdition(
     borderHairline = Color(0x2949454F),
     accent = Color(0xFF6750A4),
     accentContent = Color(0xFFFFFFFF),
-    stripe = emptyList(),
   ),
 }
 
@@ -230,7 +216,6 @@ object CharmeraElevation {
 
 object CharmeraSizes {
   val GridGap = 2.dp
-  val RetroStripeHeight = 3.dp
   val IconMd = 20.dp
   val IconLg = 24.dp
   val DeviceBadge = 40.dp

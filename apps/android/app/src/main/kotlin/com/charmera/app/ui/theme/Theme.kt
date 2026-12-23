@@ -43,7 +43,6 @@ data class CharmeraPalette(
   val borderHairline: Color = edition.borderHairline,
   val accent: Color = edition.accent,
   val accentContent: Color = edition.accentContent,
-  val accentStripe: List<Color> = edition.stripe,
   val statusSuccess: Color = if (isDark) CharmeraColors.StatusSuccessDark else CharmeraColors.StatusSuccess,
   val statusSuccessBg: Color = if (isDark) CharmeraColors.StatusSuccessBgDark else CharmeraColors.StatusSuccessBg,
   val statusWarning: Color = if (isDark) CharmeraColors.StatusWarningDark else CharmeraColors.StatusWarning,
@@ -92,7 +91,6 @@ private fun paletteFromSystemScheme(
   borderHairline = scheme.outlineVariant,
   accent = scheme.primary,
   accentContent = scheme.onPrimary,
-  accentStripe = emptyList(),
 )
 
 private val ThemeColorAnimSpec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
