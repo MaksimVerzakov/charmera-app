@@ -1,0 +1,21 @@
+{
+  "defaultFrameIndex" : 8,
+  "editions" : [
+    "fling1987",
+    "redWordmark",
+    "blackRainbow",
+    "retroBlue",
+    "classicGray",
+    "creamGeometric",
+    "secretClear"
+  ],
+  "frameCount" : 17,
+  "heroHeightPx" : 350,
+  "heroWidthPx" : 560,
+  "maxYawDeg" : 32,
+  "minYawDeg" : -32,
+  "thumbHeightPx" : 140,
+  "thumbWidthPx" : 220,
+  "thumbYawDeg" : 14,
+  "version" : 1
+}
