@@ -72,8 +72,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
+import com.charmera.app.data.sync.CameraCleanupPlan
 import com.charmera.app.data.sync.SyncSettings
-import com.charmera.app.data.usb.CameraCleanupPlan
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
@@ -827,8 +827,6 @@ fun SettingsCleanupConfirmPreview() {
         plan = CameraCleanupPlan(
           syncedItems = sampleItems,
           unsyncedItems = unsyncedItems,
-          reclaimableBytes = 14_800_000L,
-          unsyncedBytes = 8_400_000L,
         ),
       ),
     ),

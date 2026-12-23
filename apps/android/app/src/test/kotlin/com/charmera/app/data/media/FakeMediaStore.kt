@@ -42,7 +42,15 @@ class FakeMediaStore : ContentProvider() {
     return MatrixCursor(columns).apply {
       val id = ContentUris.parseId(uri)
       val row = rows[id] ?: return@apply
-      addRow(columns.map { if (it == MediaStore.MediaColumns._ID) id else row.get(it) })
+      addRow(
+        columns.map {
+          when (it) {
+            MediaStore.MediaColumns._ID -> id
+            MediaStore.MediaColumns.SIZE -> file(id).length()
+            else -> row.get(it)
+          }
+        },
+      )
     }
   }
 

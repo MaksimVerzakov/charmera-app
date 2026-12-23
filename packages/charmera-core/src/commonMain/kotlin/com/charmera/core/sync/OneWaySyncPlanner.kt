@@ -12,6 +12,7 @@ data class FingerprintedCameraItem(
 data class SyncedLedgerRecord(
   val fingerprint: String,
   val savedUri: String,
+  val displayName: String,
 )
 
 /**

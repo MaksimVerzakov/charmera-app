@@ -241,13 +241,16 @@ class SyncLedgerDatabase internal constructor(
     synchronized(this@SyncLedgerDatabase) {
       val out = HashMap<String, SyncedLedgerRecord>()
       readableDatabase.rawQuery(
-        "SELECT fingerprint, saved_uri FROM $TABLE_SYNC_LEDGER",
+        "SELECT fingerprint, saved_uri, display_name FROM $TABLE_SYNC_LEDGER",
         null,
       ).use { cursor ->
         while (cursor.moveToNext()) {
           val fp = cursor.getString(0)
-          val uri = cursor.getString(1)
-          out[fp] = SyncedLedgerRecord(fingerprint = fp, savedUri = uri)
+          out[fp] = SyncedLedgerRecord(
+            fingerprint = fp,
+            savedUri = cursor.getString(1),
+            displayName = cursor.getString(2),
+          )
         }
       }
       out

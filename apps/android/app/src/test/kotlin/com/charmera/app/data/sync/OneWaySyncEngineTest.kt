@@ -36,7 +36,7 @@ class OneWaySyncEngineTest {
       importedNames += item.displayName
       videoResults[item.displayName]?.invoke() ?: savedVideo(item)
     },
-    phoneMedia = { true },
+    phoneMedia = { PhoneMedia("PICT0000.jpg", 1200) },
     recordLastSync = { _, summary -> lastSummary = summary },
   )
 
@@ -110,7 +110,7 @@ class OneWaySyncEngineTest {
     }
 
     override suspend fun getSyncedLedgerMap(): Map<String, SyncedLedgerRecord> =
-      entries.mapValues { (fingerprint, entry) -> SyncedLedgerRecord(fingerprint, entry.savedUri) }
+      entries.mapValues { (fingerprint, entry) -> SyncedLedgerRecord(fingerprint, entry.savedUri, entry.displayName) }
 
     override suspend fun getDeletedTombstones(): List<DeletedMediaTombstone> = emptyList()
   }

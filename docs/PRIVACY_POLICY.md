@@ -28,7 +28,7 @@ Notifications: if you allow them, they show sync progress.
 
 Importing never deletes anything from your camera. Files are only deleted when you confirm it.
 
-Clean up space deletes imported files from the camera. If you also choose to delete all photos and videos, it deletes files that have not been imported too.
+Clean up space deletes files from the camera that are also saved on your phone. If you also choose to delete all photos and videos, it deletes files that are not on your phone too.
 
 When you delete an item from your phone in the app, you can choose to delete it from the camera as well. If the camera isn't connected, this happens the next time you connect it.
 
@@ -36,7 +36,7 @@ When you delete an item from your phone in the app, you can choose to delete it 
 
 The app does not send or sell your data to anyone.
 
-If backup is turned on in your phone's settings, Android may include the app's sync history and settings in your own backup. The developer cannot see it.
+If backup is turned on in your phone's settings, Android may include the app's settings, such as the selected theme, in your own backup. The sync history is left out. The developer cannot see your backup.
 
 ## How long data is kept
 

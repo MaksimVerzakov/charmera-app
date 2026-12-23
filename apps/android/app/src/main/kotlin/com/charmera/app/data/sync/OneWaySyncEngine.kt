@@ -92,7 +92,7 @@ class OneWaySyncEngine(
       cameraItems = fingerprinted,
       syncedLedger = ledgerMap,
       skipDeletedFromPhone = true,
-      phoneUriExists = phoneMedia::exists,
+      phoneUriExists = { phoneMedia.find(it) != null },
       deletedTombstones = deletedTombstones,
     )
 

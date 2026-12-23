@@ -2,6 +2,7 @@ package com.charmera.app.data.sync
 
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import com.charmera.app.data.db.SyncHistoryEntry
 import com.charmera.app.data.media.PhotoImportResult
 import com.charmera.app.data.media.UriByteSource
@@ -34,9 +35,14 @@ fun interface CameraFingerprinter {
   fun fingerprint(item: CameraMediaItem): String?
 }
 
-/** Tells whether media the app saved earlier is still on the phone. */
+data class PhoneMedia(
+  val displayName: String,
+  val sizeBytes: Long,
+)
+
+/** Finds media the app saved earlier, or returns null when it is no longer on the phone. */
 fun interface PhoneMediaLookup {
-  fun exists(savedUri: String): Boolean
+  fun find(savedUri: String): PhoneMedia?
 }
 
 internal class UriCameraFingerprinter(private val context: Context) : CameraFingerprinter {
@@ -46,12 +52,15 @@ internal class UriCameraFingerprinter(private val context: Context) : CameraFing
 }
 
 internal class MediaStorePhoneMediaLookup(private val context: Context) : PhoneMediaLookup {
-  override fun exists(savedUri: String): Boolean = runCatching {
+  override fun find(savedUri: String): PhoneMedia? = runCatching {
     val uri = Uri.parse(savedUri)
     if (uri.scheme == "file") {
-      uri.path?.let { File(it).exists() } ?: false
+      uri.path?.let(::File)?.takeIf(File::isFile)?.let { PhoneMedia(it.name, it.length()) }
     } else {
-      context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.count > 0 } ?: false
+      val columns = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE)
+      context.contentResolver.query(uri, columns, null, null, null)?.use { row ->
+        if (row.moveToFirst()) PhoneMedia(row.getString(0).orEmpty(), row.getLong(1)) else null
+      }
     }
-  }.getOrDefault(false)
+  }.getOrNull()
 }
