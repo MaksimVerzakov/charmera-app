@@ -36,7 +36,7 @@ Charmera stores **both photos and videos in `/DCIM/`** using a single shared 4-d
 - Photos: `/DCIM/PICT0000.jpg`, `/DCIM/PICT0001.jpg`, … (lowercase `.jpg`)
 - Videos: `/DCIM/MOVI0004.avi`, … (lowercase `.avi`)
 
-When scanning a mounted volume or SAF tree:
+When scanning a mounted volume:
 - Prioritize `/DCIM/` and recursively scan additional standard camera directories (`/PHOTO/`, `/VIDEO/`, `/SPIDCIM/`) case-insensitively for `.jpg`, `.jpeg`, `.avi`.
 - Always ignore system/hidden folders: `System Volume Information`, `LOST.DIR`, `.fseventsd`, `.Spotlight-V100`, `.Trashes`, and dot-prefixed files (`._*`).
 

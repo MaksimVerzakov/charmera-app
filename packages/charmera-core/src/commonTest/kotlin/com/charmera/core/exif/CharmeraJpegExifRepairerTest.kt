@@ -1,6 +1,7 @@
 package com.charmera.core.exif
 
 import com.charmera.core.date.CaptureDateSource
+import com.charmera.core.forEachDamagedCopy
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -120,6 +121,23 @@ class CharmeraJpegExifRepairerTest {
     // Missing SOS marker
     val noSos = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + buildSof0Segment(1440, 1080) + byteArrayOf(0xFF.toByte(), 0xD9.toByte())
     assertIs<ExifRepairResult.Failure>(CharmeraJpegExifRepairer.repair(noSos))
+  }
+
+  @Test
+  fun damagedPhotosNeverCrashTheRepair() {
+    val jpeg = buildSyntheticCharmeraJpeg(
+      sofWidth = 1440,
+      sofHeight = 1080,
+      malformedDate = "2026:12:21:19:12:35",
+      scanPayload = byteArrayOf(
+        0xFF.toByte(), 0xDA.toByte(), 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        0x11, 0x22, 0xFF.toByte(), 0xD9.toByte(),
+      ),
+    )
+    forEachDamagedCopy(jpeg) { damaged ->
+      CharmeraJpegExifRepairer.inspect(damaged, "PICT0000.jpg", 0L, utc)
+      CharmeraJpegExifRepairer.repair(damaged, "PICT0000.jpg", 0L, utc)
+    }
   }
 
   /**

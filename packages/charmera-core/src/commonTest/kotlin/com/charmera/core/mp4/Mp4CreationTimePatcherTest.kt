@@ -1,5 +1,6 @@
 package com.charmera.core.mp4
 
+import com.charmera.core.forEachDamagedCopy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.datetime.LocalDateTime
@@ -55,6 +56,15 @@ class Mp4CreationTimePatcherTest {
 
     val empty = ByteArrayReadWriteTarget(byteArrayOf())
     assertEquals(0, Mp4CreationTimePatcher.patchInPlace(empty, 1_700_000_000_000L).patchedBoxes)
+  }
+
+  @Test
+  fun damagedVideosNeverCrashThePatcher() {
+    val trak = box("trak", fullBox("tkhd", version = 1, payload = ByteArray(92)))
+    val mp4 = box("ftyp", ByteArray(8)) + box("moov", fullBox("mvhd", version = 0, payload = ByteArray(96)) + trak)
+    forEachDamagedCopy(mp4) { damaged ->
+      Mp4CreationTimePatcher.patchInPlace(ByteArrayReadWriteTarget(damaged), 1_700_000_000_000L)
+    }
   }
 
   private fun box(type: String, payload: ByteArray): ByteArray {

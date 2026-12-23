@@ -119,9 +119,11 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
 
 Before uploading to Play Console, verify on a real Android phone + physical Kodak Charmera:
 1. Install signed `app-release.apk` (R8 enabled) via `adb install -r`.
-2. Verify first-run onboarding sheet appears, try **Demo Roll**, and confirm Blind-Box theme persists across app force-stop/restart.
-3. Plug in Kodak Charmera (`0x1b3f:0x8301`) via USB-C OTG → verify status ticker detects camera → grant read-only SAF folder access to `/DCIM`.
-4. Inspect a real `PICT*.jpg` → verify **EXIF Fixed (Extra Colon)** is shown → tap **Save Photo** → verify photo appears in Google Photos / Gallery under `Pictures/Charmera` with the **exact original shot date**, NOT today.
-5. Tap a real `MOVI*.avi` → verify smooth 30fps video + 16 kHz audio playback → tap **Transcode & Save** → verify `.mp4` plays in Android Gallery with synced audio and accurate creation date.
-6. Test **Batch Date-Offset Repair** (`Fix Date` on multi-selected shots) → verify shifted dates preserve intervals.
-7. Enable **Auto-Sync on Connect**, run **Sync Now**, run a second **Sync Now** → verify 0 duplicates imported, and verify zero files were written or modified on the Charmera microSD card.
+2. Choose a different camera in Settings and confirm the theme is still there after a force-stop and restart.
+3. Plug in the Charmera (`0x1b3f:0x8301`) over USB-C and allow USB access. Sync starts by itself.
+4. Check a photo in Google Photos under `Pictures/Charmera`: it has the **original shot date**, not today.
+5. Check a short and a long video with sound under `Movies/Charmera`: picture and sound are complete, in sync, and dated correctly.
+6. Reconnect the camera and confirm that nothing is imported twice.
+7. Unplug the camera during a sync. The app says what was not saved. Reconnect and confirm that the rest is imported.
+8. Delete one synced photo from the phone, then run **Clean up space**. That photo stays on the camera, and the other synced files are removed.
+9. Rotate the phone with a photo open and with a delete dialog open.

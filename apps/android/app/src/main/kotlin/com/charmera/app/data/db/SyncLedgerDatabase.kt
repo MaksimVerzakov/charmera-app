@@ -257,29 +257,6 @@ class SyncLedgerDatabase internal constructor(
     }
   }
 
-  suspend fun getSyncedRelativePathsAndSizes(): Set<String> = withContext(Dispatchers.IO) {
-    synchronized(this@SyncLedgerDatabase) {
-      val out = HashSet<String>()
-      readableDatabase.rawQuery(
-        "SELECT relative_path, size_bytes FROM $TABLE_SYNC_LEDGER",
-        null,
-      ).use { cursor ->
-        while (cursor.moveToNext()) {
-          out += "${cursor.getString(0)}|${cursor.getLong(1)}"
-        }
-      }
-      out
-    }
-  }
-
-  suspend fun clearLedgerHistoryOnly() = withContext(Dispatchers.IO) {
-    synchronized(this@SyncLedgerDatabase) {
-      // Only clears local ledger index; NEVER deletes photos/videos from phone or camera.
-      writableDatabase.delete(TABLE_SYNC_LEDGER, null, null)
-      refreshHistorySync()
-    }
-  }
-
   private fun refreshHistorySync() {
     val rows = mutableListOf<SyncHistoryEntry>()
     readableDatabase.rawQuery(

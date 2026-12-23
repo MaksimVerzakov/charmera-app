@@ -4,10 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
-import com.charmera.app.data.db.SyncHistoryEntry
-import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.sync.SyncPreferences
-import com.charmera.app.data.sync.SyncSettings
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,8 +13,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 data class SyncUiState(
-  val settings: SyncSettings = SyncSettings(),
-  val history: List<SyncHistoryEntry> = emptyList(),
   val isRunning: Boolean = false,
   val progressText: String? = null,
   val progressFraction: Float? = null,
@@ -29,7 +24,6 @@ class SyncViewModel(
   application: Application,
 ) : AndroidViewModel(application) {
 
-  private val ledger = SyncLedgerDatabase.getInstance(application)
   private val prefs = SyncPreferences.getInstance(application)
   private val workManager = WorkManager.getInstance(application)
 
@@ -40,9 +34,8 @@ class SyncViewModel(
     viewModelScope.launch {
       combine(
         prefs.settings,
-        ledger.history,
         workManager.getWorkInfosForUniqueWorkFlow(CharmeraAutoSyncWorker.UNIQUE_WORK_NAME),
-      ) { settings, history, workInfos ->
+      ) { settings, workInfos ->
         val active = workInfos.firstOrNull { !it.state.isFinished }
         val running = active != null
 
@@ -53,8 +46,6 @@ class SyncViewModel(
         val fraction = if (running && total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
 
         SyncUiState(
-          settings = settings,
-          history = history,
           isRunning = running,
           progressText = progressText,
           progressFraction = fraction,
@@ -64,14 +55,6 @@ class SyncViewModel(
         _uiState.value = state
       }
     }
-  }
-
-  fun setAutoSyncOnConnect(enabled: Boolean) {
-    prefs.setAutoSyncOnConnect(enabled)
-  }
-
-  fun setSkipDeletedFromPhone(skip: Boolean) {
-    prefs.setSkipDeletedFromPhone(skip)
   }
 
   fun startSyncNow() {
@@ -85,11 +68,5 @@ class SyncViewModel(
 
   fun dismissSyncProblem() {
     prefs.setSyncProblem(null)
-  }
-
-  fun clearLedgerHistory() {
-    viewModelScope.launch {
-      ledger.clearLedgerHistoryOnly()
-    }
   }
 }

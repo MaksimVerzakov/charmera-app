@@ -1,5 +1,6 @@
 package com.charmera.core.avi
 
+import com.charmera.core.forEachDamagedCopy
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -101,6 +102,31 @@ class AviDemuxerTest {
     val hugeHeader = "RIFF".encodeToByteArray() + u32(0x7FFFFFFF) + "AVI ".encodeToByteArray() +
       "JUNK".encodeToByteArray() + u32(0x7FFFFFFF)
     assertIs<AviParseResult.Failure>(AviDemuxer.parse(ByteArrayByteSource(hugeHeader)))
+  }
+
+  @Test
+  fun damagedVideosNeverCrashTheParser() {
+    val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xAA.toByte(), 0xFF.toByte(), 0xD9.toByte())
+    for (includeIdx1 in listOf(true, false)) {
+      val avi = buildSyntheticCharmeraAvi(
+        width = 1440,
+        height = 1080,
+        fps = 30,
+        physicalFrames = listOf(jpeg, jpeg),
+        repeatEachFrame = 2,
+        pcmBytes = ByteArray(320),
+        includeIdx1 = includeIdx1,
+        icrd = "2010-06-29",
+      )
+      forEachDamagedCopy(avi) { damaged ->
+        val source = ByteArrayByteSource(damaged)
+        val parsed = AviDemuxer.parse(source)
+        if (parsed is AviParseResult.Success) {
+          parsed.index.videoFrames.forEach { AviDemuxer.readVideoFrameJpeg(source, it) }
+          parsed.index.audioChunks.forEach { AviDemuxer.readAudioChunk(source, it) }
+        }
+      }
+    }
   }
 
   private fun buildSyntheticCharmeraAvi(

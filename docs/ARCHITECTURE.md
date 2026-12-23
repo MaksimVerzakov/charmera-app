@@ -17,29 +17,37 @@ Charmera App is organized as a single monorepo targeting **Android** (v1.0 activ
 Clean, modular MVVM + Unidirectional Data Flow (UDF) with strict separation between pure-JVM testable core logic and Android framework adapters:
 
 ```text
-apps/android/app/src/main/java/com/charmera/app/
+packages/charmera-core/src/commonMain/kotlin/com/charmera/core/   # Pure Kotlin, no Android or java.*
+├── date/       # Capture-date resolver and batch date offset
+├── exif/       # Lossless JPEG segment walker and EXIF APP1 rebuilder
+├── avi/        # Bounds-checked RIFF/AVI + idx1 demuxer
+├── mp4/        # MP4 creation-time patcher
+├── fat32/      # FAT32 reader, and the delete used by user-confirmed cleanup
+├── sync/       # Fingerprinting and one-way sync planning
+├── gallery/    # Bento grid layout and smart crop
+├── usb/        # Camera detection by USB ids
+├── scanner/    # Path safety rules
+└── model/      # Shared media types
+
+apps/android/app/src/main/kotlin/com/charmera/app/
 ├── ui/
 │   ├── theme/          # CharmeraTheme mapped from packages/design-tokens/tokens.json
-│   ├── components/     # Registered Kodak UI components (DESIGN.md §6)
-│   ├── gallery/        # Chronological date-grouped Charmera media browser
-│   ├── viewer/         # Full-screen photo viewer, AVI player & EXIF/AVI spec sheet
-│   ├── sync/           # One-Way Auto-Sync status, progress & history
-│   └── settings/       # Auto-Sync toggle, Blind-Box colorway theme, About/Disclaimer
-├── domain/
-│   ├── model/          # CameraMediaItem, CaptureTimestamp, SyncRecord, AviMetadata
-│   ├── date/           # Deterministic capture-date resolver & batch offset calculator
-│   ├── exif/           # Pure-Kotlin lossless JPEG segment walker & EXIF APP1 rebuilder
-│   ├── avi/            # Pure-Kotlin bounds-checked RIFF/AVI + idx1 demuxer
-│   └── sync/           # Content fingerprinting & one-way deduplication planner
+│   ├── components/     # Registered UI components (DESIGN.md §6)
+│   ├── gallery/        # Phone gallery grid and delete dialog
+│   ├── viewer/         # Full-screen photo and video viewer
+│   ├── sync/           # Sync progress and problems
+│   └── settings/       # Camera colorway, storage and cleanup, privacy policy
 └── data/
-    ├── usb/            # UsbManager attach detector (0x1b3f:0x8301) + SAF read-only scanner
-    ├── media/          # Atomic Android MediaStore writer (IS_PENDING) + MediaCodec MP4 transcoder
-    ├── player/         # In-app MJPEG BitmapFactory + AudioTrack PCM A/V-synced player
-    ├── db/             # Room SyncLedger database & DAOs
-    └── worker/         # WorkManager expedited foreground One-Way Auto-Sync worker
+    ├── usb/            # Camera detection (0x1b3f:0x8301) and USB Mass Storage block device
+    ├── media/          # MediaStore writers (IS_PENDING), AVI to MP4 conversion, thumbnails
+    ├── player/         # In-app AVI player (JPEG frames + AudioTrack PCM)
+    ├── db/             # SyncLedgerDatabase (SQLiteOpenHelper)
+    ├── prefs/          # App preferences
+    ├── sync/           # One-way sync engine and cleanup planner
+    └── worker/         # WorkManager foreground sync worker
 ```
 
-> **Testability Principle:** Everything under `domain/` (EXIF date normalization, lossless APP1 rebuilding, RIFF/AVI `idx1` parsing, path sanitization, sync diffing) is **100% pure Kotlin** with zero Android framework dependencies, enabling fast JVM unit & fuzz tests in CI.
+> **Testability Principle:** Everything in `charmera-core` is pure Kotlin and tested on the JVM, including against damaged files. The sync engine takes its Android parts through the interfaces in `SyncDependencies.kt`, so it is tested without a phone.
 
 ---
 
@@ -52,13 +60,13 @@ apps/android/app/src/main/java/com/charmera/app/
 4. **Optional Batch Date-Offset** (M8) when a user's camera RTC was never set.
 
 ### B. Lossless Photo Import (`.jpg` → `Pictures/Charmera`)
-1. Read source `.jpg` stream from read-only camera SAF URI.
+1. Read the source `.jpg` from the camera over USB, read-only.
 2. Parse JPEG markers (`SOF0` for true dimensions, existing `APP1` for valid exposure tags + malformed dates).
 3. Build a fresh, standards-compliant EXIF `APP1` segment placed immediately after `SOI`, omitting corrupt `MakerNote`/`InteropIFD`, fixing dates & `1440×1080` dimensions, and copying all remaining JPEG scan segments byte-for-byte.
 4. Commit atomically to `MediaStore.Images.Media` (`IS_PENDING = 1` → write → `DATE_TAKEN` / `DATE_MODIFIED` → `IS_PENDING = 0`).
 
 ### C. In-App AVI Playback & Hardware MP4 Transcoding (`.avi` → `Movies/Charmera`)
-1. **Demux (`domain/avi`):** Parse `avih`, `strh`/`strf`, and `idx1` (fallback to `movi` scan only if `idx1` is absent). Build a logical `30 fps` frame table mapping each frame index to its `movi` byte offset and noting consecutive duplicate offsets.
+1. **Demux (`charmera-core/avi`):** Parse `avih`, `strh`/`strf`, and `idx1` (fallback to `movi` scan only if `idx1` is absent). Build a logical `30 fps` frame table mapping each frame index to its `movi` byte offset and noting consecutive duplicate offsets.
 2. **In-App Playback (M5):** Stream `01wb` `16 kHz` mono 16-bit PCM directly to Android `AudioTrack` as the master clock; decode unique `00dc` JPEG frames via `BitmapFactory` (reusing the cached bitmap on repeated `idx1` offsets) and render on sync to a Compose surface.
 3. **Import Transcode (M6):**
    - Video: Decode unique `00dc` JPEGs and draw onto a hardware `MediaCodec` (`video/avc` H.264) input `Surface` at `1440 × 1080`, submitting timestamps at `frameIndex * 33_333 µs` (re-drawing cached bitmap on repeated `idx1` frames for 2× speed and exact A/V sync).
@@ -67,6 +75,6 @@ apps/android/app/src/main/java/com/charmera/app/
 
 ### D. One-Way Auto-Sync & Deduplication (M7)
 - Fingerprint every camera item deterministically (`relativePath + byteSize + SHA-256(first 64KB + last 64KB)`).
-- Query Room `SyncLedger`: skip fingerprints already synced.
-- Process new items sequentially inside a `WorkManager` foreground worker with progress notification, recording each item in `SyncLedger` only *after* `MediaStore` `IS_PENDING = 0` succeeds.
-- Never issue deletes against either the camera (strict read-only) or the phone gallery.
+- Query `SyncLedgerDatabase`: skip fingerprints already synced.
+- Process new items sequentially inside a `WorkManager` foreground worker with progress notification, recording each item in `SyncLedgerDatabase` only *after* `MediaStore` `IS_PENDING = 0` succeeds.
+- Sync never deletes anything on the camera or the phone. Deleting only happens when the user confirms it (SECURITY.md §1).
