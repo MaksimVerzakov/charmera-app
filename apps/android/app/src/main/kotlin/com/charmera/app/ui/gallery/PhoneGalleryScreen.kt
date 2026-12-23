@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
+import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraEmptyState
@@ -67,13 +68,6 @@ import com.charmera.core.gallery.BentoBlock
 import com.charmera.core.gallery.BentoGridPlanner
 import com.charmera.core.gallery.SmartCropFocalPoint
 import com.charmera.core.model.MediaType
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val FloatingDateFormatter: DateTimeFormatter =
-  DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
 
 /**
  * Main gallery screen always displaying photos or videos from the phone's Charmera folders
@@ -200,10 +194,7 @@ fun PhoneGalleryScreen(
               .coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
             val firstItemIdx = blocks.getOrNull(visibleBlockIdx)?.cells?.firstOrNull()?.itemIndex ?: 0
             val epochMs = tabItems.getOrNull(firstItemIdx)?.capturedEpochMs ?: return@derivedStateOf null
-            Instant.ofEpochMilli(epochMs.coerceAtLeast(0L))
-              .atZone(ZoneId.systemDefault())
-              .toLocalDate()
-              .format(FloatingDateFormatter)
+            RelativeDateFormatter.formatEpochMs(epochMs)
           }
         }
 
@@ -276,8 +267,8 @@ fun PhoneGalleryScreen(
             visible = showFloatingDate && activeDateLabel != null,
             label = activeDateLabel.orEmpty(),
             modifier = Modifier
-              .align(Alignment.TopStart)
-              .padding(start = CharmeraSpacing.Md, top = CharmeraSpacing.Md),
+              .align(Alignment.TopCenter)
+              .padding(top = CharmeraSpacing.Md),
           )
         }
       }
