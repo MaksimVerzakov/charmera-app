@@ -50,7 +50,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -60,6 +63,7 @@ import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
+import com.charmera.app.data.media.spokenDescription
 import com.charmera.app.ui.components.CharmeraCard
 import com.charmera.app.ui.components.CharmeraEmptyState
 import com.charmera.app.ui.components.GalleryTab
@@ -194,8 +198,8 @@ fun PhoneGalleryScreen(
           }
         }
 
-        // Auto-fade the floating date pill shortly after scrolling settles so hero photos stay unobstructed
-        var showFloatingDate by remember { mutableStateOf(isPreview) }
+        // The date shows when the gallery opens and while scrolling, then fades so photos stay unobstructed
+        var showFloatingDate by remember { mutableStateOf(true) }
         LaunchedEffect(listState.isScrollInProgress, activeDateLabel, isPreview) {
           if (isPreview) {
             showFloatingDate = true
@@ -490,6 +494,7 @@ private fun PhoneMediaTile(
     }
   }
 
+  val description = remember(item) { item.spokenDescription() }
   val focalAlignment = remember(focalPoint) {
     BiasAlignment(
       horizontalBias = focalPoint.horizontalBias,
@@ -522,6 +527,10 @@ private fun PhoneMediaTile(
       .fillMaxSize()
       .clip(CharmeraShapes.Xs)
       .background(cellBackdrop)
+      .semantics {
+        contentDescription = description
+        if (isSelectionMode) selected = isSelected
+      }
       .combinedClickable(
         role = Role.Button,
         onClick = onClick,
@@ -538,7 +547,7 @@ private fun PhoneMediaTile(
       if (thumbnail != null) {
         Image(
           bitmap = thumbnail!!,
-          contentDescription = item.displayName,
+          contentDescription = null,
           contentScale = ContentScale.Crop,
           alignment = focalAlignment,
           modifier = Modifier.fillMaxSize(),
@@ -550,7 +559,7 @@ private fun PhoneMediaTile(
         ) {
           Icon(
             imageVector = Icons.Outlined.PlayCircleOutline,
-            contentDescription = item.displayName,
+            contentDescription = null,
             tint = colors.inkInverse,
             modifier = Modifier.size(CharmeraSpacing.Xxl),
           )
@@ -566,7 +575,9 @@ private fun PhoneMediaTile(
             color = colors.inkSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = CharmeraSpacing.Xs),
+            modifier = Modifier
+              .padding(horizontal = CharmeraSpacing.Xs)
+              .clearAndSetSemantics {},
           )
         }
       }
@@ -575,7 +586,7 @@ private fun PhoneMediaTile(
         val durationLabel = PhoneMediaGrouper.formatDuration(item.durationMs)
         Row(
           modifier = Modifier
-            .align(Alignment.TopEnd)
+            .align(Alignment.BottomEnd)
             .padding(CharmeraSpacing.Xs)
             .clip(CharmeraShapes.Pill)
             .background(colors.surfaceTicker)
@@ -616,7 +627,7 @@ private fun PhoneMediaTile(
         ) {
           Icon(
             imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-            contentDescription = if (isSelected) "Selected" else "Not selected",
+            contentDescription = null,
             tint = if (isSelected) colors.accentContent else colors.inkInverse,
             modifier = Modifier.size(CharmeraSpacing.Xl),
           )

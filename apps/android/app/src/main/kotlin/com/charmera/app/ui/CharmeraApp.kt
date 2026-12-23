@@ -113,9 +113,16 @@ fun CharmeraApp(
   val syncState by syncViewModel.uiState.collectAsState()
   val appVersionName = remember(context) { resolveAppVersionName(context) }
 
-  var viewerItem by remember { mutableStateOf<PhoneMediaItem?>(null) }
-  var pendingDeleteDialogItems by remember { mutableStateOf<List<PhoneMediaItem>>(emptyList()) }
-  var pendingSystemDeleteRequest by remember { mutableStateOf<Pair<List<PhoneMediaItem>, Boolean>?>(null) }
+  val currentItems = { galleryViewModel.uiState.value.allMedia }
+  var viewerItem by rememberSaveable(stateSaver = mediaItemSaver(currentItems)) {
+    mutableStateOf<PhoneMediaItem?>(null)
+  }
+  var pendingDeleteDialogItems by rememberSaveable(stateSaver = mediaItemListSaver(currentItems)) {
+    mutableStateOf(emptyList<PhoneMediaItem>())
+  }
+  var pendingSystemDeleteRequest by rememberSaveable(stateSaver = pendingSystemDeleteSaver(currentItems)) {
+    mutableStateOf<PendingSystemDelete?>(null)
+  }
 
   val permissionsLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -231,7 +238,7 @@ fun CharmeraApp(
               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val uris = remaining.map { Uri.parse(it.contentUriString) }
                 val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
-                pendingSystemDeleteRequest = remaining to alsoDeleteFromCharmera
+                pendingSystemDeleteRequest = PendingSystemDelete(remaining, alsoDeleteFromCharmera)
                 deleteRequestLauncher.launch(
                   IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
                 )

@@ -26,7 +26,10 @@ import kotlinx.coroutines.withContext
 class ThumbnailLoader(
   private val context: Context,
 ) {
-  private val cache = LruCache<String, ImageBitmap>(120)
+  // Counted in kilobytes: one full photo takes as much memory as dozens of small thumbnails.
+  private val cache = object : LruCache<String, ImageBitmap>(imageCacheKilobytes(Runtime.getRuntime().maxMemory())) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = imageKilobytes(value.width, value.height)
+  }
   private val focalCache = LruCache<String, FocalPoint>(240)
 
   fun getCached(uriString: String): ImageBitmap? = cache.get(uriString)
@@ -211,3 +214,12 @@ class ThumbnailLoader(
     else -> context.contentResolver.openInputStream(uri)
   }
 }
+
+/** A quarter of the memory Android gives the app. */
+internal fun imageCacheKilobytes(maxMemoryBytes: Long): Int =
+  (maxMemoryBytes / 4 / 1024).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+
+internal fun imageKilobytes(width: Int, height: Int): Int =
+  (width.toLong() * height * BYTES_PER_PIXEL / 1024).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+
+private const val BYTES_PER_PIXEL = 4
