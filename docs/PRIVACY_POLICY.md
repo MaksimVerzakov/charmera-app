@@ -1,53 +1,63 @@
-# Privacy Policy — Charmera Gallery
+# Privacy Policy: Charmera Gallery
 
-**Effective Date:** December 22, 2026  
-**Application:** Charmera Gallery (`com.charmera.app`)
+<!-- The app shows this same text (PrivacyPolicyText.kt). PrivacyPolicyTest fails if the two differ. -->
 
----
+Effective December 24, 2026
 
-## 1. Summary (100% Offline, Zero Data Collection)
+## Summary
 
-**Charmera Gallery collects, transmits, sells, and shares zero personal data.**
+Charmera Gallery works entirely on your phone. It collects no personal data, and the developer receives none.
 
-The app is engineered as a strictly offline utility. It does **not** declare the Android `INTERNET` or `ACCESS_NETWORK_STATE` permissions, contains **no** analytics, telemetry, advertising, or crash-reporting SDKs, and never communicates with any remote server.
+The app has no internet permission and contains no ads, analytics or crash reporting.
 
----
+## What the app uses on your phone
 
-## 2. Data Accessed on Your Device
+Your Charmera: the app reads photos and videos from the camera over USB so you can browse and import them.
 
-To provide its core camera companion features, the app accesses the following data **locally on your device only**:
+Your photo library: the app saves imports to the Charmera folders in Pictures and Movies, and shows what is in the Charmera folders in Pictures, Movies and DCIM. It does not show or copy your other photos.
 
-- **Camera / microSD Storage (Read-Only Browsing & Sync):** Browsing and one-way auto-sync read `.jpg` photos and `.avi` videos strictly read-only over USB Mass Storage or Storage Access Framework (SAF). Only the explicit, user-confirmed **Clean up Charmera** action in Settings (or the optional **Also delete from Charmera** checkbox) removes already-synced files from the camera, never touching unsynced camera files or phone copies.
-- **Phone Media Library (`DCIM/Charmera`):** When you choose to save or auto-sync photos and transcoded `.mp4` videos, the app writes copies into your phone's local `DCIM/Charmera` folder using Android `MediaStore`. Clearing or disconnecting your camera **never** deletes media from your phone.
-- **Local Sync Ledger & App Preferences:** To avoid duplicating already-imported files during one-way sync, the app stores SHA-256 content fingerprints, filenames, timestamps, and your selected colorway theme in a private on-device SQLite database and `SharedPreferences`. You can clear this history at any time from the **Sync** tab or by uninstalling the app.
-- **Notifications (Optional, Android 13+):** Used solely to display local progress notifications while foreground one-way auto-sync is running.
+Sync history: the app keeps a private list of imported and deleted files, with their names, sizes, dates and a digital fingerprint, so it doesn't import them twice.
 
----
+Settings: the app remembers your choices, such as the selected camera color.
 
-## 3. Data Sharing & Third Parties
+Motion sensor: the 3D camera in Settings tilts as you move your phone. Sensor readings are not saved.
 
-- **Data Collected:** None.
-- **Data Shared with Third Parties:** None.
-- **Third-Party SDKs / Trackers:** None.
+Notifications: if you allow them, they show sync progress.
 
-This policy matches our **Google Play Data Safety** declaration: *No data collected* and *No data shared with third parties*.
+## Deleting photos and videos
 
----
+Importing never deletes anything from your camera. Files are only deleted when you confirm it.
 
-## 4. Children's Privacy
+Clean up space deletes imported files from the camera. If you also choose to delete all photos and videos, it deletes files that have not been imported too.
 
-Because Charmera Gallery operates completely offline and does not collect any information from any user, it does not knowingly collect personal information from children under 13 (or the applicable age of digital consent in your jurisdiction).
+When you delete an item from your phone in the app, you can choose to delete it from the camera as well. If the camera isn't connected, this happens the next time you connect it.
 
----
+## Sharing
 
-## 5. Trademark & Unofficial Companion Disclaimer
+The app does not send or sell your data to anyone.
 
-**Charmera Gallery** is an independent, unofficial companion utility created for owners of the Kodak Charmera keychain digital camera. It is **not** affiliated with, endorsed by, sponsored by, or officially connected with Eastman Kodak Company or RETO Production Limited. All product names and trademarks are the property of their respective owners.
+If backup is turned on in your phone's settings, Android may include the app's sync history and settings in your own backup. The developer cannot see it.
 
----
+## How long data is kept
 
-## 6. Changes & Contact
+Sync history and settings stay on your phone until you clear the app's storage in Android settings or uninstall the app.
 
-If future versions ever introduce optional network features, this Privacy Policy will be updated before release and users will be informed clearly.
+Imported photos and videos stay in your phone's library until you delete them, even if you uninstall the app.
 
-For questions or support regarding this Privacy Policy, please open an issue on the project repository or contact the developer listed on the Google Play Store listing.
+## Security
+
+Sync history and settings are kept in the app's private storage, which other apps cannot normally read. Imported photos and videos are in your shared library, so apps you allow to see your photos can open them.
+
+## Children
+
+The app collects no data from anyone, including children.
+
+## Changes and contact
+
+If the app's use of data changes, this policy will be updated before the change is released.
+
+For privacy questions, contact the developer at the email address on the app's Google Play page.
+
+## Unofficial app
+
+Charmera Gallery is an independent app. It is not affiliated with, endorsed by or sponsored by Eastman Kodak Company or RETO Production Limited.
