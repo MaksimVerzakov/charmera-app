@@ -12,12 +12,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -26,7 +34,10 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -252,6 +263,20 @@ fun CharmeraAppShell(
   var showSettings by rememberSaveable { mutableStateOf(initialShowSettings) }
   var previewEdition by rememberSaveable { mutableStateOf(BlindBoxEdition.FLING_1987) }
   val activeEdition = selectedEdition ?: previewEdition
+  val snackbarHostState = remember { SnackbarHostState() }
+  val noticeMessage = galleryState.errorMessage ?: galleryState.statusBannerMessage
+  val isErrorNotice = galleryState.errorMessage != null
+
+  LaunchedEffect(noticeMessage) {
+    if (noticeMessage != null) {
+      snackbarHostState.showSnackbar(
+        message = noticeMessage,
+        actionLabel = "Dismiss",
+        duration = SnackbarDuration.Short,
+      )
+      onDismissBanner()
+    }
+  }
 
   BackHandler(enabled = viewedItem != null || showSettings || galleryState.isSelectionMode) {
     when {
@@ -281,25 +306,52 @@ fun CharmeraAppShell(
     Box(modifier = Modifier.fillMaxSize()) {
       Scaffold(
         containerColor = colors.surfaceCanvas,
+        snackbarHost = {
+          SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+              .navigationBarsPadding()
+              .padding(
+                bottom = if (galleryState.isSelectionMode) {
+                  CharmeraSpacing.Lg
+                } else {
+                  CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Lg
+                },
+              ),
+          ) { data ->
+            Snackbar(
+              snackbarData = data,
+              containerColor = if (isErrorNotice) colors.statusError else colors.inkPrimary,
+              contentColor = colors.inkInverse,
+              actionColor = if (isErrorNotice) colors.inkInverse else colors.brandYellow,
+            )
+          }
+        },
         topBar = {
-          if (galleryState.isSelectionMode) {
-            SelectionTopBar(
-              selectedCount = galleryState.selectedIds.size,
-              onClearSelection = onClearSelection,
-              onSelectAll = { onSelectAllForTab(selectedTab) },
-              onDeleteSelected = onDeleteSelected,
-            )
-          } else {
-            CharmeraTopBar(
-              title = "CHARMERA",
-              badgeText = null,
-              actions = {
-                CharmeraDeviceIcon(
-                  isConnected = galleryState.isDeviceConnected,
-                  onClick = { showSettings = true },
-                )
-              },
-            )
+          AnimatedContent(
+            targetState = galleryState.isSelectionMode,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "topBarMode",
+          ) { isSelection ->
+            if (isSelection) {
+              SelectionTopBar(
+                selectedCount = galleryState.selectedIds.size,
+                onClearSelection = onClearSelection,
+                onSelectAll = { onSelectAllForTab(selectedTab) },
+                onDeleteSelected = onDeleteSelected,
+              )
+            } else {
+              CharmeraTopBar(
+                title = "CHARMERA",
+                badgeText = null,
+                actions = {
+                  CharmeraDeviceIcon(
+                    isConnected = galleryState.isDeviceConnected,
+                    onClick = { showSettings = true },
+                  )
+                },
+              )
+            }
           }
         },
       ) { innerPadding ->
@@ -315,25 +367,32 @@ fun CharmeraAppShell(
             thumbnailLoader = thumbnailLoader,
             onConnectCamera = onConnectCamera,
             onCancelSync = onCancelSync,
-            onDismissBanner = onDismissBanner,
             onItemClick = onItemClick,
             onToggleSelection = onToggleSelection,
           )
 
-          if (!galleryState.isSelectionMode) {
+          AnimatedVisibility(
+            visible = !galleryState.isSelectionMode,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+          ) {
             CharmeraBottomBar(
               selectedTab = selectedTab,
               onSelectTab = {
                 selectedTab = it
                 onClearSelection()
               },
-              modifier = Modifier.align(Alignment.BottomCenter),
             )
           }
         }
       }
 
-      if (showSettings) {
+      AnimatedVisibility(
+        visible = showSettings,
+        enter = fadeIn() + slideInVertically { it / 6 },
+        exit = fadeOut() + slideOutVertically { it / 6 },
+      ) {
         CharmeraSettingsSheet(
           selectedEdition = activeEdition,
           syncState = syncState,

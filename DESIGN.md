@@ -110,10 +110,11 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 | Component | Role & Visual Pattern |
 | :--- | :--- |
 | `StatusTickerStrip` | Optional compact `#000000` status bar with uppercase `type.monoMeta` inverse text (not shown on the main top chrome; use inline progress bars when needed) |
-| `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) edge-to-edge header bar (`statusBarsPadding()`) with bold `Barlow` `CHARMERA` title and right-corner actions |
-| `CharmeraDeviceIcon` | Circular `48dp` Charmera keychain-camera button in the header's top-right corner that opens Settings and displays a live green connected dot |
-| `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), highlighted in the active Blind-Box colorway |
-| `CharmeraPillButton` | `60dp` pill CTA in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
+| `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) Material 3 `TopAppBar` with bold `Barlow` `CHARMERA` title and right-corner actions |
+| `CharmeraDeviceIcon` | Material 3 `IconButton` with circular Charmera keychain-camera badge in the header's top-right corner that opens Settings and displays a live green connected dot |
+| `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), filled/outlined icon states, and active Blind-Box colorway |
+| `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
+| `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
 | `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
 | `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
 | `CharmeraEmptyState` | Centered `#F4F4F4` `24dp` panel with bold `Barlow` headline, optional badge, helper copy, and primary pill CTA |

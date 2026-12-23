@@ -58,6 +58,7 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.ui.components.CharmeraButtonVariant
+import com.charmera.app.ui.components.CharmeraCard
 import com.charmera.app.ui.components.CharmeraEmptyState
 import com.charmera.app.ui.components.CharmeraPillButton
 import com.charmera.app.ui.components.GalleryTab
@@ -84,7 +85,6 @@ fun PhoneGalleryScreen(
   thumbnailLoader: ThumbnailLoader?,
   onConnectCamera: () -> Unit,
   onCancelSync: () -> Unit,
-  onDismissBanner: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
   onToggleSelection: (String) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -102,20 +102,6 @@ fun PhoneGalleryScreen(
       .fillMaxSize()
       .background(colors.surfaceCanvas),
   ) {
-    if (uiState.errorMessage != null) {
-      GalleryNoticeBanner(
-        message = uiState.errorMessage,
-        isError = true,
-        onDismiss = onDismissBanner,
-      )
-    } else if (uiState.statusBannerMessage != null) {
-      GalleryNoticeBanner(
-        message = uiState.statusBannerMessage,
-        isError = false,
-        onDismiss = onDismissBanner,
-      )
-    }
-
     if (isSyncingNow) {
       ActiveSyncTopBanner(
         statusText = if (uiState.isMountingCamera) {
@@ -366,57 +352,56 @@ private fun CompactConnectCharmeraCard(
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .clip(CharmeraShapes.Panel)
-      .background(colors.surfaceSpec)
-      .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Panel)
-      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
-  ) {
-    Box(
+  CharmeraCard(modifier = modifier) {
+    Row(
       modifier = Modifier
-        .size(CharmeraSpacing.Xl + CharmeraSpacing.Md)
-        .clip(CharmeraShapes.Full)
-        .background(colors.surfaceCanvas)
-        .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Full),
-      contentAlignment = Alignment.Center,
+        .fillMaxWidth()
+        .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
     ) {
-      Icon(
-        imageVector = Icons.Outlined.Usb,
-        contentDescription = null,
-        tint = colors.inkPrimary,
-        modifier = Modifier.size(CharmeraSpacing.Lg + CharmeraSpacing.Xs),
+      Box(
+        modifier = Modifier
+          .size(CharmeraSpacing.Xl + CharmeraSpacing.Md)
+          .clip(CharmeraShapes.Full)
+          .background(colors.surfaceCanvas)
+          .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Full),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.Usb,
+          contentDescription = null,
+          tint = colors.inkPrimary,
+          modifier = Modifier.size(CharmeraSpacing.Lg + CharmeraSpacing.Xs),
+        )
+      }
+
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+      ) {
+        Text(
+          text = "Connect Charmera",
+          style = CharmeraTheme.type.label,
+          color = colors.inkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = "Plug in over USB-C",
+          style = CharmeraTheme.type.body,
+          color = colors.inkSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      CharmeraPillButton(
+        text = "Connect",
+        onClick = onConnectClick,
+        variant = CharmeraButtonVariant.Primary,
       )
     }
-
-    Column(
-      modifier = Modifier.weight(1f),
-      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-    ) {
-      Text(
-        text = "Connect Charmera",
-        style = CharmeraTheme.type.label,
-        color = colors.inkPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = "Plug in over USB-C",
-        style = CharmeraTheme.type.body,
-        color = colors.inkSecondary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-
-    CharmeraPillButton(
-      text = "Connect",
-      onClick = onConnectClick,
-      variant = CharmeraButtonVariant.Primary,
-    )
   }
 }
 
@@ -428,52 +413,52 @@ private fun ActiveSyncTopBanner(
   onCancelSync: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
-  Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm)
-      .clip(CharmeraShapes.Panel)
-      .background(colors.surfaceSpec)
-      .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Panel)
-      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
-    verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+  CharmeraCard(
+    modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
+      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
     ) {
-      Text(
-        text = statusText,
-        style = CharmeraTheme.type.monoMeta,
-        color = colors.inkPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      if (canCancel) {
-        IconButton(onClick = onCancelSync) {
-          Icon(
-            imageVector = Icons.Outlined.Close,
-            contentDescription = "Cancel sync",
-            tint = colors.inkSecondary,
-          )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = statusText,
+          style = CharmeraTheme.type.monoMeta,
+          color = colors.inkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        if (canCancel) {
+          IconButton(onClick = onCancelSync) {
+            Icon(
+              imageVector = Icons.Outlined.Close,
+              contentDescription = "Cancel sync",
+              tint = colors.inkSecondary,
+            )
+          }
         }
       }
-    }
-    if (progressFraction != null) {
-      LinearProgressIndicator(
-        progress = { progressFraction.coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.inkPrimary,
-        trackColor = colors.borderHairline,
-      )
-    } else {
-      LinearProgressIndicator(
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.inkPrimary,
-        trackColor = colors.borderHairline,
-      )
+      if (progressFraction != null) {
+        LinearProgressIndicator(
+          progress = { progressFraction.coerceIn(0f, 1f) },
+          modifier = Modifier.fillMaxWidth(),
+          color = colors.inkPrimary,
+          trackColor = colors.borderHairline,
+        )
+      } else {
+        LinearProgressIndicator(
+          modifier = Modifier.fillMaxWidth(),
+          color = colors.inkPrimary,
+          trackColor = colors.borderHairline,
+        )
+      }
     }
   }
 }
@@ -645,40 +630,6 @@ private fun PhoneMediaTile(
           modifier = Modifier.size(CharmeraSpacing.Xl),
         )
       }
-    }
-  }
-}
-
-@Composable
-private fun GalleryNoticeBanner(
-  message: String,
-  isError: Boolean,
-  onDismiss: () -> Unit,
-) {
-  val colors = CharmeraTheme.colors
-  val bg = if (isError) colors.statusErrorBg else colors.statusWarningBg
-  val fg = if (isError) colors.statusError else colors.inkPrimary
-
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .background(bg)
-      .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Text(
-      text = message,
-      style = CharmeraTheme.type.body,
-      color = fg,
-      modifier = Modifier.weight(1f),
-    )
-    IconButton(onClick = onDismiss) {
-      Icon(
-        imageVector = Icons.Outlined.Close,
-        contentDescription = "Dismiss notice",
-        tint = fg,
-      )
     }
   }
 }
