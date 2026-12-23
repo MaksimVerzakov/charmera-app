@@ -1,5 +1,9 @@
 package com.charmera.app.ui.gallery
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -26,9 +31,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,17 +67,18 @@ import com.charmera.core.gallery.BentoBlock
 import com.charmera.core.gallery.BentoGridPlanner
 import com.charmera.core.gallery.SmartCropFocalPoint
 import com.charmera.core.model.MediaType
-import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val GalleryDateHeaderFormatter: DateTimeFormatter =
+private val FloatingDateFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
 
 /**
  * Main gallery screen always displaying photos or videos from the phone's Charmera folders
- * in an edge-to-edge Google Photos-style 3x3 bento grid with tight 2dp gaps and deterministic
- * smart focal-point cropping.
+ * as a continuous edge-to-edge Google Photos-style 3x3 bento stream with a floating date pill
+ * and deterministic smart focal-point cropping.
  */
 @Composable
 fun PhoneGalleryScreen(
@@ -86,11 +94,11 @@ fun PhoneGalleryScreen(
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
-  val dateGroups = when (activeTab) {
-    GalleryTab.Photos -> uiState.photoDateGroups
-    GalleryTab.Videos -> uiState.videoDateGroups
+  val tabItems = when (activeTab) {
+    GalleryTab.Photos -> uiState.photos
+    GalleryTab.Videos -> uiState.videos
   }
-  val hasItems = dateGroups.isNotEmpty()
+  val hasItems = tabItems.isNotEmpty()
   val isSyncingNow = syncState.isRunning || uiState.isMountingCamera
 
   Column(
@@ -179,49 +187,70 @@ fun PhoneGalleryScreen(
 
       else -> {
         val tileGap = CharmeraBorders.Emphasis // 2dp tight Google Photos gap
-        LazyColumn(
-          modifier = Modifier.fillMaxSize(),
-          contentPadding = PaddingValues(
-            top = CharmeraSpacing.Sm,
-            bottom = CharmeraSpacing.Xxl * 3 + CharmeraSpacing.Lg,
-          ),
-          verticalArrangement = Arrangement.spacedBy(tileGap),
-        ) {
-          if (!uiState.isDeviceConnected && !isSyncingNow) {
-            item(key = "connect_charmera_top_banner") {
-              CompactConnectCharmeraCard(
-                onConnectClick = onConnectCamera,
-                modifier = Modifier.padding(
-                  horizontal = CharmeraSpacing.Lg,
-                  vertical = CharmeraSpacing.Sm,
-                ),
-              )
-            }
+        val showConnectBanner = !uiState.isDeviceConnected && !isSyncingNow
+        val blockStartIndex = if (showConnectBanner) 1 else 0
+        val blocks = remember(tabItems.size, activeTab) {
+          BentoGridPlanner.partition(tabItems.size, seed = activeTab.ordinal)
+        }
+        val listState = rememberLazyListState()
+
+        val activeDateLabel by remember(tabItems, blocks, blockStartIndex) {
+          derivedStateOf {
+            val visibleBlockIdx = (listState.firstVisibleItemIndex - blockStartIndex)
+              .coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
+            val firstItemIdx = blocks.getOrNull(visibleBlockIdx)?.cells?.firstOrNull()?.itemIndex ?: 0
+            val epochMs = tabItems.getOrNull(firstItemIdx)?.capturedEpochMs ?: return@derivedStateOf null
+            Instant.ofEpochMilli(epochMs.coerceAtLeast(0L))
+              .atZone(ZoneId.systemDefault())
+              .toLocalDate()
+              .format(FloatingDateFormatter)
           }
+        }
 
-          dateGroups.forEachIndexed { groupIdx, group ->
-            item(key = "date_${group.date}") {
-              PhoneDateHeader(
-                date = group.date,
-                count = group.items.size,
-                isVideoTab = activeTab == GalleryTab.Videos,
-                modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg),
-              )
+        val showFloatingDate by remember(showConnectBanner) {
+          derivedStateOf {
+            !showConnectBanner ||
+              listState.firstVisibleItemIndex > 0 ||
+              listState.firstVisibleItemScrollOffset > 80
+          }
+        }
+
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth(),
+        ) {
+          LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+              top = if (showConnectBanner) CharmeraSpacing.Sm else tileGap,
+              bottom = CharmeraSpacing.Xxl * 3 + CharmeraSpacing.Lg,
+            ),
+            verticalArrangement = Arrangement.spacedBy(tileGap),
+          ) {
+            if (showConnectBanner) {
+              item(key = "connect_charmera_top_banner") {
+                CompactConnectCharmeraCard(
+                  onConnectClick = onConnectCamera,
+                  modifier = Modifier.padding(
+                    horizontal = CharmeraSpacing.Lg,
+                    vertical = CharmeraSpacing.Sm,
+                  ),
+                )
+              }
             }
-
-            val seed = (group.date.toEpochDay().toInt() + groupIdx * 3) and 0x7FFFFFFF
-            val blocks = BentoGridPlanner.partition(group.items.size, seed = seed)
 
             itemsIndexed(
               items = blocks,
-              key = { blockIdx, block -> "bento_${group.date}_${blockIdx}_${block.variant.name}" },
+              key = { blockIdx, block -> "bento_${activeTab.name}_${blockIdx}_${block.variant.name}" },
             ) { _, block ->
               BentoBlockGrid(
                 block = block,
                 gap = tileGap,
                 modifier = Modifier.fillMaxWidth(),
               ) { cell ->
-                val item = group.items[cell.itemIndex]
+                val item = tabItems[cell.itemIndex]
                 val isSelected = item.id in uiState.selectedIds
                 val isHero = cell.colSpan > 1 || cell.rowSpan > 1
                 PhoneMediaTile(
@@ -242,9 +271,58 @@ fun PhoneGalleryScreen(
               }
             }
           }
+
+          FloatingDatePillOverlay(
+            visible = showFloatingDate && activeDateLabel != null,
+            label = activeDateLabel.orEmpty(),
+            modifier = Modifier
+              .align(Alignment.TopStart)
+              .padding(start = CharmeraSpacing.Md, top = CharmeraSpacing.Md),
+          )
         }
       }
     }
+  }
+}
+
+@Composable
+private fun FloatingDatePillOverlay(
+  visible: Boolean,
+  label: String,
+  modifier: Modifier = Modifier,
+) {
+  AnimatedVisibility(
+    visible = visible,
+    enter = fadeIn(),
+    exit = fadeOut(),
+    modifier = modifier,
+  ) {
+    FloatingDatePill(label = label)
+  }
+}
+
+@Composable
+private fun FloatingDatePill(
+  label: String,
+  modifier: Modifier = Modifier,
+) {
+  val colors = CharmeraTheme.colors
+  Surface(
+    modifier = modifier,
+    shape = CharmeraShapes.Pill,
+    color = colors.surfaceCanvas,
+    shadowElevation = CharmeraSpacing.Sm,
+    border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
+  ) {
+    Text(
+      text = label,
+      style = CharmeraTheme.type.label,
+      color = colors.inkPrimary,
+      modifier = Modifier.padding(
+        horizontal = CharmeraSpacing.Md,
+        vertical = CharmeraSpacing.Sm,
+      ),
+    )
   }
 }
 
@@ -408,40 +486,6 @@ private fun ActiveSyncTopBanner(
         trackColor = colors.borderHairline,
       )
     }
-  }
-}
-
-@Composable
-private fun PhoneDateHeader(
-  date: LocalDate,
-  count: Int,
-  isVideoTab: Boolean,
-  modifier: Modifier = Modifier,
-) {
-  val colors = CharmeraTheme.colors
-  val unit = if (isVideoTab) {
-    if (count == 1) "VIDEO" else "VIDEOS"
-  } else {
-    if (count == 1) "PHOTO" else "PHOTOS"
-  }
-
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .padding(top = CharmeraSpacing.Md, bottom = CharmeraSpacing.Sm),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.Bottom,
-  ) {
-    Text(
-      text = date.format(GalleryDateHeaderFormatter),
-      style = CharmeraTheme.type.title,
-      color = colors.inkPrimary,
-    )
-    Text(
-      text = "$count $unit",
-      style = CharmeraTheme.type.monoMeta,
-      color = colors.inkSecondary,
-    )
   }
 }
 

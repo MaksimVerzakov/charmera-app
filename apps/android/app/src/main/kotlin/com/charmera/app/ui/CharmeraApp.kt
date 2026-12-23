@@ -451,20 +451,24 @@ fun PhotosEmptyDisconnectedPreview() {
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-fun PhotosWithMediaDisconnectedPreview() {
+fun PhotosContinuousBentoPreview() {
   val sampleTime = 1797970000000L
   val dayMs = 86_400_000L
-  val samplePhotos = buildList {
-    repeat(6) { idx ->
-      add(PhoneMediaItem("img:a$idx", idx.toLong(), "", "PICT000${idx + 1}.jpg", MediaType.Photo, 420_000, sampleTime - idx * 60_000L))
-    }
-    repeat(4) { idx ->
-      add(PhoneMediaItem("img:b$idx", (idx + 10).toLong(), "", "PICT001${idx + 1}.jpg", MediaType.Photo, 420_000, sampleTime - dayMs - idx * 60_000L))
-    }
+  val samplePhotos = List(12) { idx ->
+    PhoneMediaItem(
+      id = "img:$idx",
+      mediaStoreId = idx.toLong(),
+      contentUriString = "",
+      displayName = "PICT00%02d.jpg".format(idx + 1),
+      type = MediaType.Photo,
+      sizeBytes = 420_000,
+      capturedEpochMs = sampleTime - (idx / 3) * dayMs - idx * 60_000L,
+    )
   }
   CharmeraAppShell(
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
+      isCameraMounted = true,
       allMedia = samplePhotos,
     ),
     initialTab = GalleryTab.Photos,
