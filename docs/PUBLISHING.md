@@ -127,3 +127,4 @@ Before uploading to Play Console, verify on a real Android phone + physical Koda
 7. Unplug the camera during a sync. The app says what was not saved. Reconnect and confirm that the rest is imported.
 8. Delete one synced photo from the phone, then run **Clean up space**. That photo stays on the camera, and the other synced files are removed.
 9. Rotate the phone with a photo open and with a delete dialog open.
+10. Repeat steps 3 to 6 with a card that the camera formatted as exFAT. **Clean up space** says it can't clean up exFAT cards yet.

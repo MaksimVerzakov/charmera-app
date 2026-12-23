@@ -91,7 +91,12 @@ class SecurityGuardrailTest {
       findRepoRoot(),
       "apps/android/app/src/main/kotlin/com/charmera/app/data/sync/OneWaySyncEngine.kt",
     ).readText()
+    val exFatReader = File(
+      findRepoRoot(),
+      "packages/charmera-core/src/commonMain/kotlin/com/charmera/core/exfat/ExFatFileSystem.kt",
+    ).readText()
 
+    assertFalse("SECURITY.md §1 violation: the exFAT reader must never write", exFatReader.contains("WritableBlockDevice") || exFatReader.contains("writeBlocks"))
     assertFalse("SECURITY.md §1 violation: SCSI WRITE(16) 0x8A forbidden", blockDevice.contains("0x8A") || blockDevice.contains("0x8a"))
     assertFalse("SECURITY.md §1 violation: SCSI FORMAT UNIT 0x04 forbidden", blockDevice.contains("SCSI_OP_FORMAT_UNIT"))
     assertTrue("SECURITY.md §1: USB block device must reject LBA 0 (MBR) writes", blockDevice.contains("if (startLba <= 0L)"))

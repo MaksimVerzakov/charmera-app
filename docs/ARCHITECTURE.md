@@ -23,6 +23,7 @@ packages/charmera-core/src/commonMain/kotlin/com/charmera/core/   # Pure Kotlin,
 ├── avi/        # Bounds-checked RIFF/AVI + idx1 demuxer
 ├── mp4/        # MP4 creation-time patcher
 ├── fat32/      # FAT32 reader, and the delete used by user-confirmed cleanup
+├── exfat/      # exFAT reader (read-only)
 ├── sync/       # Fingerprinting and one-way sync planning
 ├── gallery/    # Bento grid layout and smart crop
 ├── usb/        # Camera detection by USB ids
@@ -56,7 +57,7 @@ apps/android/app/src/main/kotlin/com/charmera/app/
 ### A. Capture Date Resolution Precedence
 1. **Normalized EXIF timestamp** (`DateTimeOriginal` → `DateTimeDigitized` → `DateTime`), normalizing Charmera's `YYYY:MM:DD:HH:MM:SS` extra-colon bug and rejecting bogus factory years (`<= 2010` or `1970`) when `mtime` is plausible.
 2. **Filename timestamp** (if a filename encodes `YYYYMMDD_HHMMSS`).
-3. **FAT32 file `LAST_MODIFIED` (`mtime`)** — primary reliable source for `.avi` videos (ignoring hardcoded `ICRD = "2010-06-29"`).
+3. **FAT32 or exFAT file `LAST_MODIFIED` (`mtime`)** — primary reliable source for `.avi` videos (ignoring hardcoded `ICRD = "2010-06-29"`).
 4. **Optional Batch Date-Offset** (M8) when a user's camera RTC was never set.
 
 ### B. Lossless Photo Import (`.jpg` → `Pictures/Charmera`)

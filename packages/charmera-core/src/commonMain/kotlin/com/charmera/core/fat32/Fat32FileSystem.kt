@@ -12,13 +12,13 @@ data class Fat32DirEntrySlot(
 )
 
 data class Fat32FileEntry(
-  val displayName: String,
-  val relativePath: String,
-  val sizeBytes: Long,
+  override val displayName: String,
+  override val relativePath: String,
+  override val sizeBytes: Long,
   val firstCluster: Long,
-  val lastModifiedEpochMs: Long,
+  override val lastModifiedEpochMs: Long,
   val dirEntrySlots: List<Fat32DirEntrySlot> = emptyList(),
-)
+) : CameraFileEntry
 
 sealed interface Fat32MountResult {
   data class Success(val fileSystem: Fat32FileSystem) : Fat32MountResult
@@ -60,7 +60,7 @@ data class Fat32StorageStats(
  */
 class Fat32FileSystem private constructor(
   private val device: ReadOnlyBlockDevice,
-  val volumeLabel: String,
+  override val volumeLabel: String,
   private val partitionStartLba: Long,
   private val bytesPerSector: Int,
   private val sectorsPerCluster: Int,
@@ -72,7 +72,9 @@ class Fat32FileSystem private constructor(
   private val rootCluster: Long,
   private val totalDataClusters: Long,
   private val fsInfoSectorOffset: Int,
-) {
+) : CameraFileSystem {
+  override val canDeleteFiles: Boolean = true
+
   private val bytesPerCluster: Int = bytesPerSector * sectorsPerCluster
 
   // Tiny LRU-style sector cache for FAT table lookups
@@ -82,53 +84,28 @@ class Fat32FileSystem private constructor(
    * Scans `/DCIM` (and standard camera folders `/PHOTO`, `/VIDEO` if present) strictly read-only
    * and returns all valid photo/video [Fat32FileEntry] items.
    */
-  fun scanCameraMedia(
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    maxDepth: Int = 3,
-  ): List<Fat32FileEntry> {
-    val results = mutableListOf<Fat32FileEntry>()
-    val rootEntries = readDirectory(rootCluster, timeZone)
-
-    // Prioritize /DCIM (verified Kodak Charmera layout); also scan top-level /PHOTO & /VIDEO if present.
-    val cameraDirs = rootEntries.filter { entry ->
-      entry.isDirectory && entry.name.uppercase() in CAMERA_ROOT_DIRS
-    }
-
-    if (cameraDirs.isNotEmpty()) {
-      for (dir in cameraDirs) {
-        scanDirectoryRecursive(
-          cluster = dir.firstCluster,
-          parentPath = dir.name,
-          depth = 1,
-          maxDepth = maxDepth,
-          timeZone = timeZone,
-          out = results,
+  override fun scanCameraMedia(
+    timeZone: TimeZone,
+    maxDepth: Int,
+  ): List<Fat32FileEntry> =
+    scanCameraFolders(readDirectory(rootCluster, timeZone), maxDepth) { readDirectory(it.firstCluster, timeZone) }
+      .map { (path, entry) ->
+        Fat32FileEntry(
+          displayName = entry.name,
+          relativePath = path,
+          sizeBytes = entry.sizeBytes,
+          firstCluster = entry.firstCluster,
+          lastModifiedEpochMs = entry.lastModifiedEpochMs,
+          dirEntrySlots = entry.dirEntrySlots,
         )
       }
-    } else {
-      // Fallback: scan root files directly if a card stores media without /DCIM
-      for (entry in rootEntries) {
-        if (!entry.isDirectory && isSupportedMedia(entry.name) && entry.sizeBytes > 0L) {
-          results += Fat32FileEntry(
-            displayName = entry.name,
-            relativePath = entry.name,
-            sizeBytes = entry.sizeBytes,
-            firstCluster = entry.firstCluster,
-            lastModifiedEpochMs = entry.lastModifiedEpochMs,
-            dirEntrySlots = entry.dirEntrySlots,
-          )
-        }
-      }
-    }
-
-    return results
-  }
 
   /**
    * Opens a strictly read-only [RandomAccessByteSource] over a FAT32 file's cluster chain.
    * Safe for large `.avi` clips (streams cluster-by-cluster without loading whole file in RAM).
    */
-  fun openFile(entry: Fat32FileEntry): RandomAccessByteSource {
+  override fun openFile(entry: CameraFileEntry): RandomAccessByteSource {
+    require(entry is Fat32FileEntry) { "Not a FAT32 file: '${entry.displayName}'" }
     val maxExpectedClusters = if (entry.sizeBytes <= 0L) {
       0
     } else {
@@ -151,7 +128,8 @@ class Fat32FileSystem private constructor(
    *
    * Requires [device] to implement [WritableBlockDevice].
    */
-  fun deleteFile(entry: Fat32FileEntry): Fat32DeleteResult {
+  override fun deleteFile(entry: CameraFileEntry): Fat32DeleteResult {
+    require(entry is Fat32FileEntry) { "Not a FAT32 file: '${entry.displayName}'" }
     val writable = device as? WritableBlockDevice
       ?: return Fat32DeleteResult.Failed("Storage device is mounted read-only.")
     if (!CameraPathPolicy.isSafeName(entry.displayName) || !isSupportedMedia(entry.displayName)) {
@@ -267,7 +245,7 @@ class Fat32FileSystem private constructor(
    * Computes total, used, and free bytes on this FAT32 volume. Reads the O(1) FSInfo free-cluster
    * hint when valid, and falls back to a bounded chunked FAT1 scan when FSInfo is unset (`0xFFFFFFFF`).
    */
-  fun readStorageStats(fallbackMediaUsedBytes: Long = 0L): Fat32StorageStats {
+  override fun readStorageStats(fallbackMediaUsedBytes: Long): Fat32StorageStats {
     val totalBytes = totalDataClusters * bytesPerCluster.toLong()
     val fsInfoFreeClusters = readFsInfoFreeClusters()
     val freeClusters = fsInfoFreeClusters ?: scanFat1FreeClusters()
@@ -341,7 +319,7 @@ class Fat32FileSystem private constructor(
     }.getOrNull()
   }
 
-  fun flushWrites() {
+  override fun flushWrites() {
     (device as? WritableBlockDevice)?.flush()
   }
 
@@ -427,50 +405,13 @@ class Fat32FileSystem private constructor(
   }
 
   private data class RawDirEntry(
-    val name: String,
-    val isDirectory: Boolean,
+    override val name: String,
+    override val isDirectory: Boolean,
     val firstCluster: Long,
-    val sizeBytes: Long,
+    override val sizeBytes: Long,
     val lastModifiedEpochMs: Long,
     val dirEntrySlots: List<Fat32DirEntrySlot>,
-  )
-
-  private fun scanDirectoryRecursive(
-    cluster: Long,
-    parentPath: String,
-    depth: Int,
-    maxDepth: Int,
-    timeZone: TimeZone,
-    out: MutableList<Fat32FileEntry>,
-  ) {
-    if (depth > maxDepth || out.size >= MAX_MEDIA_FILES) return
-    val entries = readDirectory(cluster, timeZone)
-    for (entry in entries) {
-      if (out.size >= MAX_MEDIA_FILES) break
-      val relPath = "$parentPath/${entry.name}"
-      if (entry.isDirectory) {
-        if (entry.firstCluster >= 2L && !entry.name.startsWith(".")) {
-          scanDirectoryRecursive(
-            cluster = entry.firstCluster,
-            parentPath = relPath,
-            depth = depth + 1,
-            maxDepth = maxDepth,
-            timeZone = timeZone,
-            out = out,
-          )
-        }
-      } else if (isSupportedMedia(entry.name) && entry.sizeBytes > 0L) {
-        out += Fat32FileEntry(
-          displayName = entry.name,
-          relativePath = relPath,
-          sizeBytes = entry.sizeBytes,
-          firstCluster = entry.firstCluster,
-          lastModifiedEpochMs = entry.lastModifiedEpochMs,
-          dirEntrySlots = entry.dirEntrySlots,
-        )
-      }
-    }
-  }
+  ) : CameraDirEntry
 
   private fun readDirectory(startCluster: Long, timeZone: TimeZone): List<RawDirEntry> {
     val chain = resolveClusterChain(startCluster, MAX_DIR_CLUSTERS)
@@ -578,8 +519,6 @@ class Fat32FileSystem private constructor(
     private const val MAX_DIR_CLUSTERS = 256
     private const val MAX_FILE_CLUSTERS = 262_144 // Supports files up to ~1 GB+ safely
     private const val MAX_FAT_SCAN_SECTORS = 16_384L
-    private const val MAX_MEDIA_FILES = 10_000
-    private val CAMERA_ROOT_DIRS = setOf("DCIM", "PHOTO", "VIDEO")
 
     fun mount(device: ReadOnlyBlockDevice): Fat32MountResult {
       if (device.blockSizeBytes !in setOf(512, 1024, 2048, 4096) || device.blockCount <= 0L) {
@@ -659,7 +598,7 @@ class Fat32FileSystem private constructor(
       val sectorsPerFat = if (fatSize16 != 0L) fatSize16 else fatSize32
       val totalSectors = if (totalSectors16 != 0L) totalSectors16 else totalSectors32
       if (rootEntryCount != 0 || fatSize16 != 0L || sectorsPerFat <= 0L || rootCluster < 2L) {
-        return Fat32MountResult.Failure("Camera volume is not FAT32 (only FAT32 microSD cards are supported).")
+        return Fat32MountResult.Failure("This card is not FAT32 or exFAT.")
       }
 
       val fatStartLba = partitionStartLba + reservedSectors.toLong()

@@ -6,11 +6,12 @@ import android.hardware.usb.UsbManager
 import com.charmera.app.data.sync.CameraCleanupPlan
 import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.core.avi.RandomAccessByteSource
+import com.charmera.core.fat32.CameraFileEntry
+import com.charmera.core.fat32.CameraFileSystem
+import com.charmera.core.fat32.CameraMountResult
 import com.charmera.core.fat32.Fat32DeleteResult
-import com.charmera.core.fat32.Fat32FileEntry
-import com.charmera.core.fat32.Fat32FileSystem
-import com.charmera.core.fat32.Fat32MountResult
 import com.charmera.core.fat32.Fat32StorageStats
+import com.charmera.core.fat32.mountCameraCard
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.scanner.CameraPathPolicy
@@ -51,8 +52,8 @@ class UsbMassStorageSessionManager private constructor(
     val deviceId: Int,
     val volumeLabel: String,
     val blockDevice: UsbMassStorageBlockDevice,
-    val fileSystem: Fat32FileSystem,
-    val entriesByPath: Map<String, Fat32FileEntry>,
+    val fileSystem: CameraFileSystem,
+    val entriesByPath: Map<String, CameraFileEntry>,
     val items: List<CameraMediaItem>,
   )
 
@@ -107,9 +108,9 @@ class UsbMassStorageSessionManager private constructor(
       return@withContext Result.failure(err)
     }
 
-    val fs = when (val mounted = Fat32FileSystem.mount(blockDevice)) {
-      is Fat32MountResult.Success -> mounted.fileSystem
-      is Fat32MountResult.Failure -> {
+    val fs = when (val mounted = mountCameraCard(blockDevice)) {
+      is CameraMountResult.Success -> mounted.fileSystem
+      is CameraMountResult.Failure -> {
         blockDevice.close()
         return@withContext Result.failure(IllegalStateException(mounted.reason))
       }
@@ -120,7 +121,7 @@ class UsbMassStorageSessionManager private constructor(
       return@withContext Result.failure(err)
     }
 
-    val entriesByPath = LinkedHashMap<String, Fat32FileEntry>(entries.size)
+    val entriesByPath = LinkedHashMap<String, CameraFileEntry>(entries.size)
     val mediaItems = entries.mapNotNull { entry ->
       val type = CameraPathPolicy.classifyMediaType(entry.displayName) ?: return@mapNotNull null
       entriesByPath[entry.relativePath] = entry
@@ -177,6 +178,9 @@ class UsbMassStorageSessionManager private constructor(
   ): Result<CameraCleanupPlan> = withContext(Dispatchers.IO) {
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
+    if (!session.fileSystem.canDeleteFiles) {
+      return@withContext Result.failure(IllegalStateException(CANNOT_CLEAN_UP))
+    }
 
     runCatching {
       planner.plan(session.items) { item ->
@@ -186,7 +190,7 @@ class UsbMassStorageSessionManager private constructor(
   }
 
   /**
-   * Deletes ONLY the explicitly confirmed [itemsToDelete] from the mounted FAT32 Charmera volume,
+   * Deletes ONLY the explicitly confirmed [itemsToDelete] from the mounted Charmera card,
    * flushing sectors and refreshing the in-memory session directory cache afterward. [mayDelete] is
    * asked again right before each delete, because a phone copy can disappear while the dialog is open.
    */
@@ -197,6 +201,9 @@ class UsbMassStorageSessionManager private constructor(
   ): Result<CameraCleanupResult> = withContext(Dispatchers.IO) {
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera disconnected before cleanup started."))
+    if (!session.fileSystem.canDeleteFiles) {
+      return@withContext Result.failure(IllegalStateException(CANNOT_CLEAN_UP))
+    }
 
     runCatching {
       var deletedCount = 0
@@ -253,7 +260,7 @@ class UsbMassStorageSessionManager private constructor(
 
   /**
    * Executes user-confirmed deletes (immediate or queued from offline deletions) against the
-   * currently mounted Charmera FAT32 volume.
+   * currently mounted Charmera card.
    */
   suspend fun executeTargetedDeletes(
     targets: List<PendingCameraDeleteTarget>,
@@ -263,6 +270,10 @@ class UsbMassStorageSessionManager private constructor(
     }
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
+    // The queued deletes stay queued.
+    if (!session.fileSystem.canDeleteFiles) {
+      return@withContext Result.failure(IllegalStateException(CANNOT_CLEAN_UP))
+    }
 
     runCatching {
       val fingerprinted = ArrayList<FingerprintedCameraItem>(session.items.size)
@@ -319,7 +330,7 @@ class UsbMassStorageSessionManager private constructor(
     }
   }
 
-  private fun fingerprintOrNull(session: ActiveSession, entry: Fat32FileEntry): String? = runCatching {
+  private fun fingerprintOrNull(session: ActiveSession, entry: CameraFileEntry): String? = runCatching {
     synchronized(session.fileSystem) {
       ContentFingerprinter.fingerprint(session.fileSystem.openFile(entry))
     }
@@ -367,6 +378,8 @@ class UsbMassStorageSessionManager private constructor(
   }
 
   companion object {
+    private const val CANNOT_CLEAN_UP = "The app can't clean up exFAT cards yet."
+
     const val URI_SCHEME = "charmera-usb"
 
     fun buildUsbUri(relativePath: String): String =
