@@ -113,7 +113,7 @@ Optional user-selectable accent themes overriding only `brand.headerBg` and `bra
 | `CharmeraDeviceIcon` | Borderless `72dp × 48dp` button showing the active 3D Charmera edition thumbnail directly in the header's top-right corner that opens Settings |
 | `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), filled/outlined icon states, and active Blind-Box colorway |
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
-| `Charmera3dTurntablePicker` | Interactive 3D Charmera edition selector with horizontal-drag WebP turntable hero stage (`-32°` to `+32°`) and a bottom strip of 7 visual camera preview thumbnails (no variant text labels, TalkBack accessible) |
+| `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of 7 visual camera preview thumbnails (no variant text labels, TalkBack accessible) |
 | `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
 | `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
 | `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
