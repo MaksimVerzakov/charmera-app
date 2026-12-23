@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.charmera.app.data.sync.VideoImporter
 import com.charmera.core.date.CaptureDateResolver
 import com.charmera.core.date.ResolvedCaptureDate
 import com.charmera.core.model.CameraMediaItem
@@ -39,23 +40,21 @@ sealed interface VideoImportResult {
  */
 class MediaStoreVideoImporter(
   private val context: Context,
-) {
-  private val transcoder = AviToMp4Transcoder(context)
+  private val transcoder: VideoTranscoder = AviToMp4Transcoder(context),
+) : VideoImporter {
 
-  suspend fun importVideo(
+  override suspend fun importVideo(
     item: CameraMediaItem,
-    overrideShotEpochMs: Long? = null,
-    onProgress: (Float) -> Unit = {},
+    onProgress: (Float) -> Unit,
   ): VideoImportResult = withContext(Dispatchers.IO) {
     if (item.type != MediaType.Video) {
       return@withContext VideoImportResult.Failed("Item '${item.displayName}' is not an AVI video.")
     }
 
-    // Ignore hardcoded AVI ICRD (2010-06-29); resolve from optional batch offset, filename, or FAT32 mtime.
+    // Ignore hardcoded AVI ICRD (2010-06-29); resolve from filename or FAT32 mtime.
     val resolvedDate = CaptureDateResolver.resolve(
       fileName = item.displayName,
       fileLastModifiedEpochMs = item.lastModifiedEpochMs,
-      overrideEpochMs = overrideShotEpochMs,
     )
     val shotEpochMs = resolvedDate.epochMillis
     val shotEpochSec = (shotEpochMs / 1000L).coerceAtLeast(0L)

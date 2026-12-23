@@ -36,6 +36,16 @@ sealed interface TranscodeResult {
   data class Failure(val reason: String) : TranscodeResult
 }
 
+interface VideoTranscoder {
+  /** Writes a complete MP4 to [outputFile], or returns [TranscodeResult.Failure]. */
+  suspend fun transcodeToFile(
+    sourceUriString: String,
+    outputFile: File,
+    shotEpochMs: Long,
+    onProgress: (Float) -> Unit,
+  ): TranscodeResult
+}
+
 /**
  * Hardware-accelerated Kodak Charmera `.avi` (MJPEG + 16 kHz PCM) to `.mp4` (H.264 + AAC-LC)
  * transcoder built directly on Android [MediaCodec] + [MediaMuxer].
@@ -49,7 +59,7 @@ sealed interface TranscodeResult {
  */
 class AviToMp4Transcoder(
   private val context: Context,
-) {
+) : VideoTranscoder {
   private data class EncodedSample(
     val data: ByteArray,
     val ptsUs: Long,
@@ -61,11 +71,11 @@ class AviToMp4Transcoder(
     val samples: List<EncodedSample>,
   )
 
-  suspend fun transcodeToFile(
+  override suspend fun transcodeToFile(
     sourceUriString: String,
     outputFile: File,
     shotEpochMs: Long,
-    onProgress: (Float) -> Unit = {},
+    onProgress: (Float) -> Unit,
   ): TranscodeResult = withContext(Dispatchers.IO) {
     val source = UriByteSource.openReadOnly(context, sourceUriString)
       ?: return@withContext TranscodeResult.Failure("Unable to open AVI source from camera storage.")

@@ -1,20 +1,16 @@
 package com.charmera.app.data.sync
 
 import android.content.Context
-import android.net.Uri
 import com.charmera.app.data.db.SyncHistoryEntry
 import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.media.MediaStorePhotoImporter
 import com.charmera.app.data.media.MediaStoreVideoImporter
 import com.charmera.app.data.media.PhotoImportResult
-import com.charmera.app.data.media.UriByteSource
 import com.charmera.app.data.media.VideoImportResult
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaType
-import com.charmera.core.sync.ContentFingerprinter
 import com.charmera.core.sync.FingerprintedCameraItem
 import com.charmera.core.sync.OneWaySyncPlanner
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -45,20 +41,21 @@ data class SyncRunReport(
  * - Entries are recorded in [SyncLedgerDatabase] ONLY AFTER atomic `MediaStore` commit succeeds.
  */
 class OneWaySyncEngine(
-  private val context: Context,
+  private val ledger: SyncLedger,
+  private val fingerprinter: CameraFingerprinter,
+  private val photoImporter: PhotoImporter,
+  private val videoImporter: VideoImporter,
+  private val phoneMedia: PhoneMediaLookup,
+  private val recordLastSync: (epochMs: Long, summary: String) -> Unit,
 ) {
-  private val ledger = SyncLedgerDatabase.getInstance(context)
-  private val prefs = SyncPreferences.getInstance(context)
-  private val photoImporter = MediaStorePhotoImporter(context)
-  private val videoImporter = MediaStoreVideoImporter(context)
-
-  suspend fun computeFingerprint(item: CameraMediaItem): String? = withContext(Dispatchers.IO) {
-    runCatching {
-      UriByteSource.openReadOnly(context, item.uriString)?.use { source ->
-        ContentFingerprinter.fingerprint(source)
-      }
-    }.getOrNull()
-  }
+  constructor(context: Context) : this(
+    ledger = SyncLedgerDatabase.getInstance(context),
+    fingerprinter = UriCameraFingerprinter(context),
+    photoImporter = MediaStorePhotoImporter(context),
+    videoImporter = MediaStoreVideoImporter(context),
+    phoneMedia = MediaStorePhoneMediaLookup(context),
+    recordLastSync = SyncPreferences.getInstance(context)::recordLastSync,
+  )
 
   suspend fun syncItemsOneWay(
     cameraItems: List<CameraMediaItem>,
@@ -66,7 +63,7 @@ class OneWaySyncEngine(
   ): SyncRunReport = withContext(Dispatchers.IO) {
     if (cameraItems.isEmpty()) {
       val msg = "Camera card has 0 files · Phone gallery untouched"
-      prefs.recordLastSync(System.currentTimeMillis(), msg)
+      recordLastSync(System.currentTimeMillis(), msg)
       return@withContext SyncRunReport(0, 0, 0, 0, msg)
     }
 
@@ -75,7 +72,7 @@ class OneWaySyncEngine(
     val fingerprinted = ArrayList<FingerprintedCameraItem>(cameraItems.size)
     cameraItems.forEachIndexed { idx, item ->
       currentCoroutineContext().ensureActive()
-      val fp = computeFingerprint(item)
+      val fp = fingerprinter.fingerprint(item)
       if (fp != null) {
         fingerprinted += FingerprintedCameraItem(item = item, fingerprint = fp)
       }
@@ -95,14 +92,14 @@ class OneWaySyncEngine(
       cameraItems = fingerprinted,
       syncedLedger = ledgerMap,
       skipDeletedFromPhone = true,
-      phoneUriExists = { uriStr -> phoneMediaStillExists(uriStr) },
+      phoneUriExists = phoneMedia::exists,
       deletedTombstones = deletedTombstones,
     )
 
     if (plan.toImport.isEmpty()) {
       val itemLabel = if (plan.alreadySyncedCount == 1) "item" else "items"
       val msg = "Up to date · ${plan.alreadySyncedCount} $itemLabel already synced"
-      prefs.recordLastSync(System.currentTimeMillis(), msg)
+      recordLastSync(System.currentTimeMillis(), msg)
       return@withContext SyncRunReport(
         importedPhotos = 0,
         importedVideos = 0,
@@ -201,7 +198,7 @@ class OneWaySyncEngine(
       }
     }
 
-    prefs.recordLastSync(System.currentTimeMillis(), summary)
+    recordLastSync(System.currentTimeMillis(), summary)
     SyncRunReport(
       importedPhotos = importedPhotos,
       importedVideos = importedVideos,
@@ -210,13 +207,4 @@ class OneWaySyncEngine(
       summary = summary,
     )
   }
-
-  private fun phoneMediaStillExists(uriString: String): Boolean = runCatching {
-    val uri = Uri.parse(uriString)
-    if (uri.scheme == "file") {
-      uri.path?.let { File(it).exists() } ?: false
-    } else {
-      context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.count > 0 } ?: false
-    }
-  }.getOrDefault(false)
 }

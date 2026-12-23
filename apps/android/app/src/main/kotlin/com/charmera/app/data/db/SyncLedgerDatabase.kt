@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.charmera.app.data.sync.SyncLedger
 import com.charmera.core.model.MediaType
 import com.charmera.core.sync.DeletedMediaTombstone
 import com.charmera.core.sync.OneWaySyncPlanner
@@ -31,9 +32,9 @@ data class SyncHistoryEntry(
  * deletion tombstones for pre-existing files deleted in-app) so reconnects import 0 duplicates and
  * NEVER restore photos or videos deleted on the phone (in-app, via Files app, or Google Photos).
  */
-class SyncLedgerDatabase private constructor(
+class SyncLedgerDatabase internal constructor(
   context: Context,
-) : SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+) : SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION), SyncLedger {
 
   private val _history = MutableStateFlow<List<SyncHistoryEntry>>(emptyList())
   val history: StateFlow<List<SyncHistoryEntry>> = _history.asStateFlow()
@@ -100,7 +101,7 @@ class SyncLedgerDatabase private constructor(
     )
   }
 
-  suspend fun recordSynced(entry: SyncHistoryEntry) = withContext(Dispatchers.IO) {
+  override suspend fun recordSynced(entry: SyncHistoryEntry) = withContext(Dispatchers.IO) {
     synchronized(this@SyncLedgerDatabase) {
       val values = ContentValues().apply {
         put("fingerprint", entry.fingerprint)
@@ -156,7 +157,7 @@ class SyncLedgerDatabase private constructor(
     }
   }
 
-  suspend fun getDeletedTombstones(): List<DeletedMediaTombstone> = withContext(Dispatchers.IO) {
+  override suspend fun getDeletedTombstones(): List<DeletedMediaTombstone> = withContext(Dispatchers.IO) {
     synchronized(this@SyncLedgerDatabase) {
       val out = mutableListOf<DeletedMediaTombstone>()
       readableDatabase.rawQuery(
@@ -236,7 +237,7 @@ class SyncLedgerDatabase private constructor(
     }
   }
 
-  suspend fun getSyncedLedgerMap(): Map<String, SyncedLedgerRecord> = withContext(Dispatchers.IO) {
+  override suspend fun getSyncedLedgerMap(): Map<String, SyncedLedgerRecord> = withContext(Dispatchers.IO) {
     synchronized(this@SyncLedgerDatabase) {
       val out = HashMap<String, SyncedLedgerRecord>()
       readableDatabase.rawQuery(
@@ -305,7 +306,7 @@ class SyncLedgerDatabase private constructor(
   }
 
   companion object {
-    private const val DB_NAME = "charmera_sync_ledger.db"
+    internal const val DB_NAME = "charmera_sync_ledger.db"
     private const val DB_VERSION = 3
     private const val TABLE_SYNC_LEDGER = "sync_ledger"
     private const val TABLE_DELETED_TOMBSTONES = "deleted_tombstones"
