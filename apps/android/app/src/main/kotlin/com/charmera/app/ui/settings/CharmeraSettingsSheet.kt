@@ -253,13 +253,13 @@ fun CharmeraSettingsSheet(
               LinearProgressIndicator(
                 progress = { syncState.progressFraction.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
-                color = colors.brandYellow,
+                color = colors.inkPrimary,
                 trackColor = colors.borderHairline,
               )
             } else {
               LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth(),
-                color = colors.brandYellow,
+                color = colors.inkPrimary,
                 trackColor = colors.borderHairline,
               )
             }
@@ -339,7 +339,7 @@ fun CharmeraSettingsSheet(
               )
               LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth(),
-                color = colors.brandYellow,
+                color = colors.inkPrimary,
                 trackColor = colors.borderHairline,
               )
             }
@@ -357,7 +357,7 @@ fun CharmeraSettingsSheet(
               LinearProgressIndicator(
                 progress = { frac },
                 modifier = Modifier.fillMaxWidth(),
-                color = colors.brandYellow,
+                color = colors.inkPrimary,
                 trackColor = colors.borderHairline,
               )
             }

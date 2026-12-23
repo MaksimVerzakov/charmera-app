@@ -465,13 +465,13 @@ private fun ActiveSyncTopBanner(
       LinearProgressIndicator(
         progress = { progressFraction.coerceIn(0f, 1f) },
         modifier = Modifier.fillMaxWidth(),
-        color = colors.brandYellow,
+        color = colors.inkPrimary,
         trackColor = colors.borderHairline,
       )
     } else {
       LinearProgressIndicator(
         modifier = Modifier.fillMaxWidth(),
-        color = colors.brandYellow,
+        color = colors.inkPrimary,
         trackColor = colors.borderHairline,
       )
     }

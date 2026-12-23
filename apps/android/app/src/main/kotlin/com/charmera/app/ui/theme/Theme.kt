@@ -1,6 +1,7 @@
 package com.charmera.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,6 +25,7 @@ data class CharmeraPalette(
   val inkPrimary: Color = CharmeraColors.InkPrimary,
   val inkSecondary: Color = CharmeraColors.InkSecondary,
   val inkInverse: Color = CharmeraColors.InkInverse,
+  val inkInverseSecondary: Color = CharmeraColors.InkInverseSecondary,
   val borderHairline: Color = CharmeraColors.BorderHairline,
   val statusSuccess: Color = CharmeraColors.StatusSuccess,
   val statusSuccessBg: Color = CharmeraColors.StatusSuccessBg,
@@ -35,6 +37,14 @@ data class CharmeraPalette(
 
 private val LocalCharmeraPalette = staticCompositionLocalOf { CharmeraPalette() }
 private val LocalCharmeraTypography = staticCompositionLocalOf { createCharmeraTypographyTokens() }
+
+private val CharmeraMaterialShapes = Shapes(
+  extraSmall = CharmeraShapes.Xs,
+  small = CharmeraShapes.Input,
+  medium = CharmeraShapes.Card,
+  large = CharmeraShapes.Panel,
+  extraLarge = CharmeraShapes.Panel,
+)
 
 object CharmeraTheme {
   val colors: CharmeraPalette
@@ -61,8 +71,12 @@ fun CharmeraTheme(
     lightColorScheme(
       primary = palette.inkPrimary,
       onPrimary = palette.inkInverse,
-      secondary = palette.brandYellow,
-      onSecondary = palette.inkPrimary,
+      primaryContainer = palette.surfaceSpec,
+      onPrimaryContainer = palette.inkPrimary,
+      secondary = palette.headerBg,
+      onSecondary = palette.headerContent,
+      secondaryContainer = palette.surfaceSpec,
+      onSecondaryContainer = palette.inkPrimary,
       tertiary = palette.brandRed,
       onTertiary = palette.inkInverse,
       background = palette.surfaceCanvas,
@@ -71,9 +85,19 @@ fun CharmeraTheme(
       onSurface = palette.inkPrimary,
       surfaceVariant = palette.surfaceSpec,
       onSurfaceVariant = palette.inkSecondary,
+      surfaceContainerLowest = palette.surfaceCanvas,
+      surfaceContainerLow = palette.surfaceCanvas,
+      surfaceContainer = palette.surfaceSpec,
+      surfaceContainerHigh = palette.surfaceCanvas,
+      surfaceContainerHighest = palette.surfaceSpec,
       outline = palette.borderHairline,
+      outlineVariant = palette.borderHairline,
       error = palette.statusError,
       onError = palette.inkInverse,
+      errorContainer = palette.statusErrorBg,
+      onErrorContainer = palette.statusError,
+      inverseSurface = palette.surfaceTicker,
+      inverseOnSurface = palette.inkInverse,
     )
   }
 
@@ -84,6 +108,7 @@ fun CharmeraTheme(
     MaterialTheme(
       colorScheme = colorScheme,
       typography = materialTypography,
+      shapes = CharmeraMaterialShapes,
       content = content,
     )
   }

@@ -18,8 +18,8 @@ class MainActivity : ComponentActivity() {
         android.graphics.Color.TRANSPARENT,
       ),
       navigationBarStyle = SystemBarStyle.light(
-        android.graphics.Color.WHITE,
-        android.graphics.Color.WHITE,
+        android.graphics.Color.TRANSPARENT,
+        android.graphics.Color.TRANSPARENT,
       ),
     )
     setContent {
