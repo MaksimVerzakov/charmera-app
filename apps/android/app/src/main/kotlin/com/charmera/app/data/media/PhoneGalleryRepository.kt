@@ -108,6 +108,9 @@ object PhoneMediaGrouper {
  * Reads photos from `Pictures/Charmera` and videos (including unconverted `.avi` clips) from
  * `Movies/Charmera`, `Pictures/Charmera`, and legacy `DCIM/Charmera` via Android `MediaStore`,
  * observing external changes (including deletions from Google Photos or the Files app).
+ *
+ * The app holds no photo permission, so `MediaStore` returns only what this installation saved. After
+ * a reinstall, earlier imports stay in the phone's gallery but no longer show here.
  */
 class PhoneGalleryRepository(
   private val context: Context,
