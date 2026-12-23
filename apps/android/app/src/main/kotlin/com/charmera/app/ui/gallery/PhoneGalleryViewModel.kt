@@ -15,6 +15,7 @@ import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
+import com.charmera.app.ui.components.GalleryTab
 import com.charmera.core.model.MediaType
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,10 +44,16 @@ data class PhoneGalleryUiState(
   val cameraLabel: String? = null,
   val isLoadingGallery: Boolean = true,
   val allMedia: List<PhoneMediaItem> = emptyList(),
+  val selectedIds: Set<String> = emptySet(),
   val cleanupState: CameraCleanupUiState = CameraCleanupUiState.Idle,
   val statusBannerMessage: String? = null,
   val errorMessage: String? = null,
 ) {
+  val isSelectionMode: Boolean
+    get() = selectedIds.isNotEmpty()
+
+  val selectedItems: List<PhoneMediaItem>
+    get() = if (selectedIds.isEmpty()) emptyList() else allMedia.filter { it.id in selectedIds }
   val isDeviceConnected: Boolean
     get() = isCameraMounted || usbState is UsbConnectionState.Attached
 
@@ -118,6 +125,31 @@ class PhoneGalleryViewModel(
 
   fun dismissBanner() {
     _uiState.update { it.copy(statusBannerMessage = null, errorMessage = null) }
+  }
+
+  fun toggleSelection(itemId: String) {
+    _uiState.update { state ->
+      val next = if (itemId in state.selectedIds) {
+        state.selectedIds - itemId
+      } else {
+        state.selectedIds + itemId
+      }
+      state.copy(selectedIds = next)
+    }
+  }
+
+  fun selectAllForTab(tab: GalleryTab) {
+    _uiState.update { state ->
+      val ids = when (tab) {
+        GalleryTab.Photos -> state.photos.map { it.id }.toSet()
+        GalleryTab.Videos -> state.videos.map { it.id }.toSet()
+      }
+      state.copy(selectedIds = ids)
+    }
+  }
+
+  fun clearSelection() {
+    _uiState.update { it.copy(selectedIds = emptySet()) }
   }
 
   fun prepareCleanup() {
@@ -243,7 +275,10 @@ class PhoneGalleryViewModel(
       }
       val deletedIds = items.mapTo(HashSet()) { it.id }
       _uiState.update { state ->
-        state.copy(allMedia = state.allMedia.filterNot { it.id in deletedIds })
+        state.copy(
+          allMedia = state.allMedia.filterNot { it.id in deletedIds },
+          selectedIds = state.selectedIds - deletedIds,
+        )
       }
       refreshPhoneGallery()
 

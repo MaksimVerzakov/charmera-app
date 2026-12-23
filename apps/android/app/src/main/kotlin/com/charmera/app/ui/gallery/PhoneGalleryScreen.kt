@@ -1,9 +1,10 @@
 package com.charmera.app.ui.gallery
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -78,6 +81,7 @@ fun PhoneGalleryScreen(
   onCancelSync: () -> Unit,
   onDismissBanner: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
+  onToggleSelection: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
@@ -213,10 +217,20 @@ fun PhoneGalleryScreen(
               items = group.items,
               key = { it.id },
             ) { item ->
+              val isSelected = item.id in uiState.selectedIds
               PhoneMediaTile(
                 item = item,
                 thumbnailLoader = thumbnailLoader,
-                onClick = { onItemClick(item) },
+                isSelectionMode = uiState.isSelectionMode,
+                isSelected = isSelected,
+                onClick = {
+                  if (uiState.isSelectionMode) {
+                    onToggleSelection(item.id)
+                  } else {
+                    onItemClick(item)
+                  }
+                },
+                onLongClick = { onToggleSelection(item.id) },
               )
             }
           }
@@ -377,11 +391,15 @@ private fun PhoneDateHeader(
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PhoneMediaTile(
   item: PhoneMediaItem,
   thumbnailLoader: ThumbnailLoader?,
+  isSelectionMode: Boolean,
+  isSelected: Boolean,
   onClick: () -> Unit,
+  onLongClick: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   var thumbnail by remember(item.contentUriString) {
@@ -398,14 +416,21 @@ private fun PhoneMediaTile(
     }
   }
 
+  val borderColor = if (isSelected) colors.brandYellow else colors.borderHairline
+  val borderWidth = if (isSelected) CharmeraBorders.Emphasis else CharmeraBorders.Hairline
+
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .aspectRatio(1f)
       .clip(CharmeraShapes.Card)
       .background(if (item.type == MediaType.Video) colors.surfaceTicker else colors.surfaceSpec)
-      .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Card)
-      .clickable(role = Role.Button, onClick = onClick),
+      .border(borderWidth, borderColor, CharmeraShapes.Card)
+      .combinedClickable(
+        role = Role.Button,
+        onClick = onClick,
+        onLongClick = onLongClick,
+      ),
   ) {
     if (thumbnail != null) {
       Image(
@@ -467,6 +492,23 @@ private fun PhoneMediaTile(
           contentDescription = null,
           tint = colors.inkInverse,
           modifier = Modifier.size(CharmeraSpacing.Md),
+        )
+      }
+    }
+
+    if (isSelectionMode) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopStart)
+          .padding(CharmeraSpacing.Xs)
+          .clip(CharmeraShapes.Full)
+          .background(if (isSelected) colors.surfaceCanvas else colors.surfaceTicker),
+      ) {
+        Icon(
+          imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+          contentDescription = if (isSelected) "Selected" else "Not selected",
+          tint = if (isSelected) colors.brandYellow else colors.inkInverse,
+          modifier = Modifier.size(CharmeraSpacing.Xl),
         )
       }
     }
