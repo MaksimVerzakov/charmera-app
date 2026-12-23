@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.charmera.app.data.sync.PhotoImporter
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.exif.CharmeraJpegExifRepairer
 import com.charmera.core.exif.ExifInspectResult
@@ -40,7 +41,7 @@ sealed interface PhotoImportResult {
  */
 class MediaStorePhotoImporter(
   private val context: Context,
-) {
+) : PhotoImporter {
   suspend fun inspectPhoto(item: CameraMediaItem): JpegExifInspection? = withContext(Dispatchers.IO) {
     if (item.type != MediaType.Photo) return@withContext null
     val bytes = readBoundedBytes(Uri.parse(item.uriString)) ?: return@withContext null
@@ -50,10 +51,7 @@ class MediaStorePhotoImporter(
     }
   }
 
-  suspend fun importPhoto(
-    item: CameraMediaItem,
-    overrideShotEpochMs: Long? = null,
-  ): PhotoImportResult = withContext(Dispatchers.IO) {
+  override suspend fun importPhoto(item: CameraMediaItem): PhotoImportResult = withContext(Dispatchers.IO) {
     if (item.type != MediaType.Photo) {
       return@withContext PhotoImportResult.Failed("Item '${item.displayName}' is not a JPEG photo.")
     }
@@ -74,7 +72,6 @@ class MediaStorePhotoImporter(
         jpegBytes = sourceBytes,
         fileName = safeName,
         fileLastModifiedEpochMs = item.lastModifiedEpochMs,
-        overrideEpochMs = overrideShotEpochMs,
       )
     ) {
       is ExifRepairResult.Success -> repairResult

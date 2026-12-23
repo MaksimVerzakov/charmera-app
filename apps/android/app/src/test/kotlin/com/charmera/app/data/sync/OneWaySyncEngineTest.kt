@@ -1,0 +1,162 @@
+package com.charmera.app.data.sync
+
+import com.charmera.app.data.db.SyncHistoryEntry
+import com.charmera.app.data.media.PhotoImportResult
+import com.charmera.app.data.media.VideoImportResult
+import com.charmera.core.date.CaptureDateResolver
+import com.charmera.core.exif.JpegExifInspection
+import com.charmera.core.exif.PreservedExposureTags
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaSourceKind
+import com.charmera.core.model.MediaType
+import com.charmera.core.sync.DeletedMediaTombstone
+import com.charmera.core.sync.SyncedLedgerRecord
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OneWaySyncEngineTest {
+
+  private val ledger = FakeLedger()
+  private val photoResults = mutableMapOf<String, () -> PhotoImportResult>()
+  private val videoResults = mutableMapOf<String, () -> VideoImportResult>()
+  private val importedNames = mutableListOf<String>()
+  private var lastSummary: String? = null
+
+  private val engine = OneWaySyncEngine(
+    ledger = ledger,
+    fingerprinter = { "fp-${it.displayName}" },
+    photoImporter = { item ->
+      importedNames += item.displayName
+      photoResults[item.displayName]?.invoke() ?: savedPhoto(item)
+    },
+    videoImporter = { item, _ ->
+      importedNames += item.displayName
+      videoResults[item.displayName]?.invoke() ?: savedVideo(item)
+    },
+    phoneMedia = { true },
+    recordLastSync = { _, summary -> lastSummary = summary },
+  )
+
+  @Test
+  fun recordsEachImportOnceAndSkipsItOnTheNextSync() = runTest {
+    val items = listOf(photo("PICT0000.jpg"), video("MOVI0001.avi"))
+
+    val first = engine.syncItemsOneWay(items)
+    val second = engine.syncItemsOneWay(items)
+
+    assertEquals(1, first.importedPhotos)
+    assertEquals(1, first.importedVideos)
+    assertEquals(setOf("fp-PICT0000.jpg", "fp-MOVI0001.avi"), ledger.entries.keys)
+    assertEquals(2, second.skippedAlreadySynced)
+    assertEquals(listOf("PICT0000.jpg", "MOVI0001.avi"), importedNames)
+  }
+
+  @Test
+  fun aFailedFileIsNotRecordedAndDoesNotStopTheOthers() = runTest {
+    photoResults["PICT0000.jpg"] = { PhotoImportResult.Failed("Read 512 of 1200 bytes") }
+    videoResults["MOVI0001.avi"] = { VideoImportResult.Failed("Encoder failed") }
+
+    val report = engine.syncItemsOneWay(
+      listOf(photo("PICT0000.jpg"), video("MOVI0001.avi"), photo("PICT0002.jpg")),
+    )
+
+    assertEquals(2, report.failedCount)
+    assertEquals(setOf("fp-PICT0002.jpg"), ledger.entries.keys)
+    assertTrue(lastSummary.orEmpty().contains("2 failed"))
+  }
+
+  @Test
+  fun aFailedFileIsTriedAgainOnTheNextSync() = runTest {
+    photoResults["PICT0000.jpg"] = { PhotoImportResult.Failed("Unplugged") }
+    engine.syncItemsOneWay(listOf(photo("PICT0000.jpg")))
+
+    photoResults.clear()
+    val retry = engine.syncItemsOneWay(listOf(photo("PICT0000.jpg")))
+
+    assertEquals(1, retry.importedPhotos)
+    assertEquals(setOf("fp-PICT0000.jpg"), ledger.entries.keys)
+  }
+
+  @Test
+  fun stoppingMidwayKeepsOnlyFinishedImports() = runTest {
+    photoResults["PICT0001.jpg"] = { throw CancellationException("Sync cancelled") }
+
+    val outcome = runCatching {
+      engine.syncItemsOneWay(listOf(photo("PICT0000.jpg"), photo("PICT0001.jpg"), photo("PICT0002.jpg")))
+    }
+
+    assertTrue(outcome.exceptionOrNull() is CancellationException)
+    assertEquals(setOf("fp-PICT0000.jpg"), ledger.entries.keys)
+  }
+
+  @Test
+  fun anEmptyCardChangesNothing() = runTest {
+    engine.syncItemsOneWay(listOf(photo("PICT0000.jpg")))
+
+    val report = engine.syncItemsOneWay(emptyList())
+
+    assertEquals(0, report.failedCount)
+    assertEquals(setOf("fp-PICT0000.jpg"), ledger.entries.keys)
+  }
+
+  private class FakeLedger : SyncLedger {
+    val entries = linkedMapOf<String, SyncHistoryEntry>()
+
+    override suspend fun recordSynced(entry: SyncHistoryEntry) {
+      entries[entry.fingerprint] = entry
+    }
+
+    override suspend fun getSyncedLedgerMap(): Map<String, SyncedLedgerRecord> =
+      entries.mapValues { (fingerprint, entry) -> SyncedLedgerRecord(fingerprint, entry.savedUri) }
+
+    override suspend fun getDeletedTombstones(): List<DeletedMediaTombstone> = emptyList()
+  }
+
+  private fun photo(name: String) = item(name, MediaType.Photo)
+
+  private fun video(name: String) = item(name, MediaType.Video)
+
+  private fun item(name: String, type: MediaType) = CameraMediaItem(
+    id = name,
+    displayName = name,
+    relativePath = "DCIM/$name",
+    uriString = "charmera-usb:///DCIM/$name",
+    type = type,
+    sizeBytes = 1200,
+    lastModifiedEpochMs = SHOT_MS + name.filter(Char::isDigit).toLong(),
+    sourceKind = MediaSourceKind.UsbMassStorage,
+  )
+
+  private fun savedPhoto(item: CameraMediaItem) = PhotoImportResult.Saved(
+    savedUri = "content://media/${item.displayName}",
+    inspection = INSPECTION,
+  )
+
+  private fun savedVideo(item: CameraMediaItem) = VideoImportResult.Saved(
+    savedUri = "content://media/${item.displayName}",
+    outputFileName = item.displayName.replace(".avi", ".mp4"),
+    resolvedDate = DATE,
+    durationMs = 1000,
+  )
+
+  private companion object {
+    const val SHOT_MS = 1_790_000_000_000L
+    val DATE = CaptureDateResolver.resolve(fileName = "PICT0000.jpg", fileLastModifiedEpochMs = SHOT_MS)
+    val INSPECTION = JpegExifInspection(
+      width = 1440,
+      height = 1080,
+      existingExifWidth = null,
+      existingExifHeight = null,
+      existingMake = null,
+      existingModel = null,
+      resolvedDate = DATE,
+      preservedExposure = PreservedExposureTags(),
+      hadMisplacedApp1 = false,
+      hadOutOfBoundsTags = false,
+      hadWrongDimensions = false,
+    )
+  }
+}
