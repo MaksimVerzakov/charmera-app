@@ -123,7 +123,7 @@ Before uploading to Play Console, verify on a real Android phone + physical Koda
 3. Plug in the Charmera (`0x1b3f:0x8301`) over USB-C and allow USB access. Sync starts by itself.
 4. Check a photo in Google Photos under `Pictures/Charmera`: it has the **original shot date**, not today.
 5. Check a short and a long video with sound under `Movies/Charmera`: picture and sound are complete, in sync, and dated correctly.
-6. Reconnect the camera and confirm that nothing is imported twice.
+6. Reconnect the camera, then tap **Sync now** in Settings. Nothing is imported twice.
 7. Unplug the camera during a sync. The app says what was not saved. Reconnect and confirm that the rest is imported.
 8. Delete one synced photo from the phone, then run **Clean up space**. That photo stays on the camera, and the other synced files are removed.
 9. Rotate the phone with a photo open and with a delete dialog open.
