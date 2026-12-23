@@ -21,16 +21,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +60,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
+import com.charmera.app.data.player.CharmeraAviPlayer
+import com.charmera.app.ui.components.CharmeraStatusBadge
+import com.charmera.app.ui.components.StatusBadgeTone
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
@@ -65,7 +76,8 @@ private val ViewerTimestampFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("EEE, d MMM yyyy · HH:mm", Locale.getDefault())
 
 /**
- * Full-screen photo & synced MP4 video viewer with Share and Delete actions.
+ * Full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
+ * with Share and Delete actions.
  */
 @Composable
 fun MediaViewerOverlay(
@@ -127,21 +139,32 @@ fun MediaViewerOverlay(
             overflow = TextOverflow.Ellipsis,
           )
         }
+        if (item.isAvi) {
+          CharmeraStatusBadge(
+            label = "AVI",
+            tone = StatusBadgeTone.Video,
+            showDot = true,
+            modifier = Modifier.padding(end = CharmeraSpacing.Sm),
+          )
+        }
       }
 
-      // Main photo or MP4 video stage
+      // Main photo, MP4 video, or native Charmera MJPEG AVI stage
       Box(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth(),
         contentAlignment = Alignment.Center,
       ) {
-        when (item.type) {
-          MediaType.Photo -> FullScreenPhotoStage(
+        when {
+          item.type == MediaType.Photo -> FullScreenPhotoStage(
             item = item,
             thumbnailLoader = thumbnailLoader,
           )
-          MediaType.Video -> FullScreenVideoStage(
+          item.isAvi -> FullScreenAviStage(
+            item = item,
+          )
+          else -> FullScreenVideoStage(
             item = item,
           )
         }
@@ -258,6 +281,203 @@ private fun FullScreenPhotoStage(
 }
 
 @Composable
+private fun FullScreenAviStage(
+  item: PhoneMediaItem,
+) {
+  val colors = CharmeraTheme.colors
+  val isPreview = LocalInspectionMode.current
+
+  if (isPreview || item.contentUriString.isBlank()) {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = CharmeraSpacing.Lg),
+      verticalArrangement = Arrangement.SpaceBetween,
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.PlayCircleOutline,
+            contentDescription = "Play AVI video ${item.displayName}",
+            tint = colors.brandYellow,
+            modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
+          )
+          Text(
+            text = "MJPEG AVI · ${PhoneMediaGrouper.formatDuration(item.durationMs) ?: "0:06"}",
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkInverse,
+          )
+        }
+      }
+      AviTransportControls(
+        isPlaying = false,
+        isMuted = false,
+        positionMs = 2_000L,
+        durationMs = item.durationMs ?: 6_000L,
+        onTogglePlay = {},
+        onSeekTo = {},
+        onToggleMute = {},
+      )
+    }
+    return
+  }
+
+  val context = LocalContext.current
+  val player = remember(item.contentUriString) { CharmeraAviPlayer(context.applicationContext) }
+  val state by player.state.collectAsState()
+
+  DisposableEffect(item.contentUriString) {
+    player.load(item.contentUriString, autoPlay = true)
+    onDispose {
+      player.release()
+    }
+  }
+
+  Column(
+    modifier = Modifier.fillMaxSize(),
+    verticalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Box(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth()
+        .clickable(enabled = state.index != null) { player.togglePlayPause() },
+      contentAlignment = Alignment.Center,
+    ) {
+      val frame = state.currentFrame
+      if (frame != null) {
+        Image(
+          bitmap = frame,
+          contentDescription = item.displayName,
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+
+      when {
+        state.isLoading -> {
+          CircularProgressIndicator(color = colors.brandYellow)
+        }
+        state.errorMessage != null -> {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+            modifier = Modifier.padding(CharmeraSpacing.Lg),
+          ) {
+            CharmeraStatusBadge(label = "AVI PLAYBACK ERROR", tone = StatusBadgeTone.Error)
+            Text(
+              text = state.errorMessage!!,
+              style = CharmeraTheme.type.body,
+              color = colors.inkInverse,
+            )
+          }
+        }
+        !state.isPlaying -> {
+          Icon(
+            imageVector = Icons.Outlined.PlayCircleOutline,
+            contentDescription = "Play AVI clip",
+            tint = colors.brandYellow,
+            modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
+          )
+        }
+      }
+    }
+
+    if (state.index != null) {
+      AviTransportControls(
+        isPlaying = state.isPlaying,
+        isMuted = state.isMuted,
+        positionMs = state.currentPositionMs,
+        durationMs = state.durationMs,
+        onTogglePlay = player::togglePlayPause,
+        onSeekTo = player::seekTo,
+        onToggleMute = player::toggleMute,
+        modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg),
+      )
+    }
+  }
+}
+
+@Composable
+private fun AviTransportControls(
+  isPlaying: Boolean,
+  isMuted: Boolean,
+  positionMs: Long,
+  durationMs: Long,
+  onTogglePlay: () -> Unit,
+  onSeekTo: (Long) -> Unit,
+  onToggleMute: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = CharmeraTheme.colors
+  val safeDuration = durationMs.coerceAtLeast(1L)
+  val fraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(vertical = CharmeraSpacing.Sm),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+    ) {
+      IconButton(onClick = onTogglePlay) {
+        Icon(
+          imageVector = if (isPlaying) Icons.Outlined.PauseCircleOutline else Icons.Outlined.PlayCircleOutline,
+          contentDescription = if (isPlaying) "Pause" else "Play",
+          tint = colors.inkInverse,
+        )
+      }
+      Slider(
+        value = fraction,
+        onValueChange = { next -> onSeekTo((next * safeDuration).toLong()) },
+        modifier = Modifier.weight(1f),
+        colors = SliderDefaults.colors(
+          thumbColor = colors.brandYellow,
+          activeTrackColor = colors.brandYellow,
+          inactiveTrackColor = colors.inkSecondary,
+        ),
+      )
+      IconButton(onClick = onToggleMute) {
+        Icon(
+          imageVector = if (isMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+          contentDescription = if (isMuted) "Unmute" else "Mute",
+          tint = colors.inkInverse,
+        )
+      }
+    }
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = CharmeraSpacing.Md),
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = formatViewerClock(positionMs),
+        style = CharmeraTheme.type.monoMeta,
+        color = colors.inkInverse,
+      )
+      Text(
+        text = formatViewerClock(durationMs),
+        style = CharmeraTheme.type.monoMeta,
+        color = colors.inkSecondary,
+      )
+    }
+  }
+}
+
+@Composable
 private fun FullScreenVideoStage(
   item: PhoneMediaItem,
 ) {
@@ -346,4 +566,11 @@ private fun ViewerActionButton(
       color = colors.inkInverse,
     )
   }
+}
+
+private fun formatViewerClock(ms: Long): String {
+  val totalSec = (ms / 1000L).coerceAtLeast(0L)
+  val min = totalSec / 60L
+  val sec = totalSec % 60L
+  return "%d:%02d".format(Locale.US, min, sec)
 }

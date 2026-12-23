@@ -415,6 +415,25 @@ fun VideoViewerPreview() {
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
+fun AviVideoViewerPreview() {
+  val sampleAvi = PhoneMediaItem(
+    id = "avi:1",
+    mediaStoreId = 11L,
+    contentUriString = "",
+    displayName = "MOVI0004.avi",
+    type = MediaType.Video,
+    sizeBytes = 4_800_000L,
+    capturedEpochMs = 1797970000000L,
+    durationMs = 6_200L,
+    mimeType = "video/x-msvideo",
+  )
+  CharmeraAppShell(
+    viewedItem = sampleAvi,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
 fun SettingsSheetPreview() {
   CharmeraAppShell(
     galleryState = PhoneGalleryUiState(

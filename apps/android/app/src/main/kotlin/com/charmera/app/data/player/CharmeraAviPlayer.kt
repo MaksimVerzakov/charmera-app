@@ -56,7 +56,10 @@ class CharmeraAviPlayer(
   private var lastDecodedFrameOffset: Long = -1L
   private var lastDecodedBitmap: ImageBitmap? = null
 
-  fun load(uriString: String) {
+  fun load(
+    uriString: String,
+    autoPlay: Boolean = false,
+  ) {
     stopPlaybackJobs()
     closeSource()
     _state.value = AviPlayerState(isLoading = true)
@@ -91,6 +94,9 @@ class CharmeraAviPlayer(
             currentFrame = firstBitmap,
             index = index,
           )
+          if (autoPlay) {
+            playFrom(0L)
+          }
         }
       }
     }
