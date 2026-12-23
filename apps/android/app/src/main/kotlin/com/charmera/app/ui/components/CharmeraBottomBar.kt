@@ -11,9 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,8 +48,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import com.charmera.app.ui.theme.BlindBoxEdition
-import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraElevation
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSizes
@@ -83,9 +79,6 @@ fun CharmeraBottomBar(
   val colors = CharmeraTheme.colors
   val haptic = LocalHapticFeedback.current
   val density = LocalDensity.current
-  val needsActiveBorder = colors.edition == BlindBoxEdition.CLASSIC_GRAY ||
-    colors.edition == BlindBoxEdition.CREAM_GEOMETRIC ||
-    colors.edition == BlindBoxEdition.SECRET_CLEAR
 
   val slotWidth = CharmeraSizes.TouchTargetMin + CharmeraSpacing.Md // 60dp
   val slotHeight = CharmeraSizes.TouchTargetMin // 48dp
@@ -134,7 +127,6 @@ fun CharmeraBottomBar(
       shape = CharmeraShapes.Pill,
       color = colors.surfaceCanvas,
       shadowElevation = CharmeraElevation.Floating,
-      border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
     ) {
       var accumulatedDrag by remember { mutableFloatStateOf(0f) }
 
@@ -160,24 +152,18 @@ fun CharmeraBottomBar(
           },
       ) {
         // Spring-animated sliding pill thumb with subtle elastic stretch mid-flight
-        val thumbBaseModifier = Modifier
-          .size(width = slotWidth, height = slotHeight)
-          .graphicsLayer {
-            val clamped = indicatorProgress.coerceIn(0f, 1f)
-            val midFlight = sin(clamped * PI).toFloat()
-            translationX = indicatorProgress * stepPx
-            scaleX = 1f + 0.14f * midFlight
-            scaleY = 1f - 0.06f * midFlight
-          }
-          .clip(CharmeraShapes.Pill)
-          .background(activeThumbColor)
-
         Box(
-          modifier = if (needsActiveBorder) {
-            thumbBaseModifier.border(CharmeraBorders.Hairline, colors.inkPrimary, CharmeraShapes.Pill)
-          } else {
-            thumbBaseModifier
-          },
+          modifier = Modifier
+            .size(width = slotWidth, height = slotHeight)
+            .graphicsLayer {
+              val clamped = indicatorProgress.coerceIn(0f, 1f)
+              val midFlight = sin(clamped * PI).toFloat()
+              translationX = indicatorProgress * stepPx
+              scaleX = 1f + 0.14f * midFlight
+              scaleY = 1f - 0.06f * midFlight
+            }
+            .clip(CharmeraShapes.Pill)
+            .background(activeThumbColor),
         )
 
         // Foreground icon-only mode slots
