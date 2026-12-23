@@ -34,7 +34,7 @@ jobs:
           fi
           VER="${RAW_TAG#v}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
-          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
           echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
           echo "name=${VER}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
