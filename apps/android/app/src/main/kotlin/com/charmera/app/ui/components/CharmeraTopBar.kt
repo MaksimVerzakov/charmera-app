@@ -10,6 +10,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,12 +27,14 @@ fun CharmeraTopBar(
   modifier: Modifier = Modifier,
   badgeText: String? = null,
   navigationIcon: (@Composable () -> Unit)? = null,
+  scrollBehavior: TopAppBarScrollBehavior? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val colors = CharmeraTheme.colors
 
   TopAppBar(
     modifier = modifier,
+    scrollBehavior = scrollBehavior,
     colors = TopAppBarDefaults.topAppBarColors(
       containerColor = colors.headerBg,
       scrolledContainerColor = colors.headerBg,
