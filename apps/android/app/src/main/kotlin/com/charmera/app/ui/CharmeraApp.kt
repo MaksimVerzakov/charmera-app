@@ -73,7 +73,6 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
 import com.charmera.app.data.sync.CameraCleanupPlan
-import com.charmera.app.data.sync.SyncSettings
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
@@ -182,6 +181,7 @@ fun CharmeraApp(
     onConnectCamera = galleryViewModel::connectCamera,
     onSyncNow = syncViewModel::startSyncNow,
     onCancelSync = syncViewModel::cancelSync,
+    onDismissSyncProblem = syncViewModel::dismissSyncProblem,
     onCleanUpCharmera = galleryViewModel::prepareCleanup,
     onConfirmCleanUp = galleryViewModel::confirmCleanup,
     onDismissCleanUp = galleryViewModel::dismissCleanup,
@@ -262,6 +262,7 @@ fun CharmeraAppShell(
   onConnectCamera: () -> Unit = {},
   onSyncNow: () -> Unit = {},
   onCancelSync: () -> Unit = {},
+  onDismissSyncProblem: () -> Unit = {},
   onCleanUpCharmera: () -> Unit = {},
   onConfirmCleanUp: (Boolean) -> Unit = {},
   onDismissCleanUp: () -> Unit = {},
@@ -414,6 +415,8 @@ fun CharmeraAppShell(
               thumbnailLoader = thumbnailLoader,
               onConnectCamera = onConnectCamera,
               onCancelSync = onCancelSync,
+              onRetrySync = onSyncNow,
+              onDismissSyncProblem = onDismissSyncProblem,
               onItemClick = onItemClick,
               onToggleSelection = onToggleSelection,
             )
@@ -455,6 +458,7 @@ fun CharmeraAppShell(
           onConnectCamera = onConnectCamera,
           isUsbAttached = galleryState.usbState is UsbConnectionState.Attached && !galleryState.isCameraMounted,
           onCancelSync = onCancelSync,
+          onRetrySync = onSyncNow,
           onCleanUpCharmera = onCleanUpCharmera,
           onConfirmCleanUp = onConfirmCleanUp,
           onDismissCleanUp = onDismissCleanUp,
@@ -605,6 +609,40 @@ fun PhotosContinuousBentoPreview() {
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
+fun PhotosSyncProblemPreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+      allMedia = List(12) { idx ->
+        PhoneMediaItem("img:$idx", idx.toLong(), "", "PICT00%02d.jpg".format(idx + 1), MediaType.Photo, 420_000, 1797970000000L)
+      },
+    ),
+    syncState = SyncUiState(problem = "2 photos and 1 video weren't saved."),
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsSyncProblemPreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+      cameraStorageStats = Fat32StorageStats(
+        totalBytes = 32_000_000_000L,
+        usedBytes = 4_480_000_000L,
+        freeBytes = 27_520_000_000L,
+      ),
+    ),
+    syncState = SyncUiState(problem = "2 photos and 1 video weren't saved."),
+    appVersionName = "0.12.0",
+    initialShowSettings = true,
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
 fun PhotosMultiSelectPreview() {
   val sampleTime = 1797970000000L
   val samplePhotos = listOf(
@@ -736,12 +774,6 @@ fun SettingsSheetPreview() {
       isLoadingGallery = false,
       isCameraMounted = false,
     ),
-    syncState = SyncUiState(
-      settings = SyncSettings(
-        lastSyncSummary = "Synced 6 photos & 2 videos",
-      ),
-      hasConnectedCamera = false,
-    ),
     appVersionName = "0.12.0",
     initialShowSettings = true,
   )
@@ -760,7 +792,6 @@ fun SettingsSheetMidnightPreview() {
         freeBytes = 27_520_000_000L,
       ),
     ),
-    syncState = SyncUiState(hasConnectedCamera = true),
     selectedEdition = BlindBoxEdition.BLACK_RAINBOW,
     appVersionName = "0.12.0",
     initialShowSettings = true,
@@ -780,7 +811,6 @@ fun SettingsSheetCobaltPreview() {
         freeBytes = 30_720_000_000L,
       ),
     ),
-    syncState = SyncUiState(hasConnectedCamera = true),
     selectedEdition = BlindBoxEdition.RETRO_BLUE,
     appVersionName = "0.12.0",
     initialShowSettings = true,
@@ -830,12 +860,6 @@ fun SettingsCleanupConfirmPreview() {
         ),
       ),
     ),
-    syncState = SyncUiState(
-      settings = SyncSettings(
-        lastSyncSummary = "Synced 8 photos · 2 new",
-      ),
-      hasConnectedCamera = true,
-    ),
     appVersionName = "0.12.0",
     initialShowSettings = true,
   )
@@ -851,12 +875,6 @@ fun SettingsCleanupDonePreview() {
       cleanupState = CameraCleanupUiState.Completed(
         message = "Removed 8 synced files (14.8 MB freed).",
       ),
-    ),
-    syncState = SyncUiState(
-      settings = SyncSettings(
-        lastSyncSummary = "Synced 8 photos",
-      ),
-      hasConnectedCamera = true,
     ),
     appVersionName = "0.12.0",
     initialShowSettings = true,

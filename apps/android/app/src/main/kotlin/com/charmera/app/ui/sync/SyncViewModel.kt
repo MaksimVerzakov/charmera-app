@@ -3,13 +3,11 @@ package com.charmera.app.ui.sync
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.charmera.app.data.db.SyncHistoryEntry
 import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.sync.SyncSettings
-import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,8 +21,8 @@ data class SyncUiState(
   val isRunning: Boolean = false,
   val progressText: String? = null,
   val progressFraction: Float? = null,
-  val lastWorkerError: String? = null,
-  val hasConnectedCamera: Boolean = false,
+  /** Why the last sync did not save everything. Null while a sync is running. */
+  val problem: String? = null,
 )
 
 class SyncViewModel(
@@ -33,7 +31,6 @@ class SyncViewModel(
 
   private val ledger = SyncLedgerDatabase.getInstance(application)
   private val prefs = SyncPreferences.getInstance(application)
-  private val usbSession = UsbMassStorageSessionManager.getInstance(application)
   private val workManager = WorkManager.getInstance(application)
 
   private val _uiState = MutableStateFlow(SyncUiState())
@@ -47,7 +44,6 @@ class SyncViewModel(
         workManager.getWorkInfosForUniqueWorkFlow(CharmeraAutoSyncWorker.UNIQUE_WORK_NAME),
       ) { settings, history, workInfos ->
         val active = workInfos.firstOrNull { !it.state.isFinished }
-        val latest = active ?: workInfos.firstOrNull()
         val running = active != null
 
         val progressText = active?.progress?.getString(CharmeraAutoSyncWorker.KEY_PROGRESS_TEXT)
@@ -56,20 +52,13 @@ class SyncViewModel(
         val total = active?.progress?.getInt(CharmeraAutoSyncWorker.KEY_PROGRESS_TOTAL, 0) ?: 0
         val fraction = if (running && total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
 
-        val workerError = if (!running && latest?.state == WorkInfo.State.FAILED) {
-          latest.outputData.getString(CharmeraAutoSyncWorker.KEY_SUMMARY) ?: "Sync did not complete."
-        } else {
-          null
-        }
-
         SyncUiState(
           settings = settings,
           history = history,
           isRunning = running,
           progressText = progressText,
           progressFraction = fraction,
-          lastWorkerError = workerError,
-          hasConnectedCamera = usbSession.hasActiveSession,
+          problem = settings.syncProblem.takeIf { !running },
         )
       }.collect { state ->
         _uiState.value = state
@@ -91,6 +80,11 @@ class SyncViewModel(
 
   fun cancelSync() {
     CharmeraAutoSyncWorker.cancel(getApplication())
+    prefs.setSyncProblem("Sync stopped.")
+  }
+
+  fun dismissSyncProblem() {
+    prefs.setSyncProblem(null)
   }
 
   fun clearLedgerHistory() {

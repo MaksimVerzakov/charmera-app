@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -47,7 +48,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -85,6 +89,8 @@ fun PhoneGalleryScreen(
   thumbnailLoader: ThumbnailLoader?,
   onConnectCamera: () -> Unit,
   onCancelSync: () -> Unit,
+  onRetrySync: () -> Unit,
+  onDismissSyncProblem: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
   onToggleSelection: (String) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -112,6 +118,13 @@ fun PhoneGalleryScreen(
         progressFraction = if (uiState.isMountingCamera) null else syncState.progressFraction,
         canCancel = syncState.isRunning,
         onCancelSync = onCancelSync,
+      )
+    } else if (syncState.problem != null) {
+      SyncProblemBanner(
+        problem = syncState.problem,
+        canRetry = uiState.isCameraMounted,
+        onRetry = onRetrySync,
+        onDismiss = onDismissSyncProblem,
       )
     }
 
@@ -390,6 +403,52 @@ private fun ActiveSyncTopBanner(
           modifier = Modifier.fillMaxWidth(),
           color = colors.accent,
           trackColor = colors.borderHairline,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SyncProblemBanner(
+  problem: String,
+  canRetry: Boolean,
+  onRetry: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val colors = CharmeraTheme.colors
+  CharmeraCard(
+    modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = CharmeraSpacing.Lg, end = CharmeraSpacing.Xs)
+        .padding(vertical = CharmeraSpacing.Xs),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = if (canRetry) problem else "$problem Reconnect Charmera to try again.",
+        style = CharmeraTheme.type.body,
+        color = colors.inkPrimary,
+        modifier = Modifier
+          .weight(1f)
+          .semantics { liveRegion = LiveRegionMode.Polite },
+      )
+      if (canRetry) {
+        TextButton(onClick = onRetry) {
+          Text(
+            text = "Try again",
+            style = CharmeraTheme.type.label,
+            color = colors.inkPrimary,
+          )
+        }
+      }
+      IconButton(onClick = onDismiss) {
+        Icon(
+          imageVector = Icons.Outlined.Close,
+          contentDescription = "Dismiss",
+          tint = colors.inkSecondary,
         )
       }
     }

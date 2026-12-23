@@ -14,6 +14,7 @@ import com.charmera.core.sync.SyncedLedgerRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,11 +24,11 @@ class OneWaySyncEngineTest {
   private val photoResults = mutableMapOf<String, () -> PhotoImportResult>()
   private val videoResults = mutableMapOf<String, () -> VideoImportResult>()
   private val importedNames = mutableListOf<String>()
-  private var lastSummary: String? = null
+  private val unreadable = mutableSetOf<String>()
 
   private val engine = OneWaySyncEngine(
     ledger = ledger,
-    fingerprinter = { "fp-${it.displayName}" },
+    fingerprinter = { item -> "fp-${item.displayName}".takeUnless { item.displayName in unreadable } },
     photoImporter = { item ->
       importedNames += item.displayName
       photoResults[item.displayName]?.invoke() ?: savedPhoto(item)
@@ -37,7 +38,6 @@ class OneWaySyncEngineTest {
       videoResults[item.displayName]?.invoke() ?: savedVideo(item)
     },
     phoneMedia = { PhoneMedia("PICT0000.jpg", 1200) },
-    recordLastSync = { _, summary -> lastSummary = summary },
   )
 
   @Test
@@ -63,9 +63,18 @@ class OneWaySyncEngineTest {
       listOf(photo("PICT0000.jpg"), video("MOVI0001.avi"), photo("PICT0002.jpg")),
     )
 
-    assertEquals(2, report.failedCount)
     assertEquals(setOf("fp-PICT0002.jpg"), ledger.entries.keys)
-    assertTrue(lastSummary.orEmpty().contains("2 failed"))
+    assertEquals("1 photo and 1 video weren't saved.", report.problem)
+  }
+
+  @Test
+  fun unpluggingBeforeAnythingIsReadIsNotReportedAsUpToDate() = runTest {
+    unreadable += listOf("PICT0000.jpg", "PICT0001.jpg")
+
+    val report = engine.syncItemsOneWay(listOf(photo("PICT0000.jpg"), photo("PICT0001.jpg")))
+
+    assertEquals("2 photos weren't saved.", report.problem)
+    assertTrue(ledger.entries.isEmpty())
   }
 
   @Test
@@ -77,6 +86,7 @@ class OneWaySyncEngineTest {
     val retry = engine.syncItemsOneWay(listOf(photo("PICT0000.jpg")))
 
     assertEquals(1, retry.importedPhotos)
+    assertNull(retry.problem)
     assertEquals(setOf("fp-PICT0000.jpg"), ledger.entries.keys)
   }
 
@@ -98,7 +108,7 @@ class OneWaySyncEngineTest {
 
     val report = engine.syncItemsOneWay(emptyList())
 
-    assertEquals(0, report.failedCount)
+    assertNull(report.problem)
     assertEquals(setOf("fp-PICT0000.jpg"), ledger.entries.keys)
   }
 
