@@ -645,10 +645,14 @@ internal class CharmeraGlController(
 
         vec3 linearColor = albedo * diffuseLight * (1.0 - uMetalness * 0.55) + specular + clearCoatColor + rimColor;
 
-        // Hue- & saturation-preserving highlight soft-clip (never lifts blacks or washes out primaries)
+        // Hue- & saturation-preserving highlight soft-clip (never lifts blacks or washes out primaries).
+        // Leaves the knee with matching value and slope, then rises towards 1.0, so a surface that
+        // crosses the threshold as the camera tilts never jumps in brightness.
+        const float KNEE = 0.82;
+        const float HEADROOM = 1.0 - KNEE;
         float peak = max(linearColor.r, max(linearColor.g, linearColor.b));
-        if (peak > 1.0) {
-          float compressed = 1.0 - 0.18 / (peak - 0.82);
+        if (peak > KNEE) {
+          float compressed = 1.0 - HEADROOM * HEADROOM / (peak - KNEE + HEADROOM);
           linearColor *= (compressed / peak);
         }
 
