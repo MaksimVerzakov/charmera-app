@@ -10,15 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -37,12 +34,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
@@ -55,6 +56,9 @@ import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.core.gallery.BentoBlock
+import com.charmera.core.gallery.BentoGridPlanner
+import com.charmera.core.gallery.SmartCropFocalPoint
 import com.charmera.core.model.MediaType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -64,12 +68,9 @@ private val GalleryDateHeaderFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
 
 /**
- * Main gallery screen always displaying photos or videos from the phone's `DCIM/Charmera` folder.
- *
- * Connection states:
- * - Disconnected & empty: centered large block suggesting to connect Charmera.
- * - Disconnected & has media: compact top banner suggesting to connect Charmera above the grid.
- * - Connected & syncing: live progress card above the grid; items appear as sync commits them.
+ * Main gallery screen always displaying photos or videos from the phone's Charmera folders
+ * in an edge-to-edge Google Photos-style 3x3 bento grid with tight 2dp gaps and deterministic
+ * smart focal-point cropping.
  */
 @Composable
 fun PhoneGalleryScreen(
@@ -177,64 +178,116 @@ fun PhoneGalleryScreen(
       }
 
       else -> {
-        LazyVerticalGrid(
-          columns = GridCells.Fixed(3),
+        val tileGap = CharmeraBorders.Emphasis // 2dp tight Google Photos gap
+        LazyColumn(
           modifier = Modifier.fillMaxSize(),
           contentPadding = PaddingValues(
-            start = CharmeraSpacing.Lg,
-            end = CharmeraSpacing.Lg,
-            top = CharmeraSpacing.Md,
+            top = CharmeraSpacing.Sm,
             bottom = CharmeraSpacing.Xxl * 3 + CharmeraSpacing.Lg,
           ),
-          horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-          verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+          verticalArrangement = Arrangement.spacedBy(tileGap),
         ) {
           if (!uiState.isDeviceConnected && !isSyncingNow) {
-            item(
-              key = "connect_charmera_top_banner",
-              span = { GridItemSpan(maxLineSpan) },
-            ) {
+            item(key = "connect_charmera_top_banner") {
               CompactConnectCharmeraCard(
                 onConnectClick = onConnectCamera,
-                modifier = Modifier.padding(bottom = CharmeraSpacing.Sm),
+                modifier = Modifier.padding(
+                  horizontal = CharmeraSpacing.Lg,
+                  vertical = CharmeraSpacing.Sm,
+                ),
               )
             }
           }
 
-          dateGroups.forEach { group ->
-            item(
-              key = "date_${group.date}",
-              span = { GridItemSpan(maxLineSpan) },
-            ) {
+          dateGroups.forEachIndexed { groupIdx, group ->
+            item(key = "date_${group.date}") {
               PhoneDateHeader(
                 date = group.date,
                 count = group.items.size,
                 isVideoTab = activeTab == GalleryTab.Videos,
+                modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg),
               )
             }
 
-            items(
-              items = group.items,
-              key = { it.id },
-            ) { item ->
-              val isSelected = item.id in uiState.selectedIds
-              PhoneMediaTile(
-                item = item,
-                thumbnailLoader = thumbnailLoader,
-                isSelectionMode = uiState.isSelectionMode,
-                isSelected = isSelected,
-                onClick = {
-                  if (uiState.isSelectionMode) {
-                    onToggleSelection(item.id)
-                  } else {
-                    onItemClick(item)
-                  }
-                },
-                onLongClick = { onToggleSelection(item.id) },
-              )
+            val seed = (group.date.toEpochDay().toInt() + groupIdx * 3) and 0x7FFFFFFF
+            val blocks = BentoGridPlanner.partition(group.items.size, seed = seed)
+
+            itemsIndexed(
+              items = blocks,
+              key = { blockIdx, block -> "bento_${group.date}_${blockIdx}_${block.variant.name}" },
+            ) { _, block ->
+              BentoBlockGrid(
+                block = block,
+                gap = tileGap,
+                modifier = Modifier.fillMaxWidth(),
+              ) { cell ->
+                val item = group.items[cell.itemIndex]
+                val isSelected = item.id in uiState.selectedIds
+                val isHero = cell.colSpan > 1 || cell.rowSpan > 1
+                PhoneMediaTile(
+                  item = item,
+                  thumbnailLoader = thumbnailLoader,
+                  isHero = isHero,
+                  isSelectionMode = uiState.isSelectionMode,
+                  isSelected = isSelected,
+                  onClick = {
+                    if (uiState.isSelectionMode) {
+                      onToggleSelection(item.id)
+                    } else {
+                      onItemClick(item)
+                    }
+                  },
+                  onLongClick = { onToggleSelection(item.id) },
+                )
+              }
             }
           }
         }
+      }
+    }
+  }
+}
+
+/**
+ * Pixel-exact 3-column bento block layout measuring each `BentoCell` (`1x1`, `2x2`, `2x3`, `3x2`)
+ * across the full viewport width with a crisp 2dp micro-gap.
+ */
+@Composable
+private fun BentoBlockGrid(
+  block: BentoBlock,
+  gap: Dp,
+  modifier: Modifier = Modifier,
+  cellContent: @Composable (com.charmera.core.gallery.BentoCell) -> Unit,
+) {
+  Layout(
+    content = {
+      for (cell in block.cells) {
+        cellContent(cell)
+      }
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    val gapPx = gap.roundToPx()
+    val totalWidth = constraints.maxWidth
+    val cellSize = ((totalWidth - gapPx * 2) / 3).coerceAtLeast(1)
+    // Distribute any 1-2px remainder cleanly to the last column so right edge stays flush
+    val extraRightPx = (totalWidth - (cellSize * 3 + gapPx * 2)).coerceAtLeast(0)
+
+    val placeables = measurables.mapIndexed { idx, measurable ->
+      val cell = block.cells[idx]
+      val touchesRightEdge = (cell.col + cell.colSpan) == 3
+      val w = cellSize * cell.colSpan + gapPx * (cell.colSpan - 1) + if (touchesRightEdge) extraRightPx else 0
+      val h = cellSize * cell.rowSpan + gapPx * (cell.rowSpan - 1)
+      measurable.measure(Constraints.fixed(w.coerceAtLeast(1), h.coerceAtLeast(1)))
+    }
+
+    val totalHeight = (cellSize * block.rowCount + gapPx * (block.rowCount - 1)).coerceAtLeast(1)
+    layout(totalWidth, totalHeight) {
+      placeables.forEachIndexed { idx, placeable ->
+        val cell = block.cells[idx]
+        val x = cell.col * (cellSize + gapPx)
+        val y = cell.row * (cellSize + gapPx)
+        placeable.placeRelative(x, y)
       }
     }
   }
@@ -363,6 +416,7 @@ private fun PhoneDateHeader(
   date: LocalDate,
   count: Int,
   isVideoTab: Boolean,
+  modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
   val unit = if (isVideoTab) {
@@ -372,7 +426,7 @@ private fun PhoneDateHeader(
   }
 
   Row(
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .padding(top = CharmeraSpacing.Md, bottom = CharmeraSpacing.Sm),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -396,6 +450,7 @@ private fun PhoneDateHeader(
 private fun PhoneMediaTile(
   item: PhoneMediaItem,
   thumbnailLoader: ThumbnailLoader?,
+  isHero: Boolean,
   isSelectionMode: Boolean,
   isSelected: Boolean,
   onClick: () -> Unit,
@@ -405,27 +460,45 @@ private fun PhoneMediaTile(
   var thumbnail by remember(item.contentUriString) {
     mutableStateOf<ImageBitmap?>(thumbnailLoader?.getCached(item.contentUriString))
   }
+  var focalPoint by remember(item.contentUriString) {
+    mutableStateOf(thumbnailLoader?.getCachedFocalPoint(item.contentUriString) ?: SmartCropFocalPoint.Center)
+  }
 
-  LaunchedEffect(item.contentUriString, item.type) {
-    if (thumbnail == null && thumbnailLoader != null) {
-      thumbnail = if (item.type == MediaType.Photo) {
-        thumbnailLoader.loadThumbnail(item.contentUriString)
-      } else {
-        thumbnailLoader.loadVideoThumbnail(item.contentUriString, isAvi = item.isAvi)
+  LaunchedEffect(item.contentUriString, item.type, isHero) {
+    if (thumbnailLoader != null && item.contentUriString.isNotBlank()) {
+      if (thumbnail == null) {
+        val targetPx = if (isHero) 720 else 360
+        thumbnail = if (item.type == MediaType.Photo) {
+          thumbnailLoader.loadThumbnail(item.contentUriString, targetPx = targetPx)
+        } else {
+          thumbnailLoader.loadVideoThumbnail(item.contentUriString, targetPx = targetPx, isAvi = item.isAvi)
+        }
+      }
+      thumbnailLoader.getCachedFocalPoint(item.contentUriString)?.let { cached ->
+        focalPoint = cached
       }
     }
   }
 
-  val borderColor = if (isSelected) colors.brandYellow else colors.borderHairline
-  val borderWidth = if (isSelected) CharmeraBorders.Emphasis else CharmeraBorders.Hairline
+  val focalAlignment = remember(focalPoint) {
+    BiasAlignment(
+      horizontalBias = focalPoint.horizontalBias,
+      verticalBias = focalPoint.verticalBias,
+    )
+  }
+
+  val baseTileModifier = Modifier
+    .fillMaxSize()
+    .clip(CharmeraShapes.Xs)
+    .background(if (item.type == MediaType.Video) colors.surfaceTicker else colors.surfaceSpec)
+  val framedTileModifier = if (isSelected) {
+    baseTileModifier.border(CharmeraBorders.Emphasis, colors.brandYellow, CharmeraShapes.Xs)
+  } else {
+    baseTileModifier
+  }
 
   Box(
-    modifier = Modifier
-      .fillMaxWidth()
-      .aspectRatio(1f)
-      .clip(CharmeraShapes.Card)
-      .background(if (item.type == MediaType.Video) colors.surfaceTicker else colors.surfaceSpec)
-      .border(borderWidth, borderColor, CharmeraShapes.Card)
+    modifier = framedTileModifier
       .combinedClickable(
         role = Role.Button,
         onClick = onClick,
@@ -437,6 +510,7 @@ private fun PhoneMediaTile(
         bitmap = thumbnail!!,
         contentDescription = item.displayName,
         contentScale = ContentScale.Crop,
+        alignment = focalAlignment,
         modifier = Modifier.fillMaxSize(),
       )
     } else if (item.type == MediaType.Video) {
