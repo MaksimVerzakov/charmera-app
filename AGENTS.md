@@ -60,6 +60,7 @@
 - Break multi-step work into small, self-contained milestones tracked in Linear (`P-TES-1`, workspace `testing-ws-726`).
 - **Never bundle multiple milestones into one monolithic PR.**
 - Complete, test, push, and open the PR for **one milestone at a time**, update the corresponding Linear issue status/link, and end every session with a clear **Next Step** so work can resume seamlessly across sessions or agents.
+- **Concise PR Handoff:** Do not repeat a full change summary in chat after opening/updating a PR — the PR already describes it. Only share the PR link and the **Next Step** needed from the user.
 
 ---
 

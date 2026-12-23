@@ -61,6 +61,7 @@ fun CharmeraSettingsSheet(
   cleanupState: CameraCleanupUiState,
   onSelectEdition: (BlindBoxEdition) -> Unit,
   onConnectCamera: () -> Unit = {},
+  isUsbAttached: Boolean = false,
   onSyncNow: () -> Unit,
   onCancelSync: () -> Unit,
   onCleanUpCharmera: () -> Unit,
@@ -178,7 +179,7 @@ fun CharmeraSettingsSheet(
                 Text(
                   text = when {
                     syncState.isRunning -> syncState.progressText ?: "Syncing..."
-                    canSyncNow -> syncState.settings.lastSyncSummary ?: "Connected"
+                    canSyncNow -> "Connected"
                     else -> "Plug in over USB-C to sync."
                   },
                   style = CharmeraTheme.type.body,
@@ -209,13 +210,6 @@ fun CharmeraSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
               )
             } else {
-              if (isDisconnected && !syncState.settings.lastSyncSummary.isNullOrBlank()) {
-                Text(
-                  text = syncState.settings.lastSyncSummary,
-                  style = CharmeraTheme.type.monoMeta,
-                  color = colors.inkSecondary,
-                )
-              }
               if (syncState.lastWorkerError != null) {
                 Text(
                   text = syncState.lastWorkerError,
@@ -231,7 +225,7 @@ fun CharmeraSettingsSheet(
                   variant = CharmeraButtonVariant.Primary,
                   modifier = Modifier.fillMaxWidth(),
                 )
-              } else {
+              } else if (isUsbAttached) {
                 CharmeraPillButton(
                   text = "Connect",
                   onClick = onConnectCamera,
