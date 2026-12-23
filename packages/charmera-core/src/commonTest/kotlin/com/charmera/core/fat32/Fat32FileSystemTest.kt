@@ -1,5 +1,6 @@
 package com.charmera.core.fat32
 
+import com.charmera.core.forEachDamagedCopy
 import com.charmera.core.sync.ContentFingerprinter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -235,6 +236,40 @@ class Fat32FileSystemTest {
     val blank = ByteArray(512 * 16)
     val result = Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(blank))
     assertIs<Fat32MountResult.Failure>(result)
+  }
+
+  @Test
+  fun damagedCardsNeverCrashOrHangTheReader() {
+    val img = buildSyntheticCharmeraFat32Image(ByteArray(1200) { 1 }, ByteArray(700) { 2 }, numFats = 2, initialFreeClusters = 40L)
+    forEachDamagedCopy(img) { damaged ->
+      try {
+        val mounted = Fat32FileSystem.mount(PartlyReadableBlockDevice(damaged))
+        if (mounted is Fat32MountResult.Success) {
+          val fs = mounted.fileSystem
+          fs.readStorageStats()
+          val buffer = ByteArray(2048)
+          fs.scanCameraMedia(TimeZone.UTC).forEach { fs.openFile(it).readAt(0L, buffer, 0, buffer.size) }
+        }
+      } catch (_: IllegalStateException) {
+        // A block that can't be read is reported this way. Anything else is a bug.
+      }
+    }
+  }
+
+  /** Like a real card: blocks outside it can't be read, but asking for them is not a crash. */
+  private class PartlyReadableBlockDevice(
+    private val image: ByteArray,
+    override val blockSizeBytes: Int = 512,
+  ) : ReadOnlyBlockDevice {
+    override val blockCount: Long = (image.size / blockSizeBytes).toLong()
+
+    override fun readBlocks(startLba: Long, blockCount: Int, dest: ByteArray, destOffset: Int): Int {
+      if (startLba !in 0 until this.blockCount) return 0
+      val blocks = minOf(blockCount.toLong(), this.blockCount - startLba).toInt()
+      val start = startLba.toInt() * blockSizeBytes
+      image.copyInto(dest, destOffset, start, start + blocks * blockSizeBytes)
+      return blocks * blockSizeBytes
+    }
   }
 
   private fun buildSyntheticCharmeraFat32Image(

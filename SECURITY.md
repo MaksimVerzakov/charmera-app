@@ -6,7 +6,7 @@ Charmera App handles personal photos, videos, and removable USB/microSD hardware
 
 ## 1. Camera Storage Safety & One-Way Sync Invariant (Zero Data Loss)
 
-- **Strictly Read-Only Browsing & Sync:** All USB camera discovery, scanning, thumbnail decoding, playback, and One-Way Auto-Sync operate strictly read-only (`ReadOnlyBlockDevice` / `FLAG_GRANT_READ_URI_PERMISSION`). Sync MUST NEVER delete, rename, move, or modify files on the camera or microSD card.
+- **Strictly Read-Only Browsing & Sync:** All USB camera discovery, scanning, thumbnail decoding, playback, and One-Way Auto-Sync operate strictly read-only (`ReadOnlyBlockDevice`). Sync MUST NEVER delete, rename, move, or modify files on the camera or microSD card.
 - **Explicit User-Confirmed Cleanup & Delete Exceptions:** Only when the user explicitly confirms **"Clean up space"** in Settings or checks **"Also delete from Charmera"** in the Delete confirmation dialog may the app issue bounded FAT32 file unlinks (`SCSI WRITE(10)`). By default, cleanup deletes exclusively files whose SHA-256 fingerprint is in `SyncLedgerDatabase` and whose phone copy is found both when the list is built and right before each delete; an unchecked-by-default **"Delete all photos and videos"** opt-in checkbox inside the cleanup dialog allows explicitly removing unsynced camera media as well. User-checked item deletes run immediately if connected or execute from the local `pending_camera_deletes` queue on next USB connect. Unrequested camera files are never modified, LBA 0 (MBR) writes are rejected, and directory entries are unlinked (`0xE5`) before freeing FAT cluster chains across all FAT copies.
 - **No Trust in Partial Reads:** A read that returns fewer bytes than requested is an error, never data. Before unlinking a file, its directory slots are re-read and must still hold the same name, first cluster, and size.
 - **History Stays on This Phone:** The sync history and sync preferences are excluded from Android backup and device transfer. On another phone they would describe copies that are not there.
@@ -24,7 +24,7 @@ Charmera App handles personal photos, videos, and removable USB/microSD hardware
 
 ## 3. Least-Privilege Android Permissions
 
-- Use **Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`)** with persisted read-only grants and **USB Host attach intents (`ACTION_USB_DEVICE_ATTACHED`)** scoped to USB Mass Storage / Kodak Charmera (`VID 0x1b3f`, `PID 0x8301`).
+- Use **USB Host attach intents (`ACTION_USB_DEVICE_ATTACHED`)** scoped to USB Mass Storage / Kodak Charmera (`VID 0x1b3f`, `PID 0x8301`).
 - Use scoped **`MediaStore`** APIs (`Pictures/Charmera`, `Movies/Charmera`) to save imported media — never request broad `MANAGE_EXTERNAL_STORAGE`.
 - Request `POST_NOTIFICATIONS` (Android 13+) only for foreground auto-sync progress notifications.
 
@@ -37,6 +37,7 @@ FAT32 microSD cards and USB Mass Storage volumes may contain corrupted, truncate
 - **Integer overflow guards** on RIFF chunk sizes, `idx1` entry counts, and TIFF tag counts (`cnt * typeSize`).
 - **Memory caps** on single JPEG frames, EXIF APP1 payloads (max `64 KB`), and `idx1` index tables to prevent OOM crashes.
 - **Path-traversal rejection:** Reject or sanitize relative paths containing `..`, leading `/`, NUL bytes, or control characters before deriving `MediaStore` display names.
+- **Damaged-input tests:** Every parser is run against cut-off and randomly changed files (`DamagedInput.kt`). A new parser needs the same test.
 - **No shell interpolation:** Never invoke shell commands with file names or URIs.
 
 ---
@@ -44,7 +45,7 @@ FAT32 microSD cards and USB Mass Storage volumes may contain corrupted, truncate
 ## 5. Atomic Phone Storage Commits
 
 - All imports to Android `MediaStore` MUST set `IS_PENDING = 1` before writing bytes, verify stream flush/close, and flip `IS_PENDING = 0` only after the camera file was read in full and the stored file has the expected size.
-- On cancellation, USB disconnect, or I/O error, delete the pending `MediaStore` row and any temporary cache file, and do NOT mark the item as synced in the Room ledger.
+- On cancellation, USB disconnect, or I/O error, delete the pending `MediaStore` row and any temporary cache file, and do NOT mark the item as synced in the sync ledger.
 
 ---
 

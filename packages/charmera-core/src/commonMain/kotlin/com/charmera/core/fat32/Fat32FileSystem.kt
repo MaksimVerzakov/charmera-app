@@ -379,7 +379,8 @@ class Fat32FileSystem private constructor(
     get() = bytesPerCluster
 
   private fun clusterToLba(cluster: Long): Long {
-    require(cluster >= 2L && cluster < 2L + totalDataClusters) {
+    // The cluster number comes from the card, so a bad one means a damaged card, not a wrong call.
+    check(cluster >= 2L && cluster < 2L + totalDataClusters) {
       "FAT32 cluster $cluster out of bounds (max ${2L + totalDataClusters - 1L})"
     }
     return dataStartLba + (cluster - 2L) * sectorsPerCluster.toLong()
