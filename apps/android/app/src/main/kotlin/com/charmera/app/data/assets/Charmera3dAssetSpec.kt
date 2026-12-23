@@ -40,6 +40,13 @@ object Charmera3dAssetSpec {
     "$ASSET_ROOT/${edition.tokenKey}/thumb.webp"
 
   /**
+   * Asset path relative to `assets/` for the strict straight-on front elevation (`0°` yaw, `0°` pitch)
+   * used in the top header bar.
+   */
+  fun frontAssetPath(edition: BlindBoxEdition): String =
+    "$ASSET_ROOT/${edition.tokenKey}/front.webp"
+
+  /**
    * Maps a continuous horizontal yaw angle in degrees to the nearest discrete turntable frame.
    */
   fun frameIndexForYaw(yawDeg: Float): Int {

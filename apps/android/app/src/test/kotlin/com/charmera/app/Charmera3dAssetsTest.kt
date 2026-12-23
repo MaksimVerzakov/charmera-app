@@ -77,6 +77,10 @@ class Charmera3dAssetsTest {
       val thumbFile = File(assetsDir, Charmera3dAssetSpec.thumbnailAssetPath(edition))
       assertValidWebp(thumbFile)
       totalBytes += thumbFile.length()
+
+      val frontFile = File(assetsDir, Charmera3dAssetSpec.frontAssetPath(edition))
+      assertValidWebp(frontFile)
+      totalBytes += frontFile.length()
     }
 
     val maxBudgetBytes = 2_500_000L // Keep total 3D WebP pack comfortably under 2.5 MB

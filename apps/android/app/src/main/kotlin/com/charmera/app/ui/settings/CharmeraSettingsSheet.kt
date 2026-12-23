@@ -16,7 +16,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.UsbOff
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -60,6 +60,7 @@ fun CharmeraSettingsSheet(
   appVersionName: String,
   cleanupState: CameraCleanupUiState,
   onSelectEdition: (BlindBoxEdition) -> Unit,
+  onConnectCamera: () -> Unit = {},
   onSyncNow: () -> Unit,
   onCancelSync: () -> Unit,
   onCleanUpCharmera: () -> Unit,
@@ -135,7 +136,7 @@ fun CharmeraSettingsSheet(
           }
         }
 
-        // 2. Sync status
+        // 2. Connect Charmera / Sync status (directly below 3D camera picker)
         CharmeraCard {
           Column(
             modifier = Modifier
@@ -143,6 +144,7 @@ fun CharmeraSettingsSheet(
               .padding(CharmeraSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
           ) {
+            val isDisconnected = !canSyncNow && !syncState.isRunning
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
@@ -150,12 +152,12 @@ fun CharmeraSettingsSheet(
               val statusIcon = when {
                 syncState.isRunning -> Icons.Outlined.Sync
                 canSyncNow -> Icons.Outlined.CheckCircle
-                else -> Icons.Outlined.UsbOff
+                else -> Icons.Outlined.Usb
               }
               val statusTint = when {
                 syncState.isRunning -> colors.inkPrimary
                 canSyncNow -> colors.statusSuccess
-                else -> colors.inkSecondary
+                else -> colors.inkPrimary
               }
 
               Icon(
@@ -169,7 +171,7 @@ fun CharmeraSettingsSheet(
                 verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
               ) {
                 Text(
-                  text = "Sync status",
+                  text = if (isDisconnected) "Connect Charmera" else "Sync status",
                   style = CharmeraTheme.type.title,
                   color = colors.inkPrimary,
                 )
@@ -177,7 +179,7 @@ fun CharmeraSettingsSheet(
                   text = when {
                     syncState.isRunning -> syncState.progressText ?: "Syncing..."
                     canSyncNow -> syncState.settings.lastSyncSummary ?: "Connected"
-                    else -> syncState.settings.lastSyncSummary ?: "Not connected"
+                    else -> "Plug in over USB-C to sync."
                   },
                   style = CharmeraTheme.type.body,
                   color = colors.inkSecondary,
@@ -207,6 +209,13 @@ fun CharmeraSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
               )
             } else {
+              if (isDisconnected && !syncState.settings.lastSyncSummary.isNullOrBlank()) {
+                Text(
+                  text = syncState.settings.lastSyncSummary,
+                  style = CharmeraTheme.type.monoMeta,
+                  color = colors.inkSecondary,
+                )
+              }
               if (syncState.lastWorkerError != null) {
                 Text(
                   text = syncState.lastWorkerError,
@@ -218,6 +227,14 @@ fun CharmeraSettingsSheet(
                 CharmeraPillButton(
                   text = "Sync Now",
                   onClick = onSyncNow,
+                  enabled = !isCleanupBusy,
+                  variant = CharmeraButtonVariant.Primary,
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              } else {
+                CharmeraPillButton(
+                  text = "Connect",
+                  onClick = onConnectCamera,
                   enabled = !isCleanupBusy,
                   variant = CharmeraButtonVariant.Primary,
                   modifier = Modifier.fillMaxWidth(),

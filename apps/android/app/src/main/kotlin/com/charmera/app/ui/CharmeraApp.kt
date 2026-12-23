@@ -405,6 +405,7 @@ fun CharmeraAppShell(
             previewEdition = edition
             onSelectEdition?.invoke(edition)
           },
+          onConnectCamera = onConnectCamera,
           onSyncNow = onSyncNow,
           onCancelSync = onCancelSync,
           onCleanUpCharmera = onCleanUpCharmera,
@@ -693,13 +694,13 @@ fun SettingsSheetPreview() {
   CharmeraAppShell(
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
-      isCameraMounted = true,
+      isCameraMounted = false,
     ),
     syncState = SyncUiState(
       settings = SyncSettings(
         lastSyncSummary = "Synced 6 photos & 2 videos",
       ),
-      hasConnectedCamera = true,
+      hasConnectedCamera = false,
     ),
     appVersionName = "0.12.0",
     initialShowSettings = true,
