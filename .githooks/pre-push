@@ -11,9 +11,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
   if [[ "$remote_ref" == refs/heads/* ]]; then
     branch="${remote_ref#refs/heads/}"
-    if [[ "$branch" != "pr-assets" ]] && ! [[ "$branch" =~ ^(feat|fix|chore|docs|refactor|test)/[a-z0-9._-]+$ ]]; then
+    # dependabot/ is allowed so that fixes can be pushed onto Dependabot's own PRs, as in pr-rules.yml.
+    if [[ "$branch" != "pr-assets" ]] && ! [[ "$branch" =~ ^dependabot/ ]] && ! [[ "$branch" =~ ^(feat|fix|chore|docs|refactor|test)/[a-z0-9._-]+$ ]]; then
       echo "ERROR: Branch '$branch' does not match required prefix pattern:" >&2
-      echo "  (feat|fix|chore|docs|refactor|test)/<short-name> (or 'pr-assets')" >&2
+      echo "  (feat|fix|chore|docs|refactor|test)/<short-name> (or 'pr-assets', 'dependabot/...')" >&2
       exit 1
     fi
   fi
