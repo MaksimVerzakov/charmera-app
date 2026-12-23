@@ -51,7 +51,7 @@ class SyncViewModel(
         val running = active != null
 
         val progressText = active?.progress?.getString(CharmeraAutoSyncWorker.KEY_PROGRESS_TEXT)
-          ?: if (running) "Preparing one-way sync..." else null
+          ?: if (running) "Preparing sync..." else null
         val done = active?.progress?.getInt(CharmeraAutoSyncWorker.KEY_PROGRESS_DONE, 0) ?: 0
         val total = active?.progress?.getInt(CharmeraAutoSyncWorker.KEY_PROGRESS_TOTAL, 0) ?: 0
         val fraction = if (running && total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null

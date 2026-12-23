@@ -119,7 +119,36 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 
 ---
 
-## 7. Extending the Design System
+## 7. UX Writing & Information Minimalism
+
+Every visible string, subtitle, badge, and banner competes with the user's photos and slows decisions. Apply these four canonical principles on every screen, dialog, and empty state:
+
+1. **Maximize Signal-to-Noise Ratio (NN/g Heuristic #8 — Aesthetic & Minimalist Design):**
+   - Only show information the user needs to make the *current* decision.
+   - Never repeat state that is already visually obvious (e.g., do not print the active colorway name as a subtitle directly above the highlighted colorway chip, and do not show raw camera filenames like `PICT0003.jpg` in the viewer header when the date/time is already shown).
+2. **Ruthless Dialog Brevity (Material Design 3 UX Writing):**
+   - **Titles:** 2–4 words framed as a direct question or action (`Delete photo?`, `Clean up Charmera?`).
+   - **Body text:** Omit completely when the title and controls are self-explanatory. Never explain default expected behavior (e.g., users already expect deleted photos to stay deleted).
+   - **Controls & Checkboxes:** Single concise label only — **never attach helper subtitles to checkboxes or switches** (`Also delete from Charmera`, not a 2-line explanation underneath).
+   - **Action buttons:** 1–2 verb-first words matching the title (`Delete`, `Cancel`, `Connect`).
+3. **Quiet Feedback (Apple HIG Alerts & Direct Manipulation):**
+   - When an action's visual result is already visible (a deleted item disappears, a theme color changes, background housekeeping runs), **do not show a persistent banner or notification narrating it**.
+   - Reserve top banners and alerts strictly for **errors** or **blocking actions required from the user**.
+4. **Progressive Disclosure & Plain User Language:**
+   - Hide implementation mechanics and hardware jargon (`one-way`, `read-only`, `SD card`, `queued`, `ledger`, `MediaStore`) from user-facing copy.
+   - Keep empty-state and card subtitles to **one short sentence** (ideally ≤ 8 words).
+
+| Element | Do This | Avoid This |
+| :--- | :--- | :--- |
+| **Delete dialog** | Title `Delete photo?` + single-line checkbox `Also delete from Charmera` + `Cancel` / `Delete` | Explaining sync-tombstone behavior in a paragraph + adding a subtitle under the checkbox |
+| **Post-delete feedback** | Remove the item immediately from the grid/viewer (no banner) | Showing a persistent dismissible banner `"Deleted from phone · Queued to delete..."` |
+| **Settings card** | `"Remove synced files from Charmera."` | `"Delete photos and videos from your Charmera that are already synced to this phone."` |
+| **Viewer header** | Timestamp + index (`Tue, 22 Dec 2026 · 12:35`, `2 / 314`) | Adding raw camera filenames (`PICT0003.jpg`) in low-contrast text |
+| **Sync progress** | `"Preparing sync..."`, `"Scanning Charmera..."` | `"Preparing one-way sync..."`, `"Scanning Charmera read-only..."` |
+
+---
+
+## 8. Extending the Design System
 
 1. Add or update the token in [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json).
 2. Map the token in platform theme code (`apps/android/.../ui/theme/`).
@@ -128,9 +157,10 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 
 ---
 
-## 8. Before Opening Any UI PR
+## 9. Before Opening Any UI PR
 
 - [ ] Used registered components first, then tokens from `packages/design-tokens/tokens.json`.
 - [ ] Zero hardcoded hex colors, corner radii, or off-scale font sizes in feature code.
+- [ ] Audited all visible copy and feedback against §7 (no checkbox subtitles, no redundant titles/filenames, no post-action success banners, plain user language).
 - [ ] Verified phone portrait viewport and accessible touch targets (`>= 48dp`) + content descriptions.
 - [ ] Captured Before/After screenshots on the `pr-assets` branch and linked them in the PR description.

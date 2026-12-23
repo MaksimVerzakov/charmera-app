@@ -151,21 +151,12 @@ fun CharmeraSettingsSheet(
                 modifier = Modifier.fillMaxSize(),
               )
             }
-            Column(
+            Text(
+              text = "Select your Charmera",
+              style = CharmeraTheme.type.title,
+              color = colors.inkPrimary,
               modifier = Modifier.weight(1f),
-              verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-            ) {
-              Text(
-                text = "Select your Charmera",
-                style = CharmeraTheme.type.title,
-                color = colors.inkPrimary,
-              )
-              Text(
-                text = selectedEdition.displayName,
-                style = CharmeraTheme.type.body,
-                color = colors.inkSecondary,
-              )
-            }
+            )
           }
 
           FlowRow(
@@ -247,9 +238,9 @@ fun CharmeraSettingsSheet(
               )
               Text(
                 text = when {
-                  syncState.isRunning -> syncState.progressText ?: "Syncing from Charmera..."
-                  canSyncNow -> syncState.settings.lastSyncSummary ?: "Charmera connected · Up to date"
-                  else -> syncState.settings.lastSyncSummary ?: "Not connected · Plug in over USB-C"
+                  syncState.isRunning -> syncState.progressText ?: "Syncing..."
+                  canSyncNow -> syncState.settings.lastSyncSummary ?: "Connected"
+                  else -> syncState.settings.lastSyncSummary ?: "Not connected"
                 },
                 style = CharmeraTheme.type.body,
                 color = colors.inkSecondary,
@@ -329,9 +320,9 @@ fun CharmeraSettingsSheet(
               )
               Text(
                 text = if (canSyncNow) {
-                  "Delete photos and videos from your Charmera that are already synced to this phone."
+                  "Remove synced files from Charmera."
                 } else {
-                  "Connect your Charmera over USB-C to clean up already-synced files."
+                  "Connect Charmera to clean up."
                 },
                 style = CharmeraTheme.type.body,
                 color = colors.inkSecondary,
@@ -421,7 +412,7 @@ fun CharmeraSettingsSheet(
     val count = plan.syncedItems.size
     val sizeLabel = formatCleanupBytes(plan.reclaimableBytes)
     val unsyncedNote = if (plan.unsyncedCount > 0) {
-      " ${plan.unsyncedCount} unsynced file(s) will remain untouched."
+      " ${plan.unsyncedCount} unsynced kept."
     } else {
       ""
     }
@@ -435,7 +426,7 @@ fun CharmeraSettingsSheet(
       },
       text = {
         Text(
-          text = "Delete $count already-synced file(s) ($sizeLabel) from your Charmera SD card?$unsyncedNote\n\nKeep your Charmera plugged in until cleanup finishes. Your phone gallery will not be affected.",
+          text = "Remove $count synced files ($sizeLabel) from Charmera? Phone copies aren't affected.$unsyncedNote",
           style = CharmeraTheme.type.body,
         )
       },

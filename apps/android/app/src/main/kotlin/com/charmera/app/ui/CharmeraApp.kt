@@ -180,30 +180,37 @@ fun CharmeraApp(
       DeleteMediaDialog(
         items = dialogItems,
         initialAlsoDeleteFromCharmera = uiPrefs.deleteFromCharmeraByDefault,
-        isCharmeraConnected = galleryState.isDeviceConnected,
         onConfirm = { alsoDeleteFromCharmera ->
           pendingDeleteDialogItems = emptyList()
           appPrefs.setDeleteFromCharmeraByDefault(alsoDeleteFromCharmera)
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val uris = dialogItems.map { Uri.parse(it.contentUriString) }
-            val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
-            pendingSystemDeleteRequest = dialogItems to alsoDeleteFromCharmera
-            deleteRequestLauncher.launch(
-              IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
-            )
-          } else {
-            val targetIds = dialogItems.mapTo(HashSet()) { it.id }
-            val firstTarget = dialogItems.first()
-            val currentList = if (firstTarget.type == MediaType.Photo) galleryState.photos else galleryState.videos
-            val idx = currentList.indexOfFirst { it.id in targetIds }.coerceAtLeast(0)
-            val nextViewerItem = currentList.filterNot { it.id in targetIds }
-              .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
-            galleryViewModel.deleteMediaLegacy(dialogItems, alsoDeleteFromCharmera) {
-              if (viewerItem != null && viewerItem?.id in targetIds) {
-                viewerItem = nextViewerItem
+          val snapshotPhotos = galleryState.photos
+          val snapshotVideos = galleryState.videos
+          galleryViewModel.deleteMedia(
+            items = dialogItems,
+            alsoDeleteFromCharmera = alsoDeleteFromCharmera,
+            onDeleted = { deleted ->
+              val deletedIds = deleted.mapTo(HashSet()) { it.id }
+              val activeViewer = viewerItem
+              if (activeViewer != null && activeViewer.id in deletedIds) {
+                val baseList = if (activeViewer.type == MediaType.Photo) snapshotPhotos else snapshotVideos
+                val idx = baseList.indexOfFirst { it.id in deletedIds }.coerceAtLeast(0)
+                viewerItem = baseList.filterNot { it.id in deletedIds }
+                  .let { remaining -> remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex)) }
               }
-            }
-          }
+            },
+            onNeedsSystemConsent = { remaining ->
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val uris = remaining.map { Uri.parse(it.contentUriString) }
+                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+                pendingSystemDeleteRequest = remaining to alsoDeleteFromCharmera
+                deleteRequestLauncher.launch(
+                  IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                )
+              } else {
+                galleryViewModel.reportDeleteError()
+              }
+            },
+          )
         },
         onDismiss = { pendingDeleteDialogItems = emptyList() },
       )
@@ -574,7 +581,6 @@ fun DeleteMediaDialogPreview() {
       DeleteMediaDialog(
         items = listOf(samplePhoto),
         initialAlsoDeleteFromCharmera = true,
-        isCharmeraConnected = false,
         onConfirm = {},
         onDismiss = {},
       )

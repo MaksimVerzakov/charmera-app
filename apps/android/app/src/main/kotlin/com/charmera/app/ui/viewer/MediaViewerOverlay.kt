@@ -145,25 +145,14 @@ fun MediaViewerOverlay(
             tint = colors.inkInverse,
           )
         }
-        Column(
+        Text(
+          text = formattedDate,
+          style = CharmeraTheme.type.label,
+          color = colors.inkInverse,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-        ) {
-          Text(
-            text = formattedDate,
-            style = CharmeraTheme.type.label,
-            color = colors.inkInverse,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = currentItem.displayName,
-            style = CharmeraTheme.type.monoMeta,
-            color = colors.inkSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
+        )
         if (currentItem.isAvi) {
           CharmeraStatusBadge(
             label = "AVI",
