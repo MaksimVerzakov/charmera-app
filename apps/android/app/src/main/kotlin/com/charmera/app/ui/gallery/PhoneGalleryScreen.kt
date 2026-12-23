@@ -514,7 +514,6 @@ private fun PhoneMediaTile(
 
       if (item.type == MediaType.Video) {
         val durationLabel = PhoneMediaGrouper.formatDuration(item.durationMs)
-          ?: if (item.isAvi) "AVI" else null
         Row(
           modifier = Modifier
             .align(Alignment.TopEnd)

@@ -628,29 +628,21 @@ fun PhotoViewerPreview() {
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-fun PhotoViewerInfoSheetPreview() {
+fun VideosContinuousBentoPreview() {
   val sampleTime = 1797970000000L
-  val samplePhoto = PhoneMediaItem(
-    id = "img:2",
-    mediaStoreId = 2L,
-    contentUriString = "",
-    displayName = "PICT0002.jpg",
-    type = MediaType.Photo,
-    sizeBytes = 415_000L,
-    capturedEpochMs = sampleTime - 60_000L,
-    mimeType = "image/jpeg",
+  val sampleVideos = listOf(
+    PhoneMediaItem("vid:1", 10L, "", "MOVI0001.mp4", MediaType.Video, 2_400_000L, sampleTime, durationMs = 67_000L, mimeType = "video/mp4"),
+    PhoneMediaItem("avi:2", 11L, "", "MOVI0002.avi", MediaType.Video, 4_800_000L, sampleTime - 60_000L, durationMs = 6_200L, mimeType = "video/x-msvideo"),
+    PhoneMediaItem("avi:3", 12L, "", "MOVI0003.avi", MediaType.Video, 3_100_000L, sampleTime - 120_000L, durationMs = null, mimeType = "video/x-msvideo"),
+    PhoneMediaItem("vid:4", 13L, "", "MOVI0004.mp4", MediaType.Video, 5_600_000L, sampleTime - 86_400_000L, durationMs = 14_000L, mimeType = "video/mp4"),
   )
-  CharmeraTheme {
-    MediaViewerOverlay(
-      items = listOf(samplePhoto),
-      initialIndex = 0,
-      thumbnailLoader = null,
-      onBack = {},
-      onShare = {},
-      onDelete = {},
-      initialShowInfo = true,
-    )
-  }
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      allMedia = sampleVideos,
+    ),
+    initialTab = GalleryTab.Videos,
+  )
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
@@ -821,7 +813,7 @@ fun ComponentGalleryPreview() {
       CharmeraPillButton(text = "Kodak Yellow CTA", onClick = {}, variant = CharmeraButtonVariant.Accent)
       Row(horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm)) {
         CharmeraStatusBadge(label = "Synced", tone = StatusBadgeTone.Success, showDot = true)
-        CharmeraStatusBadge(label = "AVI 0:06", tone = StatusBadgeTone.Video, showDot = true)
+        CharmeraStatusBadge(label = "0:06", tone = StatusBadgeTone.Video, showDot = true)
         CharmeraStatusBadge(label = "Clock Fix", tone = StatusBadgeTone.Warning)
         CharmeraStatusBadge(label = "Failed", tone = StatusBadgeTone.Error)
       }
