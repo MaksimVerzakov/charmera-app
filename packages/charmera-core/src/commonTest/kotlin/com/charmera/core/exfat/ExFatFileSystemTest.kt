@@ -1,6 +1,7 @@
 package com.charmera.core.exfat
 
 import com.charmera.core.avi.RandomAccessByteSource
+import com.charmera.core.fat32.CameraFileEntry
 import com.charmera.core.fat32.CameraFileSystem
 import com.charmera.core.fat32.CameraMountResult
 import com.charmera.core.fat32.Fat32DeleteResult
@@ -15,7 +16,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -71,14 +71,62 @@ class ExFatFileSystemTest {
   }
 
   @Test
-  fun neverWritesToTheCard() {
-    val img = card()
+  fun deletesAFileAndFreesOnlyItsClusters() {
+    for ((index, clusters) in mapOf(0 to listOf(5, 6, 7), 1 to listOf(8, 10, 12, 14))) {
+      val img = card()
+      val expected = img.copyOf()
+      val fs = mount(img)
+      val files = fs.scanCameraMedia(TimeZone.UTC)
+      val target = files[index] as ExFatFileEntry
+      for (slot in target.slots) {
+        val at = slot.lba.toInt() * SECTOR + slot.byteOffset
+        expected[at] = (expected[at].toInt() and 0x7F).toByte()
+      }
+      for (cluster in clusters) setUsed(expected, cluster, false)
+
+      assertEquals(Fat32DeleteResult.Deleted(clusters.size), fs.deleteFile(target))
+
+      assertContentEquals(expected, img)
+      assertEquals(listOf(files[1 - index].displayName), fs.scanCameraMedia(TimeZone.UTC).map { it.displayName })
+      assertEquals((12L - clusters.size) * CLUSTER, fs.readStorageStats().usedBytes)
+    }
+  }
+
+  @Test
+  fun deleteLeavesTheCardUntouchedWhenAnythingIsUnexpected() {
+    val stream = PHOTO_SLOT + 32
+    val changes = mapOf<String, (ByteArray) -> Unit>(
+      "already deleted" to { it[PHOTO_SLOT] = 0x05 },
+      "another name" to { it[PHOTO_SLOT + 64 + 2] = 'X'.code.toByte(); fixChecksum(it, PHOTO_SLOT) },
+      "another first cluster" to { writeU32(it, stream + 20, 20); fixChecksum(it, PHOTO_SLOT) },
+      "another size" to { writeU64(it, stream + 24, 1201); fixChecksum(it, PHOTO_SLOT) },
+      "a wrong checksum" to { it[PHOTO_SLOT + 2] = (it[PHOTO_SLOT + 2] + 1).toByte() },
+      "clusters that are already free" to { setUsed(it, 6, false) },
+    )
+    for ((name, change) in changes) {
+      val img = card()
+      val fs = mount(img)
+      val photo = fs.scanCameraMedia(TimeZone.UTC).first()
+      change(img)
+      assertDeleteFailsWithoutWriting(fs, photo, img, name)
+    }
+  }
+
+  @Test
+  fun deleteRefusesFilesWithDamagedClusterRecords() {
+    // The video's chain ends early, loops, runs on, or enters the root folder.
+    for ((at, next) in listOf(8 to 0xFFFFFFFFL, 14 to 8L, 14 to 20L, 12 to 3L)) {
+      val img = card()
+      writeU32(img, FAT_AT + at * 4, next)
+      val fs = mount(img)
+      assertDeleteFailsWithoutWriting(fs, fs.scanCameraMedia(TimeZone.UTC).last(), img, "cluster $at to $next")
+    }
+  }
+
+  private fun assertDeleteFailsWithoutWriting(fs: CameraFileSystem, file: CameraFileEntry, img: ByteArray, name: String) {
     val before = img.copyOf()
-    val fs = mount(img)
-    assertFalse(fs.canDeleteFiles)
-    fs.scanCameraMedia(TimeZone.UTC).forEach { assertIs<Fat32DeleteResult.Failed>(fs.deleteFile(it)) }
-    fs.flushWrites()
-    assertContentEquals(before, img)
+    assertIs<Fat32DeleteResult.Failed>(fs.deleteFile(file), name)
+    assertContentEquals(before, img, name)
   }
 
   @Test
@@ -142,7 +190,10 @@ class ExFatFileSystemTest {
           fs.volumeLabel
           fs.readStorageStats()
           val buffer = ByteArray(4096)
-          fs.scanCameraMedia(TimeZone.UTC).forEach { fs.openFile(it).readAt(0L, buffer, 0, buffer.size) }
+          fs.scanCameraMedia(TimeZone.UTC).forEach {
+            fs.openFile(it).readAt(0L, buffer, 0, buffer.size)
+            fs.deleteFile(it)
+          }
         }
       } catch (_: IllegalStateException) {
         // A block that can't be read is reported this way. Anything else is a bug.
@@ -178,8 +229,12 @@ class ExFatFileSystemTest {
       return blocks * SECTOR
     }
 
-    override fun writeBlocks(startLba: Long, blockCount: Int, src: ByteArray, srcOffset: Int) =
-      throw AssertionError("exFAT cards are read-only")
+    override fun writeBlocks(startLba: Long, blockCount: Int, src: ByteArray, srcOffset: Int) {
+      if (startLba < PARTITION_LBA + HEAP_OFFSET && image.size == CARD_BYTES) {
+        throw AssertionError("Only folders and the allocation bitmap may be written, not block $startLba")
+      }
+      src.copyInto(image, startLba.toInt() * SECTOR, srcOffset, srcOffset + blockCount * SECTOR)
+    }
   }
 
   /**
@@ -214,9 +269,7 @@ class ExFatFileSystemTest {
 
     // Used: clusters 2 to 8, 10, 12, 14, and two more that belong to nothing listed.
     for (cluster in (2..8) + listOf(10, 12, 14, 30, 31)) {
-      val bit = cluster - 2
-      val at = clusterAt(2) + bit / 8
-      img[at] = (img[at].toInt() or (1 shl bit % 8)).toByte()
+      setUsed(img, cluster, true)
     }
 
     val root = clusterAt(3)
@@ -266,7 +319,24 @@ class ExFatFileSystemTest {
       img[at + 64 + index * 32] = 0xC1.toByte()
       writeUtf16(img, at + 66 + index * 32, part)
     }
+    fixChecksum(img, at)
     return at + 64 + nameParts.size * 32
+  }
+
+  private fun fixChecksum(img: ByteArray, at: Int) {
+    var sum = 0
+    for (index in 0 until (1 + img[at + 1]) * 32) {
+      if (index == 2 || index == 3) continue
+      sum = (((sum and 1) shl 15) + (sum shr 1) + (img[at + index].toInt() and 0xFF)) and 0xFFFF
+    }
+    img[at + 2] = sum.toByte()
+    img[at + 3] = (sum shr 8).toByte()
+  }
+
+  private fun setUsed(img: ByteArray, cluster: Int, used: Boolean) {
+    val at = clusterAt(2) + (cluster - 2) / 8
+    val mask = 1 shl (cluster - 2) % 8
+    img[at] = (if (used) img[at].toInt() or mask else img[at].toInt() and mask.inv()).toByte()
   }
 
   private fun writeSignature(img: ByteArray, sectorAt: Int) {
@@ -292,6 +362,7 @@ class ExFatFileSystemTest {
     const val FAT_OFFSET = 24
     const val HEAP_OFFSET = 25
     const val CLUSTERS = 40
+    const val CARD_BYTES = (PARTITION_LBA + HEAP_OFFSET + CLUSTERS) * SECTOR
     const val FAT_AT = (PARTITION_LBA + FAT_OFFSET) * SECTOR
     const val PHOTO_SLOT = (PARTITION_LBA + HEAP_OFFSET + 2) * SECTOR
 

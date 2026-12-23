@@ -178,9 +178,6 @@ class UsbMassStorageSessionManager private constructor(
   ): Result<CameraCleanupPlan> = withContext(Dispatchers.IO) {
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
-    if (!session.fileSystem.canDeleteFiles) {
-      return@withContext Result.failure(IllegalStateException(CANNOT_CLEAN_UP))
-    }
 
     runCatching {
       planner.plan(session.items) { item ->
@@ -201,9 +198,6 @@ class UsbMassStorageSessionManager private constructor(
   ): Result<CameraCleanupResult> = withContext(Dispatchers.IO) {
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera disconnected before cleanup started."))
-    if (!session.fileSystem.canDeleteFiles) {
-      return@withContext Result.failure(IllegalStateException(CANNOT_CLEAN_UP))
-    }
 
     runCatching {
       var deletedCount = 0
@@ -270,10 +264,6 @@ class UsbMassStorageSessionManager private constructor(
     }
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
-    // The queued deletes stay queued.
-    if (!session.fileSystem.canDeleteFiles) {
-      return@withContext Result.failure(IllegalStateException(CANNOT_CLEAN_UP))
-    }
 
     runCatching {
       val fingerprinted = ArrayList<FingerprintedCameraItem>(session.items.size)
@@ -378,8 +368,6 @@ class UsbMassStorageSessionManager private constructor(
   }
 
   companion object {
-    private const val CANNOT_CLEAN_UP = "The app can't clean up exFAT cards yet."
-
     const val URI_SCHEME = "charmera-usb"
 
     fun buildUsbUri(relativePath: String): String =
