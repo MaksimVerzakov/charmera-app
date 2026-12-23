@@ -2,12 +2,14 @@ package com.charmera.app.data.media
 
 import android.content.Context
 import android.provider.MediaStore
+import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,6 +37,16 @@ class MediaStoreImporterTest {
     assertEquals(0, row.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
     assertEquals("Pictures/Charmera", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
     assertTrue(store.file(id).length() > 0)
+  }
+
+  @Test
+  fun aSavedPhotoIsFoundUntilItIsDeletedFromThePhone() = runTest {
+    val saved = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) as PhotoImportResult.Saved
+    val lookup = MediaStorePhoneMediaLookup(context)
+
+    assertEquals("PICT0000.jpg", lookup.find(saved.savedUri)?.displayName)
+    store.rows.clear()
+    assertNull(lookup.find(saved.savedUri))
   }
 
   @Test

@@ -3,6 +3,8 @@ package com.charmera.app.data.usb
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import com.charmera.app.data.sync.CameraCleanupPlan
+import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.core.avi.RandomAccessByteSource
 import com.charmera.core.fat32.Fat32DeleteResult
 import com.charmera.core.fat32.Fat32FileEntry
@@ -19,17 +21,6 @@ import com.charmera.core.sync.PendingCameraDeleteTarget
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-data class CameraCleanupPlan(
-  val syncedItems: List<CameraMediaItem>,
-  val unsyncedItems: List<CameraMediaItem> = emptyList(),
-  val reclaimableBytes: Long,
-  val unsyncedBytes: Long = 0L,
-) {
-  val unsyncedCount: Int get() = unsyncedItems.size
-  val allItems: List<CameraMediaItem> get() = syncedItems + unsyncedItems
-  val allBytes: Long get() = reclaimableBytes + unsyncedBytes
-}
 
 data class CameraCleanupResult(
   val deletedCount: Int,
@@ -168,51 +159,28 @@ class UsbMassStorageSessionManager private constructor(
     return RandomAccessInputStream(source)
   }
 
-  /**
-   * Partition files currently on the mounted Charmera SD card into verified synced items (present
-   * in [syncedFingerprints]) and unsynced items so default cleanup deletes only synced media while
-   * allowing an explicit user opt-in to delete all files.
-   */
-  suspend fun planSyncedCleanup(
-    syncedFingerprints: Set<String>,
+  /** Sorts the files on the mounted card into those cleanup may delete and those it must keep. */
+  suspend fun planCleanup(
+    planner: CameraCleanupPlanner,
   ): Result<CameraCleanupPlan> = withContext(Dispatchers.IO) {
     val session = synchronized(sessionLock) { activeSession }
       ?: return@withContext Result.failure(IllegalStateException("Charmera is not connected."))
 
     runCatching {
-      val syncedItems = mutableListOf<CameraMediaItem>()
-      val unsyncedItems = mutableListOf<CameraMediaItem>()
-      var reclaimableBytes = 0L
-      var unsyncedBytes = 0L
-
-      for (item in session.items) {
-        val entry = session.entriesByPath[item.relativePath] ?: continue
-        // A file that cannot be read in full is never proven synced, so default cleanup keeps it.
-        val fp = fingerprintOrNull(session, entry)
-        if (fp != null && fp in syncedFingerprints) {
-          syncedItems += item
-          reclaimableBytes += item.sizeBytes
-        } else {
-          unsyncedItems += item
-          unsyncedBytes += item.sizeBytes
-        }
+      planner.plan(session.items) { item ->
+        session.entriesByPath[item.relativePath]?.let { fingerprintOrNull(session, it) }
       }
-
-      CameraCleanupPlan(
-        syncedItems = syncedItems,
-        unsyncedItems = unsyncedItems,
-        reclaimableBytes = reclaimableBytes,
-        unsyncedBytes = unsyncedBytes,
-      )
     }
   }
 
   /**
    * Deletes ONLY the explicitly confirmed [itemsToDelete] from the mounted FAT32 Charmera volume,
-   * flushing sectors and refreshing the in-memory session directory cache afterward.
+   * flushing sectors and refreshing the in-memory session directory cache afterward. [mayDelete] is
+   * asked again right before each delete, because a phone copy can disappear while the dialog is open.
    */
   suspend fun executeSyncedCleanup(
     itemsToDelete: List<CameraMediaItem>,
+    mayDelete: (CameraMediaItem) -> Boolean,
     onProgress: (done: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> },
   ): Result<CameraCleanupResult> = withContext(Dispatchers.IO) {
     val session = synchronized(sessionLock) { activeSession }
@@ -227,7 +195,7 @@ class UsbMassStorageSessionManager private constructor(
       itemsToDelete.forEachIndexed { idx, item ->
         onProgress(idx, itemsToDelete.size, item.displayName)
         val entry = session.entriesByPath[item.relativePath]
-        if (entry == null) {
+        if (entry == null || !mayDelete(item)) {
           failedCount++
           return@forEachIndexed
         }

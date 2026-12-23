@@ -10,7 +10,10 @@ import com.charmera.app.data.media.PhoneMediaDateGroup
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
-import com.charmera.app.data.usb.CameraCleanupPlan
+import com.charmera.app.data.sync.CameraCleanupPlan
+import com.charmera.app.data.sync.CameraCleanupPlanner
+import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
+import com.charmera.app.data.sync.hasCopyOf
 import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
@@ -80,6 +83,7 @@ class PhoneGalleryViewModel(
   private val usbMonitor = CharmeraUsbMonitor(application)
   private val usbSession = UsbMassStorageSessionManager.getInstance(application)
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
+  private val phoneMedia = MediaStorePhoneMediaLookup(application)
   val thumbnailLoader = ThumbnailLoader(application)
 
   private val _uiState = MutableStateFlow(PhoneGalleryUiState())
@@ -162,8 +166,9 @@ class PhoneGalleryViewModel(
     }
     viewModelScope.launch {
       _uiState.update { it.copy(cleanupState = CameraCleanupUiState.Scanning) }
-      val syncedFingerprints = syncLedger.getSyncedLedgerMap().keys
-      val planResult = usbSession.planSyncedCleanup(syncedFingerprints)
+      val planResult = usbSession.planCleanup(
+        CameraCleanupPlanner(ledger = syncLedger.getSyncedLedgerMap(), phoneMedia = phoneMedia),
+      )
       planResult.fold(
         onSuccess = { plan ->
           if (plan.allItems.isEmpty()) {
@@ -206,7 +211,11 @@ class PhoneGalleryViewModel(
           ),
         )
       }
-      val execResult = usbSession.executeSyncedCleanup(itemsToDelete) { done, total, name ->
+      val phoneCopies = confirmState.plan.phoneCopies
+      val execResult = usbSession.executeSyncedCleanup(
+        itemsToDelete = itemsToDelete,
+        mayDelete = { item -> deleteAll || phoneCopies[item.id]?.let(phoneMedia::hasCopyOf) == true },
+      ) { done, total, name ->
         _uiState.update {
           it.copy(
             cleanupState = CameraCleanupUiState.Cleaning(
@@ -221,7 +230,7 @@ class PhoneGalleryViewModel(
       execResult.fold(
         onSuccess = { report ->
           val freedLabel = formatCleanupBytes(report.freedBytes)
-          val failSuffix = if (report.failedCount > 0) " (${report.failedCount} failed)" else ""
+          val failSuffix = if (report.failedCount > 0) " (${report.failedCount} kept)" else ""
           _uiState.update {
             it.copy(
               cameraStorageStats = updatedStats ?: it.cameraStorageStats,

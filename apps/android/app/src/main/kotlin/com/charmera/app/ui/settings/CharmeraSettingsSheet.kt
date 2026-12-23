@@ -404,16 +404,21 @@ fun CharmeraSettingsSheet(
         Column(verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md)) {
           val message = when {
             deleteAll && plan.unsyncedCount > 0 -> {
-              "Deletes all ${plan.allItems.size} photos and videos ($targetSizeLabel) from Charmera, including ${plan.unsyncedCount} unsynced."
+              "Deletes all ${plan.allItems.size} photos and videos ($targetSizeLabel) from Charmera, including ${plan.unsyncedCount} that aren't on your phone."
             }
             deleteAll -> {
-              "Deletes all ${plan.allItems.size} synced photos and videos ($targetSizeLabel) from Charmera. Phone copies aren't affected."
+              "Deletes all ${plan.allItems.size} photos and videos ($targetSizeLabel) from Charmera. Phone copies aren't affected."
             }
             plan.syncedItems.isNotEmpty() -> {
-              "Deletes only synced photos and videos (${plan.syncedItems.size}, $targetSizeLabel) from Charmera. Phone copies aren't affected."
+              val kept = when (plan.unsyncedCount) {
+                0 -> "Phone copies aren't affected."
+                1 -> "The other one stays on Charmera because it isn't on your phone."
+                else -> "The other ${plan.unsyncedCount} stay on Charmera because they aren't on your phone."
+              }
+              "Deletes ${plan.syncedItems.size} photos and videos ($targetSizeLabel) that are also on your phone. $kept"
             }
             else -> {
-              "Only synced photos and videos are deleted by default (0 found). Check below to delete all files on Charmera."
+              "Nothing on Charmera is also on your phone, so nothing is deleted by default. Check below to delete all files on Charmera."
             }
           }
           Text(

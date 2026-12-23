@@ -30,7 +30,7 @@ class OneWaySyncPlannerTest {
     val c = item("MOVI0002.avi", 3000L, "fp_c")
 
     val ledger = mapOf(
-      "fp_a" to SyncedLedgerRecord("fp_a", "content://media/1"),
+      "fp_a" to SyncedLedgerRecord("fp_a", "content://media/1", "PICT0000.jpg"),
     )
 
     val plan = OneWaySyncPlanner.plan(
@@ -47,8 +47,8 @@ class OneWaySyncPlannerTest {
   @Test
   fun emptyCameraCardProducesZeroImportsAndZeroDeletions() {
     val ledger = mapOf(
-      "fp_a" to SyncedLedgerRecord("fp_a", "content://media/1"),
-      "fp_b" to SyncedLedgerRecord("fp_b", "content://media/2"),
+      "fp_a" to SyncedLedgerRecord("fp_a", "content://media/1", "PICT0000.jpg"),
+      "fp_b" to SyncedLedgerRecord("fp_b", "content://media/2", "PICT0000.jpg"),
     )
 
     val plan = OneWaySyncPlanner.plan(
@@ -63,7 +63,7 @@ class OneWaySyncPlannerTest {
   @Test
   fun respectsSkipDeletedFromPhonePreference() {
     val a = item("PICT0000.jpg", 1000L, "fp_a")
-    val ledger = mapOf("fp_a" to SyncedLedgerRecord("fp_a", "content://media/deleted"))
+    val ledger = mapOf("fp_a" to SyncedLedgerRecord("fp_a", "content://media/deleted", "PICT0000.jpg"))
 
     val skipPlan = OneWaySyncPlanner.plan(
       cameraItems = listOf(a),
@@ -92,8 +92,8 @@ class OneWaySyncPlannerTest {
 
     // Both deleted items remain permanently in the sync ledger even though MediaStore URIs no longer exist.
     val ledger = mapOf(
-      "fp_photo_deleted_in_gphotos" to SyncedLedgerRecord("fp_photo_deleted_in_gphotos", "content://media/external/images/media/10"),
-      "fp_video_deleted_in_files" to SyncedLedgerRecord("fp_video_deleted_in_files", "content://media/external/video/media/11"),
+      "fp_photo_deleted_in_gphotos" to SyncedLedgerRecord("fp_photo_deleted_in_gphotos", "content://media/external/images/media/10", "PICT0000.jpg"),
+      "fp_video_deleted_in_files" to SyncedLedgerRecord("fp_video_deleted_in_files", "content://media/external/video/media/11", "PICT0000.jpg"),
     )
 
     val plan = OneWaySyncPlanner.plan(
