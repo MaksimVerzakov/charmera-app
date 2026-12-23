@@ -331,16 +331,27 @@ fun CharmeraSettingsSheet(
         Spacer(modifier = Modifier.weight(1f))
       }
 
-      // 4. App version at the bottom
-      Text(
-        text = "Version $appVersionName",
-        style = CharmeraTheme.type.monoMeta,
-        color = colors.inkSecondary,
-        textAlign = TextAlign.Center,
+      // 4. App version & unofficial companion disclaimer
+      Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(vertical = CharmeraSpacing.Lg),
-      )
+          .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+      ) {
+        Text(
+          text = "Version $appVersionName",
+          style = CharmeraTheme.type.monoMeta,
+          color = colors.inkSecondary,
+          textAlign = TextAlign.Center,
+        )
+        Text(
+          text = "Unofficial companion for Kodak Charmera.\nNot affiliated with Eastman Kodak Co. or RETO Production Ltd.",
+          style = CharmeraTheme.type.monoMeta,
+          color = colors.inkSecondary,
+          textAlign = TextAlign.Center,
+        )
+      }
     }
   }
 

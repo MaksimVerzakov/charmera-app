@@ -1,4 +1,4 @@
-# Charmera App — Design System
+# Charmera Gallery — Design System
 
 **Read this before adding any screen, component, dialog, or styling.** Do not invent ad-hoc styles. Every color, radius, spacing step, and typography role is defined in [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json) and mapped into platform theme files (`apps/android` Compose theme first; iOS SwiftUI and Web CSS tokens in future milestones).
 
@@ -57,18 +57,18 @@ Canonical source: [`packages/design-tokens/tokens.json`](./packages/design-token
 | `status.error` | `#C62828` | Error text, destructive actions, failed transfer badge (WCAG AA on light & `status.errorBg`) |
 | `status.errorBg` | `#FEE7E7` | Error banner background |
 
-### Blind-Box Colorway Accent Themes (Milestone 8)
-Optional user-selectable accent themes modeled after the 7 real Kodak Charmera blind-box editions, overriding only `brand.headerBg` and `brand.headerContent` while keeping all semantic ink/surface/status tokens intact:
+### Colorway Accent Themes (Milestone 8)
+Optional user-selectable accent themes overriding only `brand.headerBg` and `brand.headerContent` while keeping all semantic ink/surface/status tokens intact:
 
-| Edition Token | Header Fill | Header Ink | Inspiration |
+| Edition Token | Display Name | Header Fill | Header Ink |
 | :--- | :--- | :--- | :--- |
-| `edition.fling1987` (Default) | `#FFB700` | `#1A1A1A` | 1987 Yellow Fling Stripe |
-| `edition.redWordmark` | `#E30613` | `#FFFFFF` | Red Bold Wordmark |
-| `edition.blackRainbow` | `#1A1A1A` | `#FFFFFF` | Black Rainbow Flare |
-| `edition.retroBlue` | `#1E64C8` | `#FFFFFF` | Blue Retro Print |
-| `edition.classicGray` | `#D9D9D9` | `#1A1A1A` | Classic Light Gray Stripe |
-| `edition.creamGeometric` | `#F5EFE0` | `#1A1A1A` | White/Cream Geometric |
-| `edition.secretClear` | `#E8EDF2` | `#1A1A1A` | Secret Transparent Shell |
+| `edition.fling1987` (Default) | Amber | `#FFB700` | `#1A1A1A` |
+| `edition.redWordmark` | Crimson | `#E30613` | `#FFFFFF` |
+| `edition.blackRainbow` | Midnight | `#1A1A1A` | `#FFFFFF` |
+| `edition.retroBlue` | Cobalt | `#1E64C8` | `#FFFFFF` |
+| `edition.classicGray` | Silver | `#D9D9D9` | `#1A1A1A` |
+| `edition.creamGeometric` | Warm Cream | `#F5EFE0` | `#1A1A1A` |
+| `edition.secretClear` | Frosted | `#E8EDF2` | `#1A1A1A` |
 
 ---
 
@@ -109,7 +109,7 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 
 | Component | Role & Visual Pattern |
 | :--- | :--- |
-| `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) Material 3 `TopAppBar` with bold `Barlow` `CHARMERA` title and right-corner actions |
+| `CharmeraTopBar` | `#FFB700` (or active colorway) Material 3 `TopAppBar` with bold `Barlow` `Charmera Gallery` title and right-corner actions |
 | `CharmeraDeviceIcon` | Borderless `72dp × 48dp` button showing the active 3D Charmera edition thumbnail directly in the header's top-right corner that opens Settings |
 | `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), filled/outlined icon states, and active Blind-Box colorway |
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |

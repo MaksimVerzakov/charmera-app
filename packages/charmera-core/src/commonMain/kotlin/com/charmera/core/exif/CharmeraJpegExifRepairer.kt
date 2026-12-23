@@ -431,7 +431,7 @@ object CharmeraJpegExifRepairer {
       IfdEntry.rational(0x011A, ExifRational(180, 1)),
       IfdEntry.rational(0x011B, ExifRational(180, 1)),
       IfdEntry.short(0x0128, 2),
-      IfdEntry.ascii(0x0131, "Companion for Charmera"),
+      IfdEntry.ascii(0x0131, "Charmera Gallery"),
       IfdEntry.ascii(0x0132, dateStr),
       // Placeholder for 0x8769 ExifIFDPointer — patched once IFD0 data size is known.
       IfdEntry.long(0x8769, 0L),
