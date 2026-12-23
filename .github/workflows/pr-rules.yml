@@ -35,7 +35,7 @@ jobs:
           echo "✓ Branch '$HEAD_REF' and PR title follow repository conventions."
 
       - name: Checkout for UI Diff Check
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
