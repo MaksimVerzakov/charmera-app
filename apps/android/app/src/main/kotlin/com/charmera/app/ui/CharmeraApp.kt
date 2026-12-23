@@ -16,6 +16,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -412,26 +414,37 @@ fun CharmeraAppShell(
         )
       }
 
+      var lastViewedItem by remember { mutableStateOf(viewedItem) }
       if (viewedItem != null) {
-        val viewerItems = remember(galleryState.allMedia, viewedItem) {
-          val list = if (viewedItem.type == MediaType.Photo) {
-            galleryState.photos
-          } else {
-            galleryState.videos
+        lastViewedItem = viewedItem
+      }
+      AnimatedVisibility(
+        visible = viewedItem != null,
+        enter = fadeIn() + scaleIn(initialScale = 0.96f),
+        exit = fadeOut() + scaleOut(targetScale = 0.96f),
+      ) {
+        val activeViewerItem = lastViewedItem
+        if (activeViewerItem != null) {
+          val viewerItems = remember(galleryState.allMedia, activeViewerItem) {
+            val list = if (activeViewerItem.type == MediaType.Photo) {
+              galleryState.photos
+            } else {
+              galleryState.videos
+            }
+            if (list.any { it.id == activeViewerItem.id }) list else listOf(activeViewerItem)
           }
-          if (list.any { it.id == viewedItem.id }) list else listOf(viewedItem)
+          val startIndex = remember(viewerItems, activeViewerItem.id) {
+            viewerItems.indexOfFirst { it.id == activeViewerItem.id }.coerceAtLeast(0)
+          }
+          MediaViewerOverlay(
+            items = viewerItems,
+            initialIndex = startIndex,
+            thumbnailLoader = thumbnailLoader,
+            onBack = onCloseViewer,
+            onShare = onShareItem,
+            onDelete = onDeleteItem,
+          )
         }
-        val startIndex = remember(viewerItems, viewedItem.id) {
-          viewerItems.indexOfFirst { it.id == viewedItem.id }.coerceAtLeast(0)
-        }
-        MediaViewerOverlay(
-          items = viewerItems,
-          initialIndex = startIndex,
-          thumbnailLoader = thumbnailLoader,
-          onBack = onCloseViewer,
-          onShare = onShareItem,
-          onDelete = onDeleteItem,
-        )
       }
     }
   }
@@ -579,6 +592,33 @@ fun PhotoViewerPreview() {
     ),
     viewedItem = samplePhotos[1],
   )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PhotoViewerInfoSheetPreview() {
+  val sampleTime = 1797970000000L
+  val samplePhoto = PhoneMediaItem(
+    id = "img:2",
+    mediaStoreId = 2L,
+    contentUriString = "",
+    displayName = "PICT0002.jpg",
+    type = MediaType.Photo,
+    sizeBytes = 415_000L,
+    capturedEpochMs = sampleTime - 60_000L,
+    mimeType = "image/jpeg",
+  )
+  CharmeraTheme {
+    MediaViewerOverlay(
+      items = listOf(samplePhoto),
+      initialIndex = 0,
+      thumbnailLoader = null,
+      onBack = {},
+      onShare = {},
+      onDelete = {},
+      initialShowInfo = true,
+    )
+  }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
