@@ -63,7 +63,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val DEFAULT_HERO_YAW_DEG = CharmeraMotionTiltMath.DEFAULT_RESTING_YAW_DEG
-private const val MAX_SUBFRAME_TILT_DEG = 2.4f
+private const val MAX_SUBFRAME_TILT_DEG = 2.0f
+private const val TILT_CARD_PARALLAX_DP_PER_DEG = 0.22f
 
 /**
  * Process-scoped bitmap cache for decoded 3D WebP turntable frames & thumbnails.
@@ -232,12 +233,12 @@ fun Charmera3dTurntablePicker(
     }
   }
 
-  // Spring follow keeps sub-frame interpolation silky smooth across sensor updates
+  // Weighted spring follow keeps the 3D tilt-card motion calm and silky across sensor updates
   val animatedYaw by animateFloatAsState(
     targetValue = targetYawDeg,
     animationSpec = spring(
       dampingRatio = Spring.DampingRatioNoBouncy,
-      stiffness = Spring.StiffnessMediumLow,
+      stiffness = Spring.StiffnessLow,
     ),
     label = "charmera_motion_yaw",
   )
@@ -245,7 +246,7 @@ fun Charmera3dTurntablePicker(
     targetValue = targetPitchDeg,
     animationSpec = spring(
       dampingRatio = Spring.DampingRatioNoBouncy,
-      stiffness = Spring.StiffnessMediumLow,
+      stiffness = Spring.StiffnessLow,
     ),
     label = "charmera_motion_pitch",
   )
@@ -306,7 +307,8 @@ fun Charmera3dTurntablePicker(
             .graphicsLayer {
               rotationY = residualYawDeg
               rotationX = animatedPitch
-              cameraDistance = 12f * density
+              translationX = -animatedYaw * TILT_CARD_PARALLAX_DP_PER_DEG * density
+              cameraDistance = 14f * density
             },
         )
       }

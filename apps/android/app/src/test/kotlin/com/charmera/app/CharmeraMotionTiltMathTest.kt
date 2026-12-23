@@ -1,6 +1,5 @@
 package com.charmera.app
 
-import com.charmera.app.data.assets.Charmera3dAssetSpec
 import com.charmera.app.data.assets.CharmeraMotionTiltMath
 import kotlin.math.PI
 import kotlin.math.abs
@@ -58,64 +57,53 @@ class CharmeraMotionTiltMathTest {
     val result = CharmeraMotionTiltMath.computeRelativeTilt(
       baselineMatrix = pose,
       currentMatrix = pose,
-      restingYawDeg = -10f,
     )
-    assertEquals(-10f, result.yawDeg, 0.01f)
+    assertEquals(CharmeraMotionTiltMath.DEFAULT_RESTING_YAW_DEG, result.yawDeg, 0.01f)
     assertEquals(0f, result.pitchDeg, 0.01f)
   }
 
   @Test
-  fun wristRollAroundPhoneYRotatesYawSymmetricallyAndClamps() {
+  fun wristRollAroundPhoneYProducesSubtleCardTiltAndClamps() {
     val base = rotX(50f) // typical handheld reading posture
-    val tiltedLeftTowardUser = multiply(base, rotY(15f))
-    val tiltedRightTowardUser = multiply(base, rotY(-15f))
+    val tiltedLeftTowardUser = multiply(base, rotY(20f))
+    val tiltedRightTowardUser = multiply(base, rotY(-20f))
 
     val posResult = CharmeraMotionTiltMath.computeRelativeTilt(
       baselineMatrix = base,
       currentMatrix = tiltedLeftTowardUser,
-      restingYawDeg = 0f,
-      yawGain = 1.5f,
     )
     val negResult = CharmeraMotionTiltMath.computeRelativeTilt(
       baselineMatrix = base,
       currentMatrix = tiltedRightTowardUser,
-      restingYawDeg = 0f,
-      yawGain = 1.5f,
     )
 
-    assertEquals(22.5f, posResult.yawDeg, 0.2f)
-    assertEquals(-22.5f, negResult.yawDeg, 0.2f)
+    // 20 deg * 0.55 gain = ~11 deg subtle card tilt (restrained, never twitchy)
+    assertEquals(11f, posResult.yawDeg, 0.25f)
+    assertEquals(-11f, negResult.yawDeg, 0.25f)
 
-    // Extreme tilt clamps cleanly to [-32, +32]
+    // Extreme tilt clamps cleanly to [-16, +16]
     val extreme = CharmeraMotionTiltMath.computeRelativeTilt(
       baselineMatrix = base,
       currentMatrix = multiply(base, rotY(60f)),
-      restingYawDeg = 0f,
     )
-    assertEquals(Charmera3dAssetSpec.MAX_YAW_DEG, extreme.yawDeg, 0.001f)
+    assertEquals(CharmeraMotionTiltMath.MAX_MOTION_YAW_DEG, extreme.yawDeg, 0.001f)
   }
 
   @Test
-  fun verticalPitchTiltsAndClampsWithinMaxPitch() {
+  fun verticalPitchTiltsSubtlyAndClampsWithinMaxPitch() {
     val base = identity()
     val pitchedForward = rotX(15f)
     val result = CharmeraMotionTiltMath.computeRelativeTilt(
       baselineMatrix = base,
       currentMatrix = pitchedForward,
-      restingYawDeg = 0f,
-      pitchGain = 0.4f,
-      maxPitchDeg = 8f,
     )
-    assertEquals(6f, result.pitchDeg, 0.2f)
+    assertEquals(3f, result.pitchDeg, 0.2f)
 
     val extremePitch = CharmeraMotionTiltMath.computeRelativeTilt(
       baselineMatrix = base,
       currentMatrix = rotX(60f),
-      restingYawDeg = 0f,
-      pitchGain = 0.4f,
-      maxPitchDeg = 8f,
     )
-    assertEquals(8f, extremePitch.pitchDeg, 0.001f)
+    assertEquals(CharmeraMotionTiltMath.MAX_PITCH_DEG, extremePitch.pitchDeg, 0.001f)
   }
 
   @Test
@@ -124,7 +112,6 @@ class CharmeraMotionTiltMathTest {
     val target = multiply(rotX(55f), rotY(25f))
     val blended = CharmeraMotionTiltMath.blendAndOrthonormalize(base, target, alpha = 0.25f)
 
-    // Verify column lengths are 1 and dot products between columns are 0
     for (c in 0..2) {
       val lenSq = blended[c] * blended[c] + blended[c + 3] * blended[c + 3] + blended[c + 6] * blended[c + 6]
       assertEquals("Column $c not unit length", 1f, lenSq, 1e-4f)
@@ -138,12 +125,12 @@ class CharmeraMotionTiltMathTest {
   }
 
   @Test
-  fun gravityFallbackRespondsToTiltAndClamps() {
+  fun gravityFallbackRespondsSubtlyToTiltAndClamps() {
     val base = floatArrayOf(0f, 7f, 7f)
     val tilted = floatArrayOf(3.5f, 7f, 6f)
-    val angles = CharmeraMotionTiltMath.computeGravityFallbackTilt(base, tilted, restingYawDeg = 0f)
-    assertTrue("Expected negative yaw on positive X gravity tilt, got ${angles.yawDeg}", angles.yawDeg < -10f)
-    assertTrue(angles.yawDeg >= Charmera3dAssetSpec.MIN_YAW_DEG)
+    val angles = CharmeraMotionTiltMath.computeGravityFallbackTilt(base, tilted)
+    assertTrue("Expected subtle negative yaw on positive X gravity tilt, got ${angles.yawDeg}", angles.yawDeg < -5f)
+    assertTrue(abs(angles.yawDeg) <= CharmeraMotionTiltMath.MAX_MOTION_YAW_DEG)
     assertTrue(abs(angles.pitchDeg) <= CharmeraMotionTiltMath.MAX_PITCH_DEG)
   }
 }

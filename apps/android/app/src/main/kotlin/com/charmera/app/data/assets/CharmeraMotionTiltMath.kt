@@ -10,25 +10,27 @@ data class CharmeraTiltAngles(
 )
 
 /**
- * Pure-Kotlin, gimbal-lock-free relative phone-motion math for driving the 3D Charmera turntable
- * in Settings from Android's rotation-vector (or gravity fallback) sensors.
+ * Pure-Kotlin, gimbal-lock-free relative phone-motion math for a subtle gyroscope-driven
+ * 3D tilt-card effect on the Charmera hero render in Settings.
  *
  * All rotations are measured relative to the user's resting hand posture (`R_rel = R_base^T * R_curr`),
- * so tilting the phone feels identical whether sitting, standing, or lying back.
+ * with restrained under-1:1 gain and tight excursion limits so small hand movements create a calm,
+ * weighted parallax feel rather than wide turntable spins.
  */
 object CharmeraMotionTiltMath {
-  const val DEFAULT_RESTING_YAW_DEG = -10f
-  const val DEFAULT_YAW_GAIN = 1.45f
-  const val DEFAULT_PITCH_GAIN = 0.32f
-  const val MAX_PITCH_DEG = 8f
-  const val DEFAULT_SMOOTHING_ALPHA = 0.24f
-  const val DEFAULT_BASELINE_DRIFT_ALPHA = 0.005f
+  const val DEFAULT_RESTING_YAW_DEG = 0f
+  const val MAX_MOTION_YAW_DEG = 16f
+  const val DEFAULT_YAW_GAIN = 0.55f
+  const val DEFAULT_PITCH_GAIN = 0.20f
+  const val MAX_PITCH_DEG = 5f
+  const val DEFAULT_SMOOTHING_ALPHA = 0.14f
+  const val DEFAULT_BASELINE_DRIFT_ALPHA = 0.008f
 
   private const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
   /**
-   * Computes turntable yaw (`-32°..+32°`) and subtle vertical pitch (`-8°..+8°`) from two
-   * row-major 3x3 rotation matrices (`baselineMatrix` captured at rest, `currentMatrix` live).
+   * Computes subtle 3D tilt-card yaw (`-16°..+16°` by default) and vertical pitch (`-5°..+5°`)
+   * from two row-major 3x3 rotation matrices (`baselineMatrix` at rest, `currentMatrix` live).
    */
   fun computeRelativeTilt(
     baselineMatrix: FloatArray,
@@ -36,6 +38,7 @@ object CharmeraMotionTiltMath {
     restingYawDeg: Float = DEFAULT_RESTING_YAW_DEG,
     yawGain: Float = DEFAULT_YAW_GAIN,
     pitchGain: Float = DEFAULT_PITCH_GAIN,
+    maxYawExcursionDeg: Float = MAX_MOTION_YAW_DEG,
     maxPitchDeg: Float = MAX_PITCH_DEG,
   ): CharmeraTiltAngles {
     require(baselineMatrix.size >= 9 && currentMatrix.size >= 9) {
@@ -58,10 +61,10 @@ object CharmeraMotionTiltMath {
     val deltaYawDeg = atan2(rRel02, denom) * RAD_TO_DEG
     val deltaPitchDeg = atan2(-rRel12, denom) * RAD_TO_DEG
 
-    val yaw = (restingYawDeg + deltaYawDeg * yawGain)
-      .coerceIn(Charmera3dAssetSpec.MIN_YAW_DEG, Charmera3dAssetSpec.MAX_YAW_DEG)
-    val pitch = (deltaPitchDeg * pitchGain)
-      .coerceIn(-maxPitchDeg, maxPitchDeg)
+    val minYaw = (restingYawDeg - maxYawExcursionDeg).coerceAtLeast(Charmera3dAssetSpec.MIN_YAW_DEG)
+    val maxYaw = (restingYawDeg + maxYawExcursionDeg).coerceAtMost(Charmera3dAssetSpec.MAX_YAW_DEG)
+    val yaw = (restingYawDeg + deltaYawDeg * yawGain).coerceIn(minYaw, maxYaw)
+    val pitch = (deltaPitchDeg * pitchGain).coerceIn(-maxPitchDeg, maxPitchDeg)
 
     return CharmeraTiltAngles(yawDeg = yaw, pitchDeg = pitch)
   }
@@ -74,6 +77,7 @@ object CharmeraMotionTiltMath {
     baselineGravity: FloatArray,
     currentGravity: FloatArray,
     restingYawDeg: Float = DEFAULT_RESTING_YAW_DEG,
+    maxYawExcursionDeg: Float = MAX_MOTION_YAW_DEG,
     maxPitchDeg: Float = MAX_PITCH_DEG,
   ): CharmeraTiltAngles {
     require(baselineGravity.size >= 3 && currentGravity.size >= 3) {
@@ -93,18 +97,17 @@ object CharmeraMotionTiltMath {
     val dx = (currentGravity[0] / gNormCurr) - (baselineGravity[0] / gNormBase)
     val dy = (currentGravity[1] / gNormCurr) - (baselineGravity[1] / gNormBase)
 
-    // Tilting left side up increases +X gravity; scale so ~0.45g delta sweeps full turntable range.
-    val yaw = (restingYawDeg - dx * 72f)
-      .coerceIn(Charmera3dAssetSpec.MIN_YAW_DEG, Charmera3dAssetSpec.MAX_YAW_DEG)
-    val pitch = (dy * 16f).coerceIn(-maxPitchDeg, maxPitchDeg)
+    val minYaw = (restingYawDeg - maxYawExcursionDeg).coerceAtLeast(Charmera3dAssetSpec.MIN_YAW_DEG)
+    val maxYaw = (restingYawDeg + maxYawExcursionDeg).coerceAtMost(Charmera3dAssetSpec.MAX_YAW_DEG)
+    val yaw = (restingYawDeg - dx * 30f).coerceIn(minYaw, maxYaw)
+    val pitch = (dy * 10f).coerceIn(-maxPitchDeg, maxPitchDeg)
 
     return CharmeraTiltAngles(yawDeg = yaw, pitchDeg = pitch)
   }
 
   /**
    * Slowly relaxes [baseline] toward [current] and re-orthonormalizes the 3x3 matrix via
-   * Gram-Schmidt so posture changes (e.g., sitting up or turning) smoothly re-center without
-   * accumulating numerical skew.
+   * Gram-Schmidt so posture changes smoothly re-center without accumulating numerical skew.
    */
   fun blendAndOrthonormalize(
     baseline: FloatArray,
