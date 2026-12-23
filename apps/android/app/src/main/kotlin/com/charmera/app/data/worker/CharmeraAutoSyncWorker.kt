@@ -18,9 +18,7 @@ import com.charmera.app.R
 import com.charmera.app.data.sync.OneWaySyncEngine
 import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
-import com.charmera.core.usb.CharmeraUsbClassifier
-import com.charmera.core.usb.UsbDeviceDescriptor
-import com.charmera.core.usb.UsbDeviceMatch
+import com.charmera.core.usb.CharmeraUsb
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -56,15 +54,7 @@ class CharmeraAutoSyncWorker(
     } else {
       val usbManager = applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager
       val device = usbManager?.deviceList?.values?.firstOrNull { dev ->
-        val classes = buildList {
-          add(dev.deviceClass)
-          for (i in 0 until dev.interfaceCount) add(dev.getInterface(i).interfaceClass)
-        }
-        val match = CharmeraUsbClassifier.classify(
-          UsbDeviceDescriptor(dev.vendorId, dev.productId, dev.deviceName, dev.productName, classes),
-        )
-        (match == UsbDeviceMatch.KodakCharmera || match == UsbDeviceMatch.MassStorageReader) &&
-          usbManager.hasPermission(dev)
+        CharmeraUsb.isCharmera(dev.vendorId, dev.productId) && usbManager.hasPermission(dev)
       } ?: return "Connect your Charmera over USB-C first."
 
       session.mountAndScanReadOnly(device).getOrElse { err ->
