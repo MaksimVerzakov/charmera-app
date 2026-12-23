@@ -7,9 +7,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.LruCache
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,17 +28,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -49,30 +42,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.charmera.app.data.assets.Charmera3dAssetSpec
 import com.charmera.app.data.assets.CharmeraMotionTiltMath
+import com.charmera.app.ui.components.gl.CharmeraGlController
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private const val DEFAULT_HERO_YAW_DEG = CharmeraMotionTiltMath.DEFAULT_RESTING_YAW_DEG
-private const val MAX_SUBFRAME_TILT_DEG = 2.0f
-private const val TILT_CARD_PARALLAX_DP_PER_DEG = 0.22f
+private const val DEFAULT_HERO_PITCH_DEG = CharmeraMotionTiltMath.DEFAULT_RESTING_PITCH_DEG
 
 /**
- * Process-scoped bitmap cache for decoded 3D WebP turntable frames & thumbnails.
- * Keeps motion-driven turntable updates locked at 60/120fps without repeated asset I/O.
+ * Process-scoped bitmap cache for decoded 3D WebP thumbnails (used by the bottom strip,
+ * top-right header badge, and headless Compose Preview fallback).
  */
 internal object Charmera3dBitmapCache {
-  // 126 WebP assets decoded on demand; cap at ~32 MB so the active edition + all 7 thumbs stay hot.
-  private val cache = object : LruCache<String, ImageBitmap>(32 * 1024) {
+  private val cache = object : LruCache<String, ImageBitmap>(16 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int =
       ((value.width * value.height * 4) / 1024).coerceAtLeast(1)
   }
@@ -90,10 +81,10 @@ internal object Charmera3dBitmapCache {
 }
 
 /**
- * Motion-responsive 3D Charmera edition selector combining:
- * 1. A studio-lit 3D render stage that gently rotates in response to tilting the phone in hand
- *    (using lifecycle-aware `TYPE_GAME_ROTATION_VECTOR` with fallbacks to `TYPE_ROTATION_VECTOR`
- *    and `TYPE_GRAVITY` across 17 pre-rendered WebP PBR turntable frames + subtle 3D pitch tilt).
+ * Gyroscope-driven 3D Charmera edition selector combining:
+ * 1. A real-time 60/120 FPS native OpenGL ES 3.0 [TextureView] hero stage that smoothly tilts in
+ *    both left/right yaw and up/down pitch as the user moves the phone in their hand (like a 3D
+ *    tilt card), with seamless Compose Preview fallback via `LocalInspectionMode`.
  * 2. A bottom strip of 7 small visual camera previews (no variant name text, preserving full
  *    TalkBack accessibility via `contentDescription` and `Role.RadioButton`).
  */
@@ -103,38 +94,45 @@ fun Charmera3dTurntablePicker(
   onSelectEdition: (BlindBoxEdition) -> Unit,
   modifier: Modifier = Modifier,
   initialYawDeg: Float = DEFAULT_HERO_YAW_DEG,
+  initialPitchDeg: Float = DEFAULT_HERO_PITCH_DEG,
 ) {
   val context = LocalContext.current
   val isInspectionMode = LocalInspectionMode.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val colors = CharmeraTheme.colors
 
-  val clampedInitialYaw = initialYawDeg.coerceIn(
-    Charmera3dAssetSpec.MIN_YAW_DEG,
-    Charmera3dAssetSpec.MAX_YAW_DEG,
-  )
-  var targetYawDeg by remember { mutableFloatStateOf(clampedInitialYaw) }
-  var targetPitchDeg by remember { mutableFloatStateOf(0f) }
-  var cacheWarmToken by remember { mutableIntStateOf(0) }
-
-  // Register motion sensor only while Settings is visible & resumed (zero background battery draw)
-  DisposableEffect(context, lifecycleOwner, isInspectionMode, clampedInitialYaw) {
+  val glController = remember {
     if (isInspectionMode) {
+      null
+    } else {
+      CharmeraGlController(
+        initialEdition = selectedEdition,
+        initialYawDeg = initialYawDeg,
+        initialPitchDeg = initialPitchDeg,
+      )
+    }
+  }
+
+  LaunchedEffect(selectedEdition) {
+    glController?.setEdition(selectedEdition)
+  }
+
+  // Lifecycle-aware sensor + GL thread management (zero background CPU/GPU/battery drain)
+  DisposableEffect(context, lifecycleOwner, isInspectionMode, glController) {
+    if (isInspectionMode || glController == null) {
       return@DisposableEffect onDispose {}
     }
 
     val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-      ?: return@DisposableEffect onDispose {}
-
-    val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
-      ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+      ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     val gravitySensor = if (rotationSensor == null) {
-      sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+      sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+        ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     } else {
       null
     }
-    val activeSensor = rotationSensor ?: gravitySensor ?: return@DisposableEffect onDispose {}
+    val activeSensor = rotationSensor ?: gravitySensor
     val usesRotationVector = rotationSensor != null
 
     var baselineMatrix: FloatArray? = null
@@ -142,8 +140,8 @@ fun Charmera3dTurntablePicker(
     val blendedMatrix = FloatArray(9)
     var baselineGravity: FloatArray? = null
 
-    var smoothedYaw = clampedInitialYaw
-    var smoothedPitch = 0f
+    var smoothedYaw = initialYawDeg
+    var smoothedPitch = initialPitchDeg
 
     val listener = object : SensorEventListener {
       override fun onSensorChanged(event: SensorEvent) {
@@ -157,9 +155,9 @@ fun Charmera3dTurntablePicker(
           val angles = CharmeraMotionTiltMath.computeRelativeTilt(
             baselineMatrix = base,
             currentMatrix = currentMatrix,
-            restingYawDeg = clampedInitialYaw,
+            restingYawDeg = initialYawDeg,
+            restingPitchDeg = initialPitchDeg,
           )
-          // Gently relax baseline posture so shifting grip or lying down re-centers naturally
           CharmeraMotionTiltMath.blendAndOrthonormalize(
             baseline = base,
             current = currentMatrix,
@@ -176,7 +174,8 @@ fun Charmera3dTurntablePicker(
           val angles = CharmeraMotionTiltMath.computeGravityFallbackTilt(
             baselineGravity = baseG,
             currentGravity = event.values,
-            restingYawDeg = clampedInitialYaw,
+            restingYawDeg = initialYawDeg,
+            restingPitchDeg = initialPitchDeg,
           )
           val drift = CharmeraMotionTiltMath.DEFAULT_BASELINE_DRIFT_ALPHA
           baseG[0] = baseG[0] * (1f - drift) + event.values[0] * drift
@@ -187,19 +186,19 @@ fun Charmera3dTurntablePicker(
 
         smoothedYaw = CharmeraMotionTiltMath.smoothAngle(smoothedYaw, rawAngles.yawDeg)
         smoothedPitch = CharmeraMotionTiltMath.smoothAngle(smoothedPitch, rawAngles.pitchDeg)
-        targetYawDeg = smoothedYaw
-        targetPitchDeg = smoothedPitch
+        glController.setTargetTilt(smoothedYaw, smoothedPitch)
       }
 
       override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
-    var registered = false
-    fun register() {
-      if (!registered) {
+    var sensorRegistered = false
+    fun resumeMotion() {
+      glController.setResumed(true)
+      if (!sensorRegistered && sensorManager != null && activeSensor != null) {
         baselineMatrix = null
         baselineGravity = null
-        registered = sensorManager.registerListener(
+        sensorRegistered = sensorManager.registerListener(
           listener,
           activeSensor,
           SensorManager.SENSOR_DELAY_GAME,
@@ -207,21 +206,22 @@ fun Charmera3dTurntablePicker(
       }
     }
 
-    fun unregister() {
-      if (registered) {
+    fun pauseMotion() {
+      glController.setResumed(false)
+      if (sensorRegistered && sensorManager != null) {
         sensorManager.unregisterListener(listener)
-        registered = false
+        sensorRegistered = false
       }
     }
 
     if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-      register()
+      resumeMotion()
     }
 
     val lifecycleObserver = LifecycleEventObserver { _, event ->
       when (event) {
-        Lifecycle.Event.ON_RESUME -> register()
-        Lifecycle.Event.ON_PAUSE -> unregister()
+        Lifecycle.Event.ON_RESUME -> resumeMotion()
+        Lifecycle.Event.ON_PAUSE -> pauseMotion()
         else -> Unit
       }
     }
@@ -229,47 +229,9 @@ fun Charmera3dTurntablePicker(
 
     onDispose {
       lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-      unregister()
+      pauseMotion()
+      glController.release()
     }
-  }
-
-  // Weighted spring follow keeps the 3D tilt-card motion calm and silky across sensor updates
-  val animatedYaw by animateFloatAsState(
-    targetValue = targetYawDeg,
-    animationSpec = spring(
-      dampingRatio = Spring.DampingRatioNoBouncy,
-      stiffness = Spring.StiffnessLow,
-    ),
-    label = "charmera_motion_yaw",
-  )
-  val animatedPitch by animateFloatAsState(
-    targetValue = targetPitchDeg,
-    animationSpec = spring(
-      dampingRatio = Spring.DampingRatioNoBouncy,
-      stiffness = Spring.StiffnessLow,
-    ),
-    label = "charmera_motion_pitch",
-  )
-
-  val activeFrameIndex = Charmera3dAssetSpec.frameIndexForYaw(animatedYaw)
-  val frameYawDeg = Charmera3dAssetSpec.yawForFrameIndex(activeFrameIndex)
-  val residualYawDeg = (animatedYaw - frameYawDeg).coerceIn(-MAX_SUBFRAME_TILT_DEG, MAX_SUBFRAME_TILT_DEG)
-
-  // Synchronously resolve the currently visible frame so first paint & Compose Previews are instant
-  val activeFramePath = Charmera3dAssetSpec.frameAssetPath(selectedEdition, activeFrameIndex)
-  val activeBitmap = remember(activeFramePath, cacheWarmToken) {
-    Charmera3dBitmapCache.getOrDecode(context, activeFramePath)
-  }
-
-  // Pre-warm all 17 turntable frames of the selected edition off the main thread for zero-jank tilt
-  LaunchedEffect(selectedEdition) {
-    withContext(Dispatchers.IO) {
-      for (idx in 0 until Charmera3dAssetSpec.FRAME_COUNT) {
-        val path = Charmera3dAssetSpec.frameAssetPath(selectedEdition, idx)
-        Charmera3dBitmapCache.getOrDecode(context, path)
-      }
-    }
-    cacheWarmToken++
   }
 
   val thumbListState = rememberLazyListState()
@@ -286,7 +248,7 @@ fun Charmera3dTurntablePicker(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
   ) {
-    // 1. Motion-responsive 3D hero stage (rotates smoothly as the user tilts the phone in hand)
+    // 1. Real-time 60/120 FPS OpenGL ES 3.0 2-axis tilt-card hero stage
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -297,19 +259,29 @@ fun Charmera3dTurntablePicker(
         },
       contentAlignment = Alignment.Center,
     ) {
-      if (activeBitmap != null) {
-        Image(
-          bitmap = activeBitmap,
-          contentDescription = null,
-          contentScale = ContentScale.Fit,
-          modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-              rotationY = residualYawDeg
-              rotationX = animatedPitch
-              translationX = -animatedYaw * TILT_CARD_PARALLAX_DP_PER_DEG * density
-              cameraDistance = 14f * density
-            },
+      if (isInspectionMode || glController == null) {
+        val previewFrameIndex = Charmera3dAssetSpec.frameIndexForYaw(initialYawDeg)
+        val previewPath = Charmera3dAssetSpec.frameAssetPath(selectedEdition, previewFrameIndex)
+        val previewBitmap = remember(previewPath) {
+          Charmera3dBitmapCache.getOrDecode(context, previewPath)
+        }
+        if (previewBitmap != null) {
+          Image(
+            bitmap = previewBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+      } else {
+        AndroidView(
+          modifier = Modifier.fillMaxSize(),
+          factory = { ctx ->
+            TextureView(ctx).apply {
+              isOpaque = false
+              surfaceTextureListener = glController
+            }
+          },
         )
       }
     }
