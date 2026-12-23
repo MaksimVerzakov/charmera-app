@@ -61,6 +61,11 @@ class MediaStorePhotoImporter(
     val safeName = sanitizeDisplayName(item.displayName)
     val sourceBytes = readBoundedBytes(Uri.parse(item.uriString))
       ?: return@withContext PhotoImportResult.Failed("Unable to read '${item.displayName}' from camera storage.")
+    if (sourceBytes.size.toLong() != item.sizeBytes) {
+      return@withContext PhotoImportResult.Failed(
+        "Read ${sourceBytes.size} of ${item.sizeBytes} bytes of '${item.displayName}' from camera storage.",
+      )
+    }
 
     ensureActive()
 
@@ -130,7 +135,7 @@ class MediaStorePhotoImporter(
         put(MediaStore.Images.Media.DATE_TAKEN, shotEpochMs)
         put(MediaStore.Images.Media.DATE_MODIFIED, shotEpochSec)
       }
-      resolver.update(insertedUri, commitValues, null, null)
+      resolver.commitVerified(insertedUri, expectedBytes = jpegBytes.size.toLong(), commitValues)
 
       PhotoImportResult.Saved(
         savedUri = insertedUri.toString(),
@@ -170,6 +175,7 @@ class MediaStorePhotoImporter(
       }
       finalFile.setLastModified(shotEpochMs)
       MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), arrayOf("image/jpeg"), null)
+      check(finalFile.length() == jpegBytes.size.toLong()) { "Saved copy of '$displayName' is incomplete." }
       PhotoImportResult.Saved(
         savedUri = Uri.fromFile(finalFile).toString(),
         inspection = inspection,

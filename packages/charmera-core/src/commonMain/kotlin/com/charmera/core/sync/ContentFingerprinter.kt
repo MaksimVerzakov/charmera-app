@@ -9,6 +9,7 @@ import com.charmera.core.avi.RandomAccessByteSource
  * - Re-connecting the same card produces identical hashes -> 0 duplicates.
  * - Formatting the card and shooting a new `DCIM/PICT0000.jpg` produces a brand-new hash -> imported cleanly.
  * - Even 200 MB AVI files fingerprint in milliseconds without reading the full video into RAM.
+ * - A source that ends before its declared size throws instead of hashing bytes that were never read.
  */
 object ContentFingerprinter {
   private const val EDGE_SAMPLE_BYTES = 64 * 1024 // 64 KB head + 64 KB tail
@@ -37,7 +38,7 @@ object ContentFingerprinter {
     var total = 0
     while (total < len) {
       val n = source.readAt(offset + total.toLong(), dst, dstOff + total, len - total)
-      if (n <= 0) break
+      check(n > 0) { "Camera file ended after ${offset + total} of ${source.sizeBytes} bytes." }
       total += n
     }
   }

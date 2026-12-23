@@ -1,8 +1,10 @@
 package com.charmera.core.fat32
 
+import com.charmera.core.sync.ContentFingerprinter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.datetime.TimeZone
@@ -28,9 +30,11 @@ class Fat32FileSystemTest {
     override val blockSizeBytes: Int = 512,
   ) : WritableBlockDevice {
     var flushedCount: Int = 0
+    var emptyReadLba: Long? = null
     override val blockCount: Long = (image.size / blockSizeBytes).toLong()
 
     override fun readBlocks(startLba: Long, blockCount: Int, dest: ByteArray, destOffset: Int): Int {
+      if (startLba == emptyReadLba) return 0
       val byteOffset = (startLba * blockSizeBytes).toInt()
       val len = blockCount * blockSizeBytes
       image.copyInto(dest, destinationOffset = destOffset, startIndex = byteOffset, endIndex = byteOffset + len)
@@ -158,6 +162,75 @@ class Fat32FileSystemTest {
   }
 
   @Test
+  fun deleteLeavesTheCardUntouchedWhenADirectoryReadComesBackEmpty() {
+    val dev = InMemoryWritableBlockDevice(buildSyntheticCharmeraFat32Image(ByteArray(1200) { 1 }, ByteArray(700) { 2 }))
+    val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(dev)).fileSystem
+    val photo = fs.scanCameraMedia(TimeZone.UTC).first { it.displayName == "PICT0000.jpg" }
+    val before = dev.image.copyOf()
+
+    dev.emptyReadLba = photo.dirEntrySlots.single().lba
+    assertIs<Fat32DeleteResult.Failed>(fs.deleteFile(photo))
+
+    assertContentEquals(before, dev.image)
+  }
+
+  @Test
+  fun deleteRefusesASlotThatNowBelongsToAnotherFile() {
+    // Same slot, but a different name, first cluster (offset 26), or size (offset 28) than at scan time.
+    val changes = listOf<(ByteArray, Int) -> Unit>(
+      { img, slot -> "PICT0099".encodeToByteArray().copyInto(img, slot) },
+      { img, slot -> writeU16Le(img, slot + 26, 7) },
+      { img, slot -> writeU32Le(img, slot + 28, 999L) },
+      { img, slot -> img[slot] = 0xE5.toByte() },
+    )
+    for ((index, change) in changes.withIndex()) {
+      val dev = InMemoryWritableBlockDevice(buildSyntheticCharmeraFat32Image(ByteArray(1200) { 1 }, ByteArray(700) { 2 }))
+      val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(dev)).fileSystem
+      val photo = fs.scanCameraMedia(TimeZone.UTC).first { it.displayName == "PICT0000.jpg" }
+      val slot = photo.dirEntrySlots.single()
+      change(dev.image, slot.lba.toInt() * 512 + slot.byteOffset)
+      val before = dev.image.copyOf()
+
+      assertIs<Fat32DeleteResult.Failed>(fs.deleteFile(photo), "change #$index")
+      assertContentEquals(before, dev.image, "change #$index")
+    }
+  }
+
+  @Test
+  fun deletesAFileWithALongNameButNotAfterItsLongNameChanges() {
+    fun imageWithLongName(): ByteArray {
+      val img = buildSyntheticCharmeraFat32Image(ByteArray(1200) { 1 }, ByteArray(700) { 2 })
+      val dcim = DCIM_LBA * 512
+      img.copyInto(img, dcim + 32, dcim, dcim + 64) // make room for the long-name slot
+      writeLongNameSlot(img, dcim, "Beach.jpg")
+      return img
+    }
+
+    val changed = InMemoryWritableBlockDevice(imageWithLongName())
+    val changedFs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(changed)).fileSystem
+    val scanned = changedFs.scanCameraMedia(TimeZone.UTC).first { it.displayName == "Beach.jpg" }
+    writeLongNameSlot(changed.image, DCIM_LBA * 512, "Beech.jpg")
+    assertIs<Fat32DeleteResult.Failed>(changedFs.deleteFile(scanned))
+
+    val dev = InMemoryWritableBlockDevice(imageWithLongName())
+    val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(dev)).fileSystem
+    val photo = fs.scanCameraMedia(TimeZone.UTC).first { it.displayName == "Beach.jpg" }
+    assertIs<Fat32DeleteResult.Deleted>(fs.deleteFile(photo))
+    assertEquals(listOf("MOVI0004.avi"), fs.scanCameraMedia(TimeZone.UTC).map { it.displayName })
+  }
+
+  @Test
+  fun fileWithABrokenClusterChainReadsShortAndCannotBeFingerprinted() {
+    val img = buildSyntheticCharmeraFat32Image(ByteArray(1200) { 1 }, ByteArray(700) { 2 })
+    writeU32Le(img, 4 * 512 + 4 * 4, 0x0FFFFFFFL) // the photo's chain ends after its first cluster
+    val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(img))).fileSystem
+    val source = fs.openFile(fs.scanCameraMedia(TimeZone.UTC).first { it.displayName == "PICT0000.jpg" })
+
+    assertEquals(512, source.readAt(0L, ByteArray(1200), 0, 1200))
+    assertFailsWith<IllegalStateException> { ContentFingerprinter.fingerprint(source) }
+  }
+
+  @Test
   fun rejectsCorruptBootSignatureCleanly() {
     val blank = ByteArray(512 * 16)
     val result = Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(blank))
@@ -281,6 +354,17 @@ class Fat32FileSystemTest {
     return img
   }
 
+  private fun writeLongNameSlot(img: ByteArray, offset: Int, name: String) {
+    require(name.length <= 13)
+    img.fill(0, offset, offset + 32)
+    img[offset] = 0x41 // last (and only) long-name part, sequence 1
+    img[offset + 11] = 0x0F
+    val charOffsets = (0 until 5).map { 1 + it * 2 } + (0 until 6).map { 14 + it * 2 } + (0 until 2).map { 28 + it * 2 }
+    charOffsets.forEachIndexed { i, at ->
+      writeU16Le(img, offset + at, if (i < name.length) name[i].code else if (i == name.length) 0 else 0xFFFF)
+    }
+  }
+
   private fun writeShortDirEntry(
     img: ByteArray,
     offset: Int,
@@ -327,4 +411,9 @@ class Fat32FileSystemTest {
       ((buf[offset + 1].toLong() and 0xFFL) shl 8) or
       ((buf[offset + 2].toLong() and 0xFFL) shl 16) or
       ((buf[offset + 3].toLong() and 0xFFL) shl 24)
+
+  private companion object {
+    // Data area starts at LBA 6 (cluster 2) in the single-FAT image; DCIM is cluster 3.
+    const val DCIM_LBA = 7
+  }
 }

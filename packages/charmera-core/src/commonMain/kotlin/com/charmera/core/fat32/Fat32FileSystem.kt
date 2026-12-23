@@ -175,18 +175,25 @@ class Fat32FileSystem private constructor(
         LongArray(0)
       }
 
-      // Step 1: Unlink directory entries FIRST (crash-safe: never leave live dir pointing to freed clusters)
+      // Read every directory sector involved, and confirm it still describes this file, before any write.
       val slotsByLba = entry.dirEntrySlots.groupBy { it.lba }
-      for ((lba, slots) in slotsByLba) {
+      val sectorsByLba = slotsByLba.mapValues { (lba, slots) ->
         require(lba >= dataStartLba) { "Refusing to modify non-data sector LBA $lba" }
-        val sector = ByteArray(bytesPerSector)
-        writable.readBlocks(lba, 1, sector, 0)
         for (slot in slots) {
           require(slot.byteOffset >= 0 && slot.byteOffset + 32 <= bytesPerSector && slot.byteOffset % 32 == 0) {
             "Invalid FAT32 directory slot offset ${slot.byteOffset}"
           }
-          sector[slot.byteOffset] = 0xE5.toByte()
         }
+        ByteArray(bytesPerSector).also { writable.readBlocksFully(lba, 1, it, 0) }
+      }
+      if (!slotsStillDescribe(entry, sectorsByLba)) {
+        return Fat32DeleteResult.Failed("'${entry.displayName}' changed on the camera since it was scanned.")
+      }
+
+      // Step 1: Unlink directory entries FIRST (crash-safe: never leave live dir pointing to freed clusters)
+      for ((lba, slots) in slotsByLba) {
+        val sector = sectorsByLba.getValue(lba)
+        for (slot in slots) sector[slot.byteOffset] = 0xE5.toByte()
         writable.writeBlocks(lba, 1, sector, 0)
       }
 
@@ -230,6 +237,32 @@ class Fat32FileSystem private constructor(
     }
   }
 
+  /** True when the entry's directory slots still hold the same name, first cluster, and size. */
+  private fun slotsStillDescribe(
+    entry: Fat32FileEntry,
+    sectorsByLba: Map<Long, ByteArray>,
+  ): Boolean {
+    // Slots are recorded in disk order: any long-name parts first, the 8.3 entry last.
+    val shortSlot = entry.dirEntrySlots.last()
+    val shortSector = sectorsByLba.getValue(shortSlot.lba)
+    val shortBase = shortSlot.byteOffset
+    if ((shortSector[shortBase].toInt() and 0xFF) in intArrayOf(0x00, 0xE5)) return false
+    val attr = shortSector[shortBase + 11].toInt() and 0xFF
+    if ((attr and (ATTR_VOLUME_ID or ATTR_DIRECTORY)) != 0) return false
+    if (readFirstCluster(shortSector, shortBase) != entry.firstCluster) return false
+    if (readU32Le(shortSector, shortBase + 28) != entry.sizeBytes) return false
+
+    val longNameParts = entry.dirEntrySlots.dropLast(1).map { slot ->
+      val sector = sectorsByLba.getValue(slot.lba)
+      val firstByte = sector[slot.byteOffset].toInt() and 0xFF
+      val slotAttr = sector[slot.byteOffset + 11].toInt() and 0xFF
+      if (firstByte == 0xE5 || slotAttr != ATTR_LONG_NAME) return false
+      (firstByte and 0x1F) to extractLfnSegment(sector, slot.byteOffset)
+    }
+    val name = assembleLongName(longNameParts).ifBlank { parseShortName(shortSector, shortBase) }
+    return name == entry.displayName
+  }
+
   /**
    * Computes total, used, and free bytes on this FAT32 volume. Reads the O(1) FSInfo free-cluster
    * hint when valid, and falls back to a bounded chunked FAT1 scan when FSInfo is unset (`0xFFFFFFFF`).
@@ -262,7 +295,7 @@ class Fat32FileSystem private constructor(
     if (fsInfoLba <= 0L) return null
     return runCatching {
       val sector = ByteArray(bytesPerSector)
-      device.readBlocks(fsInfoLba, 1, sector, 0)
+      device.readBlocksFully(fsInfoLba, 1, sector, 0)
       val leadSig = readU32Le(sector, 0)
       val structSig = readU32Le(sector, 484)
       val trailSig = readU32Le(sector, 508)
@@ -291,7 +324,7 @@ class Fat32FileSystem private constructor(
       var sectorOffset = 0L
       while (sectorOffset < sectorsNeeded && clusterIndex < endCluster) {
         val count = (sectorsNeeded - sectorOffset).coerceAtMost(chunkSectors.toLong()).toInt()
-        device.readBlocks(fatStartLba + sectorOffset, count, buf, 0)
+        device.readBlocksFully(fatStartLba + sectorOffset, count, buf, 0)
         val totalBytesRead = count * bytesPerSector
         var pos = 0
         while (pos + 4 <= totalBytesRead && clusterIndex < endCluster) {
@@ -322,7 +355,7 @@ class Fat32FileSystem private constructor(
 
     runCatching {
       val sector = ByteArray(bytesPerSector)
-      writable.readBlocks(fsInfoLba, 1, sector, 0)
+      writable.readBlocksFully(fsInfoLba, 1, sector, 0)
       val leadSig = readU32Le(sector, 0)
       val structSig = readU32Le(sector, 484)
       val trailSig = readU32Le(sector, 508)
@@ -339,7 +372,7 @@ class Fat32FileSystem private constructor(
 
   internal fun readCluster(cluster: Long, dest: ByteArray) {
     val lba = clusterToLba(cluster)
-    device.readBlocks(lba, sectorsPerCluster, dest, 0)
+    device.readBlocksFully(lba, sectorsPerCluster, dest, 0)
   }
 
   internal val clusterSizeBytes: Int
@@ -370,7 +403,7 @@ class Fat32FileSystem private constructor(
   private fun readFatSectorCached(sectorLba: Long): ByteArray {
     fatSectorCache[sectorLba]?.let { return it }
     val buf = ByteArray(bytesPerSector)
-    device.readBlocks(sectorLba, 1, buf, 0)
+    device.readBlocksFully(sectorLba, 1, buf, 0)
     if (fatSectorCache.size >= FAT_CACHE_CAPACITY) {
       val oldestKey = fatSectorCache.keys.firstOrNull()
       if (oldestKey != null) fatSectorCache.remove(oldestKey)
@@ -493,10 +526,7 @@ class Fat32FileSystem private constructor(
           add(currentSlot)
         }
         val fullName = if (pendingLfnParts.isNotEmpty()) {
-          val assembled = pendingLfnParts
-            .sortedBy { it.first }
-            .joinToString("") { it.second }
-            .trimEnd('\u0000', ' ')
+          val assembled = assembleLongName(pendingLfnParts)
           pendingLfnParts.clear()
           pendingLfnSlots.clear()
           assembled.ifBlank { shortName }
@@ -507,9 +537,7 @@ class Fat32FileSystem private constructor(
 
         val isDir = (attr and ATTR_DIRECTORY) != 0
         if (fullName != "." && fullName != ".." && CameraPathPolicy.isSafeName(fullName)) {
-          val highCluster = readU16Le(clusterBuf, offset + 20).toLong()
-          val lowCluster = readU16Le(clusterBuf, offset + 26).toLong()
-          val firstCluster = (highCluster shl 16) or lowCluster
+          val firstCluster = readFirstCluster(clusterBuf, offset)
           val sizeBytes = readU32Le(clusterBuf, offset + 28)
 
           val wrtTime = readU16Le(clusterBuf, offset + 22)
@@ -558,7 +586,7 @@ class Fat32FileSystem private constructor(
       }
 
       val sector0 = ByteArray(device.blockSizeBytes)
-      runCatching { device.readBlocks(0L, 1, sector0, 0) }
+      runCatching { device.readBlocksFully(0L, 1, sector0, 0) }
         .onFailure { return Fat32MountResult.Failure("Failed reading block 0 from USB camera: ${it.message}") }
 
       // Check 0x55 0xAA boot signature
@@ -570,7 +598,7 @@ class Fat32FileSystem private constructor(
       val mbrPartitionLba = findFat32PartitionLba(sector0, device.blockCount)
       if (mbrPartitionLba != null && mbrPartitionLba > 0L) {
         val vbr = ByteArray(device.blockSizeBytes)
-        runCatching { device.readBlocks(mbrPartitionLba, 1, vbr, 0) }
+        runCatching { device.readBlocksFully(mbrPartitionLba, 1, vbr, 0) }
           .onFailure { return Fat32MountResult.Failure("Failed reading FAT32 partition at LBA $mbrPartitionLba.") }
         val mounted = parseFat32Vbr(device, mbrPartitionLba, vbr)
         if (mounted is Fat32MountResult.Success) return mounted
@@ -686,6 +714,12 @@ class Fat32FileSystem private constructor(
       }
       return chars.toString()
     }
+
+    private fun assembleLongName(parts: List<Pair<Int, String>>): String =
+      parts.sortedBy { it.first }.joinToString("") { it.second }.trimEnd('\u0000', ' ')
+
+    private fun readFirstCluster(buf: ByteArray, offset: Int): Long =
+      (readU16Le(buf, offset + 20).toLong() shl 16) or readU16Le(buf, offset + 26).toLong()
 
     private fun parseShortName(buf: ByteArray, offset: Int): String {
       val ntFlags = buf[offset + 12].toInt() and 0xFF

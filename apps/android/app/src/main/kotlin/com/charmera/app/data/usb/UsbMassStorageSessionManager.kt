@@ -187,11 +187,9 @@ class UsbMassStorageSessionManager private constructor(
 
       for (item in session.items) {
         val entry = session.entriesByPath[item.relativePath] ?: continue
-        val fp = synchronized(session.fileSystem) {
-          val src = session.fileSystem.openFile(entry)
-          ContentFingerprinter.fingerprint(src)
-        }
-        if (fp in syncedFingerprints) {
+        // A file that cannot be read in full is never proven synced, so default cleanup keeps it.
+        val fp = fingerprintOrNull(session, entry)
+        if (fp != null && fp in syncedFingerprints) {
           syncedItems += item
           reclaimableBytes += item.sizeBytes
         } else {
@@ -290,9 +288,7 @@ class UsbMassStorageSessionManager private constructor(
       val fingerprinted = ArrayList<FingerprintedCameraItem>(session.items.size)
       for (item in session.items) {
         val entry = session.entriesByPath[item.relativePath] ?: continue
-        val fp = synchronized(session.fileSystem) {
-          ContentFingerprinter.fingerprint(session.fileSystem.openFile(entry))
-        }
+        val fp = fingerprintOrNull(session, entry) ?: continue
         fingerprinted += FingerprintedCameraItem(item = item, fingerprint = fp)
       }
 
@@ -342,6 +338,12 @@ class UsbMassStorageSessionManager private constructor(
       )
     }
   }
+
+  private fun fingerprintOrNull(session: ActiveSession, entry: Fat32FileEntry): String? = runCatching {
+    synchronized(session.fileSystem) {
+      ContentFingerprinter.fingerprint(session.fileSystem.openFile(entry))
+    }
+  }.getOrNull()
 
   fun disconnect() {
     val old = synchronized(sessionLock) {

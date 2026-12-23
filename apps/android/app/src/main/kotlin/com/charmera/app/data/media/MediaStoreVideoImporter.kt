@@ -140,7 +140,7 @@ class MediaStoreVideoImporter(
         put(MediaStore.Video.Media.DATE_TAKEN, shotEpochMs)
         put(MediaStore.Video.Media.DATE_MODIFIED, shotEpochSec)
       }
-      resolver.update(insertedUri, commitValues, null, null)
+      resolver.commitVerified(insertedUri, expectedBytes = tempMp4.length(), commitValues)
 
       VideoImportResult.Saved(
         savedUri = insertedUri.toString(),
@@ -185,6 +185,7 @@ class MediaStoreVideoImporter(
       finalFile.setLastModified(shotEpochMs)
       MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), arrayOf("video/mp4"), null)
 
+      check(finalFile.length() == tempMp4.length()) { "Saved copy of '$displayName' is incomplete." }
       VideoImportResult.Saved(
         savedUri = Uri.fromFile(finalFile).toString(),
         outputFileName = displayName,
