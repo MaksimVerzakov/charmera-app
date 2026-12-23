@@ -26,7 +26,10 @@ All USB descriptors, directory layouts, JPEG EXIF defects, and AVI stream struct
 | Product / Serial String | `eEGENARPLUL-SSMC` | UTF-16 byte-swapped `"GENERALPLUS-MSDC"` |
 | Link Speed / Power | USB 2.0 High Speed (`480 Mb/s`), `100 mA` | |
 
-Android `res/xml/usb_device_filter.xml` matches exact `vendor-id="6975" product-id="33537"` (with optional Mass Storage class fallback when a user plugs in a microSD card reader).
+**Detection:** the app accepts a USB device only if both IDs match (`CharmeraUsb.kt` and `res/xml/usb_device_filter.xml`). USB sticks, card readers and other cameras are ignored.
+
+- The IDs belong to the chip maker, not to Kodak. Another camera with the same Generalplus chip could report the same pair, and nothing in the USB descriptors would tell it apart.
+- They were read from one 1987 edition camera. Check the Millennium edition before the first public release.
 
 ---
 

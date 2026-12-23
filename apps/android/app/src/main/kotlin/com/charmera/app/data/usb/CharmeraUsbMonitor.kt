@@ -9,9 +9,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.charmera.core.usb.CharmeraUsbClassifier
-import com.charmera.core.usb.UsbDeviceDescriptor
-import com.charmera.core.usb.UsbDeviceMatch
+import com.charmera.core.usb.CharmeraUsb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,15 +18,12 @@ sealed interface UsbConnectionState {
   data object Disconnected : UsbConnectionState
   data class Attached(
     val device: UsbDevice,
-    val match: UsbDeviceMatch,
-    val vidPidLabel: String,
-    val productName: String?,
     val hasPermission: Boolean,
   ) : UsbConnectionState
 }
 
 /**
- * Monitors attached USB OTG hardware for Kodak Charmera (0x1b3f:0x8301) or USB Mass Storage readers,
+ * Watches for a Kodak Charmera (0x1b3f:0x8301), ignores every other USB device,
  * and handles Android USB Host runtime permission requests without needing a folder picker.
  */
 class CharmeraUsbMonitor(
@@ -95,38 +90,16 @@ class CharmeraUsbMonitor(
   fun refresh() {
     val manager = usbManager
     val devices = manager?.deviceList?.values.orEmpty()
-    val classified = devices.map { device -> device to CharmeraUsbClassifier.classify(device.toDescriptor()) }
-    val best = classified.firstOrNull { it.second == UsbDeviceMatch.KodakCharmera }
-      ?: classified.firstOrNull { it.second == UsbDeviceMatch.MassStorageReader }
+    val camera = devices.firstOrNull { CharmeraUsb.isCharmera(it.vendorId, it.productId) }
 
-    _state.value = if (best != null) {
-      val (device, match) = best
+    _state.value = if (camera != null) {
       UsbConnectionState.Attached(
-        device = device,
-        match = match,
-        vidPidLabel = CharmeraUsbClassifier.formatVidPid(device.vendorId, device.productId),
-        productName = device.productName,
-        hasPermission = manager?.hasPermission(device) == true,
+        device = camera,
+        hasPermission = manager?.hasPermission(camera) == true,
       )
     } else {
       UsbConnectionState.Disconnected
     }
-  }
-
-  private fun UsbDevice.toDescriptor(): UsbDeviceDescriptor {
-    val classes = buildList {
-      add(deviceClass)
-      for (i in 0 until interfaceCount) {
-        add(getInterface(i).interfaceClass)
-      }
-    }
-    return UsbDeviceDescriptor(
-      vendorId = vendorId,
-      productId = productId,
-      deviceName = deviceName,
-      productName = productName,
-      interfaceClasses = classes,
-    )
   }
 
   companion object {

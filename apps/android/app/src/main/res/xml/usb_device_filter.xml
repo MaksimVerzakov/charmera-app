@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Verified physical Kodak Charmera USB Mass Storage (VID 0x1b3f = 6975, PID 0x8301 = 33537) -->
+    <!-- Only the Kodak Charmera (VID 0x1b3f = 6975, PID 0x8301 = 33537). Matches CharmeraUsb.kt. -->
     <usb-device vendor-id="6975" product-id="33537" />
-
-    <!-- Fallback: USB Mass Storage Bulk-Only Transport (class 0x08, subclass 0x06 SCSI, protocol 0x50 BOT) for microSD readers -->
-    <usb-device class="8" subclass="6" protocol="80" />
 </resources>
