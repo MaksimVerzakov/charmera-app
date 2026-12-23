@@ -1,13 +1,7 @@
 package com.charmera.app.ui.settings
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +19,6 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.UsbOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,11 +30,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import com.charmera.app.R
+import com.charmera.app.ui.components.Charmera3dTurntablePicker
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraCard
 import com.charmera.app.ui.components.CharmeraPillButton
@@ -50,21 +39,19 @@ import com.charmera.app.ui.gallery.CameraCleanupUiState
 import com.charmera.app.ui.gallery.formatCleanupBytes
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
-import com.charmera.app.ui.theme.CharmeraBorders
-import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 
 /**
  * Minimal Settings sheet opened from the top-right Charmera icon in the header.
- * Uses standard Material 3 TopAppBar, OutlinedCard (via CharmeraCard), FilterChip,
+ * Uses standard Material 3 TopAppBar, OutlinedCard (via CharmeraCard),
  * LinearProgressIndicator, and AlertDialog styled with Kodak Charmera tokens:
- * 1. Select your Charmera (Blind-Box colorway)
+ * 1. Select your Charmera (interactive 3D turntable render + bottom visual previews)
  * 2. Sync status
  * 3. Clean up Charmera button (safely deletes ONLY already-synced files after confirmation)
  * 4. App version footer
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharmeraSettingsSheet(
   selectedEdition: BlindBoxEdition,
@@ -126,93 +113,25 @@ fun CharmeraSettingsSheet(
           .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
       ) {
-        // 1. Select your Charmera
+        // 1. Select your Charmera (3D turntable stage + bottom visual previews)
         CharmeraCard {
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(CharmeraSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
+              .padding(vertical = CharmeraSpacing.Xl),
+            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
-            ) {
-              // Colored colorway ring framing a crisp white canvas so the camera icon stays high-contrast on all 7 editions
-              Box(
-                modifier = Modifier
-                  .size(CharmeraSpacing.Xxl + CharmeraSpacing.Lg)
-                  .clip(CharmeraShapes.Full)
-                  .background(selectedEdition.headerBg)
-                  .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Full)
-                  .padding(CharmeraSpacing.Xs),
-                contentAlignment = Alignment.Center,
-              ) {
-                Box(
-                  modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CharmeraShapes.Full)
-                    .background(colors.surfaceCanvas),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                  )
-                }
-              }
-              Text(
-                text = "Select your Charmera",
-                style = CharmeraTheme.type.title,
-                color = colors.inkPrimary,
-                modifier = Modifier.weight(1f),
-              )
-            }
+            Text(
+              text = "Select your Charmera",
+              style = CharmeraTheme.type.title,
+              color = colors.inkPrimary,
+              modifier = Modifier.padding(horizontal = CharmeraSpacing.Xl),
+            )
 
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-              verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-            ) {
-              BlindBoxEdition.entries.forEach { edition ->
-                val isSelected = edition == selectedEdition
-                FilterChip(
-                  selected = isSelected,
-                  onClick = { onSelectEdition(edition) },
-                  shape = CharmeraShapes.Pill,
-                  label = {
-                    Text(
-                      text = edition.displayName,
-                      style = CharmeraTheme.type.label,
-                    )
-                  },
-                  leadingIcon = {
-                    Box(
-                      modifier = Modifier
-                        .size(CharmeraSpacing.Md)
-                        .clip(CharmeraShapes.Full)
-                        .background(edition.headerBg)
-                        .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Full),
-                    )
-                  },
-                  colors = FilterChipDefaults.filterChipColors(
-                    containerColor = colors.surfaceCanvas,
-                    labelColor = colors.inkPrimary,
-                    selectedContainerColor = colors.inkPrimary,
-                    selectedLabelColor = colors.inkInverse,
-                  ),
-                  border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isSelected,
-                    borderColor = colors.borderHairline,
-                    selectedBorderColor = colors.inkPrimary,
-                    borderWidth = CharmeraBorders.Hairline,
-                    selectedBorderWidth = CharmeraBorders.Emphasis,
-                  ),
-                )
-              }
-            }
+            Charmera3dTurntablePicker(
+              selectedEdition = selectedEdition,
+              onSelectEdition = onSelectEdition,
+            )
           }
         }
 
