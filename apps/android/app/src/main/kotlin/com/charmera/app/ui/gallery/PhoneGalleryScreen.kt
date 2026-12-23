@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +69,7 @@ import com.charmera.app.ui.components.CharmeraCard
 import com.charmera.app.ui.components.CharmeraConnectionCard
 import com.charmera.app.ui.components.CharmeraEditionCard
 import com.charmera.app.ui.components.CharmeraEmptyState
+import com.charmera.app.ui.components.CharmeraWavyProgress
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
@@ -126,7 +126,7 @@ fun PhoneGalleryScreen(
         statusText = if (uiState.isMountingCamera) {
           "Connecting to Charmera..."
         } else {
-          syncState.progressText ?: "Syncing from Charmera..."
+          syncState.progressText ?: "Syncing..."
         },
         progressFraction = if (uiState.isMountingCamera) null else syncState.progressFraction,
         canCancel = syncState.isRunning,
@@ -404,7 +404,7 @@ private fun ActiveSyncTopBanner(
       ) {
         Text(
           text = statusText,
-          style = CharmeraTheme.type.monoMeta,
+          style = CharmeraTheme.type.title,
           color = colors.inkPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -420,20 +420,7 @@ private fun ActiveSyncTopBanner(
           }
         }
       }
-      if (progressFraction != null) {
-        LinearProgressIndicator(
-          progress = { progressFraction.coerceIn(0f, 1f) },
-          modifier = Modifier.fillMaxWidth(),
-          color = colors.accent,
-          trackColor = colors.borderHairline,
-        )
-      } else {
-        LinearProgressIndicator(
-          modifier = Modifier.fillMaxWidth(),
-          color = colors.accent,
-          trackColor = colors.borderHairline,
-        )
-      }
+      CharmeraWavyProgress(fraction = progressFraction)
     }
   }
 }

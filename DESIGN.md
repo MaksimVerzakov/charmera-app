@@ -116,6 +116,7 @@ Every Charmera edition drives the full app palette (top bar, tinted canvas, card
 | `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of 7 visual camera preview thumbnails (no variant text labels, TalkBack accessible) |
 | `CharmeraEditionCard` | `Select your Charmera` card with the `Charmera3dTurntablePicker`, shared by Settings and the empty gallery |
 | `CharmeraConnectionCard` | Connect, storage, sync progress and sync actions in one card, shared by Settings and the empty gallery (`Clean up space` only in Settings) |
+| `CharmeraWavyProgress` | Material 3 wavy progress bar for running work (sync, clean up). Storage stays a flat bar |
 | `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
 | `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
 | `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
@@ -148,7 +149,7 @@ Every visible string, subtitle, badge, and banner competes with the user's photo
 | **Post-delete feedback** | Remove the item immediately from the grid/viewer (no banner) | Showing a persistent dismissible banner `"Deleted from phone · Queued to delete..."` |
 | **Settings card** | `"Remove synced files from Charmera."` | `"Delete photos and videos from your Charmera that are already synced to this phone."` |
 | **Viewer header** | Centered two-row date & time (`Tue, 22 Dec 2026` / `12:35`) | Adding raw camera filenames (`PICT0003.jpg`), item counters, or format tags |
-| **Sync progress** | `"Preparing sync..."`, `"Scanning Charmera..."` | `"Preparing one-way sync..."`, `"Scanning Charmera read-only..."` |
+| **Sync progress** | `"Checking for new shots..."`, `"Importing 3 of 8"` | `"Fingerprinting 3/8"`, `"Transcoding 3/8 · PICT0003.avi (40%)"` |
 
 ---
 

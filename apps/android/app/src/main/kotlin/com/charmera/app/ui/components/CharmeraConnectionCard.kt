@@ -77,6 +77,7 @@ fun CharmeraConnectionCard(
           verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
         ) {
           val headline = when {
+            syncState.isRunning -> syncState.progressText ?: "Syncing..."
             isDisconnected -> "Connect Charmera"
             cameraStorageStats != null -> {
               "${cameraStorageStats.usedPercent}% of ${formatStorageCapacity(cameraStorageStats.totalBytes)} used"
@@ -89,56 +90,13 @@ fun CharmeraConnectionCard(
             color = colors.inkPrimary,
           )
 
-          // Slim rounded storage or active operation progress bar
+          // A moving wave means work in progress, a flat bar shows storage
           when {
-            syncState.isRunning -> {
-              if (syncState.progressFraction != null) {
-                LinearProgressIndicator(
-                  progress = { syncState.progressFraction.coerceIn(0f, 1f) },
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(CharmeraSpacing.Sm),
-                  color = colors.accent,
-                  trackColor = colors.borderHairline,
-                  strokeCap = StrokeCap.Round,
-                )
-              } else {
-                LinearProgressIndicator(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(CharmeraSpacing.Sm),
-                  color = colors.accent,
-                  trackColor = colors.borderHairline,
-                  strokeCap = StrokeCap.Round,
-                )
-              }
-            }
-            cleanupState is CameraCleanupUiState.Scanning -> {
-              LinearProgressIndicator(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(CharmeraSpacing.Sm),
-                color = colors.accent,
-                trackColor = colors.borderHairline,
-                strokeCap = StrokeCap.Round,
-              )
-            }
-            cleanupState is CameraCleanupUiState.Cleaning -> {
-              val frac = if (cleanupState.total > 0) {
-                (cleanupState.done.toFloat() / cleanupState.total.toFloat()).coerceIn(0f, 1f)
-              } else {
-                0f
-              }
-              LinearProgressIndicator(
-                progress = { frac },
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(CharmeraSpacing.Sm),
-                color = colors.accent,
-                trackColor = colors.borderHairline,
-                strokeCap = StrokeCap.Round,
-              )
-            }
+            syncState.isRunning -> CharmeraWavyProgress(fraction = syncState.progressFraction)
+            cleanupState is CameraCleanupUiState.Scanning -> CharmeraWavyProgress(fraction = null)
+            cleanupState is CameraCleanupUiState.Cleaning -> CharmeraWavyProgress(
+              fraction = if (cleanupState.total > 0) cleanupState.done.toFloat() / cleanupState.total else 0f,
+            )
             isDeviceConnected && cameraStorageStats != null -> {
               LinearProgressIndicator(
                 progress = { cameraStorageStats.usedFraction },
@@ -154,7 +112,7 @@ fun CharmeraConnectionCard(
           }
 
           val subtitle = when {
-            syncState.isRunning -> syncState.progressText ?: "Syncing..."
+            syncState.isRunning -> null
             cleanupState is CameraCleanupUiState.Scanning -> "Checking files on Charmera..."
             cleanupState is CameraCleanupUiState.Cleaning -> {
               "Cleaning ${cleanupState.done + 1}/${cleanupState.total} · ${cleanupState.currentFileName}"

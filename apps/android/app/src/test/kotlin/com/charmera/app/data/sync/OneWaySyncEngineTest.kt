@@ -78,6 +78,16 @@ class OneWaySyncEngineTest {
   }
 
   @Test
+  fun progressFillsOnceWithoutFileNames() = runTest {
+    val updates = mutableListOf<SyncRunProgress>()
+    engine.syncItemsOneWay(listOf(photo("PICT0000.jpg"), photo("PICT0001.jpg"))) { updates += it }
+
+    assertEquals(listOf("Checking for new shots...", "Importing 1 of 2", "Importing 2 of 2"), updates.map { it.label })
+    assertEquals(listOf(null, 0f, 0.5f), updates.map { it.fraction })
+    assertEquals(0.75f, SyncRunProgress(SyncPhase.Importing, completed = 1, total = 2, itemPercent = 50).fraction)
+  }
+
+  @Test
   fun aFailedFileIsTriedAgainOnTheNextSync() = runTest {
     photoResults["PICT0000.jpg"] = { PhotoImportResult.Failed("Unplugged") }
     engine.syncItemsOneWay(listOf(photo("PICT0000.jpg")))
