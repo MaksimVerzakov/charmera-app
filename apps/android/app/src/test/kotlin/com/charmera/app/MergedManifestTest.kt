@@ -22,7 +22,6 @@ class MergedManifestTest {
 
     assertEquals(
       setOf(
-        "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         // WorkManager: keeps the phone awake during a sync and restores unfinished work after a restart.

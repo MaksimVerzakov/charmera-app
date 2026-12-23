@@ -1,0 +1,73 @@
+package com.charmera.app.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.charmera.app.data.media.PhoneMediaItem
+import com.charmera.app.ui.gallery.PhoneGalleryUiState
+import com.charmera.app.ui.sync.SyncUiState
+import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.core.model.MediaType
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w390dp-h844dp")
+class EmptyGalleryTest {
+
+  @get:Rule
+  val compose = createComposeRule()
+
+  private val photo = PhoneMediaItem("img:1", 1L, "", "PICT0001.jpg", MediaType.Photo, 420_000, 1797970000000L)
+  private var pickedEdition: BlindBoxEdition? = null
+
+  private fun show(gallery: PhoneGalleryUiState, sync: SyncUiState = SyncUiState()) {
+    compose.setContent {
+      // Preview mode shows a still picture in place of the OpenGL camera
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        CharmeraAppShell(galleryState = gallery, syncState = sync, onSelectEdition = { pickedEdition = it })
+      }
+    }
+  }
+
+  @Test
+  fun emptyGalleryOffersCameraPickerAndConnectWithoutModeSwitch() {
+    show(PhoneGalleryUiState(isLoadingGallery = false))
+
+    compose.onNodeWithText("Select your Charmera").assertIsDisplayed()
+    compose.onNodeWithText("Connect Charmera").assertIsDisplayed()
+    compose.onNodeWithContentDescription("Videos").assertDoesNotExist()
+
+    val other = BlindBoxEdition.entries[1]
+    compose.onNodeWithContentDescription(other.displayName).performClick()
+    assertEquals(other, pickedEdition)
+  }
+
+  @Test
+  fun emptyGalleryShowsSyncProgressOnce() {
+    show(
+      PhoneGalleryUiState(isLoadingGallery = false, isCameraMounted = true),
+      SyncUiState(isRunning = true, progressText = "Importing 1/8", progressFraction = 0.1f),
+    )
+
+    compose.onNodeWithText("Importing 1/8").assertIsDisplayed()
+    compose.onNodeWithText("Cancel sync").assertIsDisplayed()
+  }
+
+  @Test
+  fun modeSwitchStaysWhenOnlyVideosAreMissing() {
+    show(PhoneGalleryUiState(isLoadingGallery = false, allMedia = listOf(photo)))
+
+    compose.onNodeWithContentDescription("Videos").performClick()
+    compose.onNodeWithText("No videos yet").assertIsDisplayed()
+    compose.onNodeWithText("Select your Charmera").assertDoesNotExist()
+  }
+}

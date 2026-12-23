@@ -145,6 +145,7 @@ dependencies {
   // Unit tests
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.kotlinx.serialization.json)
 

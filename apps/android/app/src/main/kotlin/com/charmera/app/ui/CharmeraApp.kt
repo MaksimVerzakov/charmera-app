@@ -1,6 +1,5 @@
 package com.charmera.app.ui
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -66,14 +65,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
 import com.charmera.app.data.sync.CameraCleanupPlan
-import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraDeviceIcon
@@ -124,10 +121,6 @@ fun CharmeraApp(
     mutableStateOf<PendingSystemDelete?>(null)
   }
 
-  val notificationPermissionLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.RequestPermission(),
-  ) {}
-
   val deleteRequestLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartIntentSenderForResult(),
   ) { result ->
@@ -149,15 +142,6 @@ fun CharmeraApp(
       if (viewerItem != null && viewerItem?.id in targetIds) {
         viewerItem = nextViewerItem
       }
-    }
-  }
-
-  LaunchedEffect(Unit) {
-    if (
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) {
-      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
   }
 
@@ -271,6 +255,12 @@ fun CharmeraAppShell(
   var showSettings by rememberSaveable { mutableStateOf(initialShowSettings) }
   var previewEdition by rememberSaveable { mutableStateOf(BlindBoxEdition.FLING_1987) }
   val activeEdition = selectedEdition ?: previewEdition
+  val selectEdition: (BlindBoxEdition) -> Unit = { edition ->
+    previewEdition = edition
+    onSelectEdition?.invoke(edition)
+  }
+  // With nothing in the gallery there is nothing to switch between
+  val showBottomBar = !galleryState.isSelectionMode && galleryState.allMedia.isNotEmpty()
   val snackbarHostState = remember { SnackbarHostState() }
   val topAppBarState = rememberTopAppBarState()
   val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topAppBarState)
@@ -327,10 +317,10 @@ fun CharmeraAppShell(
             modifier = Modifier
               .navigationBarsPadding()
               .padding(
-                bottom = if (galleryState.isSelectionMode) {
-                  CharmeraSpacing.Lg
-                } else {
+                bottom = if (showBottomBar) {
                   CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Lg
+                } else {
+                  CharmeraSpacing.Lg
                 },
               ),
           ) { data ->
@@ -409,12 +399,14 @@ fun CharmeraAppShell(
               onSyncNow = onSyncNow,
               onDismissSyncProblem = onDismissSyncProblem,
               onItemClick = onItemClick,
+              selectedEdition = activeEdition,
+              onSelectEdition = selectEdition,
               onToggleSelection = onToggleSelection,
             )
           }
 
           AnimatedVisibility(
-            visible = !galleryState.isSelectionMode,
+            visible = showBottomBar,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -442,12 +434,9 @@ fun CharmeraAppShell(
           appVersionName = appVersionName,
           cleanupState = galleryState.cleanupState,
           cameraStorageStats = galleryState.cameraStorageStats,
-          onSelectEdition = { edition ->
-            previewEdition = edition
-            onSelectEdition?.invoke(edition)
-          },
+          onSelectEdition = selectEdition,
           onConnectCamera = onConnectCamera,
-          isUsbAttached = galleryState.usbState is UsbConnectionState.Attached && !galleryState.isCameraMounted,
+          isUsbAttached = galleryState.isUsbAttachedOnly,
           onCancelSync = onCancelSync,
           onSyncNow = onSyncNow,
           onCleanUpCharmera = onCleanUpCharmera,

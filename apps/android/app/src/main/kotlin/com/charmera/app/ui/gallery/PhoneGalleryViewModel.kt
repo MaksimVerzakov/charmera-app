@@ -62,6 +62,10 @@ data class PhoneGalleryUiState(
   val isDeviceConnected: Boolean
     get() = isCameraMounted || usbState is UsbConnectionState.Attached
 
+  /** Plugged in, but the app can't read it yet. */
+  val isUsbAttachedOnly: Boolean
+    get() = !isCameraMounted && usbState is UsbConnectionState.Attached
+
   val photos: List<PhoneMediaItem>
     get() = allMedia.filter { it.type == MediaType.Photo }
 
