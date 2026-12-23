@@ -14,7 +14,7 @@ The app has no internet permission and contains no ads, analytics or crash repor
 
 Your Charmera: the app reads photos and videos from the camera over USB so you can browse and import them.
 
-Your photo library: the app saves imports to the Charmera folders in Pictures and Movies, and shows what is in the Charmera folders in Pictures, Movies and DCIM. It does not show or copy your other photos.
+Your photo library: the app saves imports to the Charmera folders in Pictures and Movies, and shows the photos and videos it saved there. It has no permission to see your other photos. If you reinstall the app, it no longer shows earlier imports, but they stay in your library.
 
 Sync history: the app keeps a private list of imported and deleted files, with their names, sizes, dates and a digital fingerprint, so it doesn't import them twice.
 

@@ -124,11 +124,9 @@ fun CharmeraApp(
     mutableStateOf<PendingSystemDelete?>(null)
   }
 
-  val permissionsLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.RequestMultiplePermissions(),
-  ) { _ ->
-    galleryViewModel.refreshPhoneGallery()
-  }
+  val notificationPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) {}
 
   val deleteRequestLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -155,25 +153,11 @@ fun CharmeraApp(
   }
 
   LaunchedEffect(Unit) {
-    val missingPermissions = buildList {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-          add(Manifest.permission.READ_MEDIA_IMAGES)
-        }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
-          add(Manifest.permission.READ_MEDIA_VIDEO)
-        }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-          add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-      } else if (
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-      ) {
-        add(Manifest.permission.READ_EXTERNAL_STORAGE)
-      }
-    }
-    if (missingPermissions.isNotEmpty()) {
-      permissionsLauncher.launch(missingPermissions.toTypedArray())
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
   }
 
