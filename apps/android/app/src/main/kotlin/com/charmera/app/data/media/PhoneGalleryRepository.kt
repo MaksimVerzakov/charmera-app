@@ -4,7 +4,6 @@ import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -159,12 +158,6 @@ class PhoneGalleryRepository(
       }
       DirectDeleteResult(deleted = deleted, needsSystemConsent = needsConsent)
     }
-
-  suspend fun deleteMediaLegacy(contentUriString: String): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-      resolver.delete(Uri.parse(contentUriString), null, null) > 0
-    }.getOrDefault(false)
-  }
 
   fun observeMediaChanges(): Flow<Unit> = callbackFlow {
     val handler = Handler(Looper.getMainLooper())
@@ -380,20 +373,13 @@ class PhoneGalleryRepository(
     out
   }.getOrDefault(emptyList())
 
-  @Suppress("DEPRECATION")
   private fun buildFolderSelection(
     dirs: List<String>,
   ): Pair<String, Array<String>> {
     val folderPaths = dirs.map { "$it/${MediaStorePhotoImporter.ALBUM_FOLDER}" }
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val rel = MediaStore.MediaColumns.RELATIVE_PATH
-      val clauses = folderPaths.joinToString(" OR ") { "$rel = ? OR $rel = ? OR $rel LIKE ?" }
-      val args = folderPaths.flatMap { path -> listOf("$path/", path, "$path/%") }.toTypedArray()
-      "($clauses) AND ${MediaStore.MediaColumns.IS_PENDING} = 0" to args
-    } else {
-      val clauses = folderPaths.joinToString(" OR ") { "${MediaStore.MediaColumns.DATA} LIKE ?" }
-      val args = folderPaths.map { path -> "%/$path/%" }.toTypedArray()
-      "($clauses)" to args
-    }
+    val rel = MediaStore.MediaColumns.RELATIVE_PATH
+    val clauses = folderPaths.joinToString(" OR ") { "$rel = ? OR $rel = ? OR $rel LIKE ?" }
+    val args = folderPaths.flatMap { path -> listOf("$path/", path, "$path/%") }.toTypedArray()
+    return "($clauses) AND ${MediaStore.MediaColumns.IS_PENDING} = 0" to args
   }
 }

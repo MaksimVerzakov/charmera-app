@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,7 +73,7 @@ class ThumbnailLoader(
     return withContext(Dispatchers.IO) {
       runCatching {
         val uri = Uri.parse(uriString)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content" && targetPx <= 512) {
+        if (uri.scheme == "content" && targetPx <= 512) {
           val fastThumb = runCatching {
             context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
           }.getOrNull()
@@ -120,7 +119,7 @@ class ThumbnailLoader(
           uriString.lowercase().endsWith(".avi")
 
         if (!isCharmeraAvi) {
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
+          if (uri.scheme == "content") {
             val fastThumb = runCatching {
               context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
             }.getOrNull()
@@ -135,16 +134,12 @@ class ThumbnailLoader(
           val retriever = MediaMetadataRetriever()
           try {
             retriever.setDataSource(context, uri)
-            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-              retriever.getScaledFrameAtTime(
-                0L,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                targetPx,
-                targetPx,
-              )
-            } else {
-              retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            }
+            val frame = retriever.getScaledFrameAtTime(
+              0L,
+              MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+              targetPx,
+              targetPx,
+            )
             if (frame != null) {
               cacheFocalPoint(uriString, frame)
               val imageBitmap = frame.asImageBitmap()
