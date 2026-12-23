@@ -53,7 +53,8 @@ android {
   namespace = "com.charmera.app"
   compileSdk = 36
   defaultConfig {
-    applicationId = "com.charmera.app"
+    // Permanent once the app exists in Play Console. The code keeps its own namespace above.
+    applicationId = "com.xamvz.photosync"
     minSdk = 29
     targetSdk = 36
     versionCode = resolvedVersionCode

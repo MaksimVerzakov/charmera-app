@@ -130,6 +130,6 @@ class CharmeraUsbMonitor(
   }
 
   companion object {
-    const val ACTION_USB_PERMISSION = "com.charmera.app.USB_PERMISSION"
+    const val ACTION_USB_PERMISSION = "com.xamvz.photosync.USB_PERMISSION"
   }
 }
