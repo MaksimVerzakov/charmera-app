@@ -97,13 +97,15 @@ class ThumbnailLoader(
   suspend fun loadVideoThumbnail(
     uriString: String,
     targetPx: Int = 360,
+    isAvi: Boolean = false,
   ): ImageBitmap? {
     cache.get(uriString)?.let { return it }
 
     return withContext(Dispatchers.IO) {
       runCatching {
         val uri = Uri.parse(uriString)
-        val isCharmeraAvi = uri.scheme == UsbMassStorageSessionManager.URI_SCHEME ||
+        val isCharmeraAvi = isAvi ||
+          uri.scheme == UsbMassStorageSessionManager.URI_SCHEME ||
           uriString.lowercase().endsWith(".avi")
 
         if (!isCharmeraAvi) {

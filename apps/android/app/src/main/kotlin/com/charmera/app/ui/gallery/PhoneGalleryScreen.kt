@@ -393,7 +393,7 @@ private fun PhoneMediaTile(
       thumbnail = if (item.type == MediaType.Photo) {
         thumbnailLoader.loadThumbnail(item.contentUriString)
       } else {
-        thumbnailLoader.loadVideoThumbnail(item.contentUriString)
+        thumbnailLoader.loadVideoThumbnail(item.contentUriString, isAvi = item.isAvi)
       }
     }
   }
@@ -444,6 +444,7 @@ private fun PhoneMediaTile(
 
     if (item.type == MediaType.Video) {
       val durationLabel = PhoneMediaGrouper.formatDuration(item.durationMs)
+        ?: if (item.isAvi) "AVI" else null
       Row(
         modifier = Modifier
           .align(Alignment.TopEnd)
