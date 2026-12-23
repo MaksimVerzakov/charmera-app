@@ -111,7 +111,7 @@ Optional user-selectable accent themes overriding only `brand.headerBg` and `bra
 | :--- | :--- |
 | `CharmeraTopBar` | `#FFB700` (or active colorway) Material 3 `TopAppBar` with bold `Barlow` `Charmera Gallery` title and right-corner actions |
 | `CharmeraDeviceIcon` | Borderless `72dp × 48dp` button showing the active Charmera edition's strict straight-on front view directly in the header's top-right corner that opens Settings |
-| `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), filled/outlined icon states, and active Blind-Box colorway |
+| `CharmeraBottomBar` | Compact Google Camera-style floating pill switcher with icon-only Photo/Video modes, spring-animated sliding thumb, horizontal swipe support, and active Blind-Box colorway |
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
 | `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of 7 visual camera preview thumbnails (no variant text labels, TalkBack accessible) |
 | `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
