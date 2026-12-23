@@ -44,6 +44,12 @@ struct RenderConfig {
   static let thumbRenderHeight = 280
   static let thumbOutWidth = 220
   static let thumbOutHeight = 140
+
+  // Strict straight-on front elevation for the top-right header icon (0° yaw, 0° pitch)
+  static let frontRenderWidth = 440
+  static let frontRenderHeight = 240
+  static let frontOutWidth = 220
+  static let frontOutHeight = 120
 }
 
 func parseArgs() -> RenderConfig {
@@ -1201,7 +1207,7 @@ func makeContactShadowNode() -> SCNNode {
   return node
 }
 
-func makeStudioScene(style: EditionStyle) -> (SCNScene, SCNNode) {
+func makeStudioScene(style: EditionStyle, strictFront: Bool = false) -> (SCNScene, SCNNode) {
   let scene = SCNScene()
   scene.background.contents = NSColor.clear
   scene.lightingEnvironment.contents = makeStudioEnvironmentImage()
@@ -1212,7 +1218,9 @@ func makeStudioScene(style: EditionStyle) -> (SCNScene, SCNNode) {
   pivot.addChildNode(cameraModel)
   scene.rootNode.addChildNode(pivot)
 
-  scene.rootNode.addChildNode(makeContactShadowNode())
+  if !strictFront {
+    scene.rootNode.addChildNode(makeContactShadowNode())
+  }
 
   // Balanced studio 3-point lighting
   let keyLight = SCNLight()
@@ -1242,9 +1250,7 @@ func makeStudioScene(style: EditionStyle) -> (SCNScene, SCNNode) {
   rimNode.eulerAngles = SCNVector3(-0.42, Float.pi - 0.42, 0)
   scene.rootNode.addChildNode(rimNode)
 
-  // Telephoto product-photography camera slightly elevated so top buttons & crisp edges read clearly
   let cam = SCNCamera()
-  cam.fieldOfView = 23.0
   cam.zNear = 0.5
   cam.zFar = 100.0
   cam.wantsHDR = true
@@ -1253,8 +1259,18 @@ func makeStudioScene(style: EditionStyle) -> (SCNScene, SCNNode) {
 
   let camNode = SCNNode()
   camNode.camera = cam
-  camNode.position = SCNVector3(0.0, 2.35, 12.2)
-  camNode.look(at: SCNVector3(0.0, -0.06, 0.0))
+  if strictFront {
+    // True dead-flat orthographic front elevation (zero tilt, crisp rectangular silhouette)
+    cam.usesOrthographicProjection = true
+    cam.orthographicScale = 1.78
+    camNode.position = SCNVector3(0.0, 0.06, 12.0)
+    camNode.look(at: SCNVector3(0.0, 0.06, 0.0))
+  } else {
+    // Telephoto product-photography camera slightly elevated so top buttons & crisp edges read clearly
+    cam.fieldOfView = 23.0
+    camNode.position = SCNVector3(0.0, 2.35, 12.2)
+    camNode.look(at: SCNVector3(0.0, -0.06, 0.0))
+  }
   scene.rootNode.addChildNode(camNode)
 
   return (scene, pivot)
@@ -1408,7 +1424,28 @@ for style in editionsToRender {
   let thumbAttrs = try fm.attributesOfItem(atPath: thumbWebp.path)
   totalBytes += (thumbAttrs[.size] as? Int64) ?? 0
 
-  print("✓ Rendered \(style.rawValue) (\(RenderConfig.frameCount) turntable frames + thumb)")
+  // Render strict dead-flat orthographic front elevation (0° yaw, 0° pitch) for the top header bar
+  let (frontScene, frontPivot) = makeStudioScene(style: style, strictFront: true)
+  let frontRenderer = SCNRenderer(device: metalDevice, options: nil)
+  frontRenderer.scene = frontScene
+  frontRenderer.autoenablesDefaultLighting = false
+  let frontImg = renderAngle(
+    renderer: frontRenderer,
+    pivot: frontPivot,
+    yawDeg: 0.0,
+    pitchDeg: 0.0,
+    renderSize: CGSize(width: RenderConfig.frontRenderWidth, height: RenderConfig.frontRenderHeight),
+    outWidth: RenderConfig.frontOutWidth,
+    outHeight: RenderConfig.frontOutHeight
+  )
+  let frontPng = tmpDir.appendingPathComponent("\(style.rawValue)_front.png")
+  let frontWebp = editionDir.appendingPathComponent("front.webp")
+  try savePng(frontImg, to: frontPng)
+  try encodeWebp(pngUrl: frontPng, webpUrl: frontWebp, quality: 88)
+  let frontAttrs = try fm.attributesOfItem(atPath: frontWebp.path)
+  totalBytes += (frontAttrs[.size] as? Int64) ?? 0
+
+  print("✓ Rendered \(style.rawValue) (\(RenderConfig.frameCount) turntable frames + thumb + front)")
 }
 
 if config.onlyEdition == nil {

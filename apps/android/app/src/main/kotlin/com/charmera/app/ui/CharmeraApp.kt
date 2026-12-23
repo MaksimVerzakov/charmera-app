@@ -63,6 +63,7 @@ import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
 import com.charmera.app.data.sync.SyncSettings
 import com.charmera.app.data.usb.CameraCleanupPlan
+import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraDeviceIcon
@@ -405,6 +406,8 @@ fun CharmeraAppShell(
             previewEdition = edition
             onSelectEdition?.invoke(edition)
           },
+          onConnectCamera = onConnectCamera,
+          isUsbAttached = galleryState.usbState is UsbConnectionState.Attached,
           onSyncNow = onSyncNow,
           onCancelSync = onCancelSync,
           onCleanUpCharmera = onCleanUpCharmera,
@@ -693,13 +696,13 @@ fun SettingsSheetPreview() {
   CharmeraAppShell(
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
-      isCameraMounted = true,
+      isCameraMounted = false,
     ),
     syncState = SyncUiState(
       settings = SyncSettings(
         lastSyncSummary = "Synced 6 photos & 2 videos",
       ),
-      hasConnectedCamera = true,
+      hasConnectedCamera = false,
     ),
     appVersionName = "0.12.0",
     initialShowSettings = true,

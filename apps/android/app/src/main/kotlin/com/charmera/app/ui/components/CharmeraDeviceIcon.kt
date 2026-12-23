@@ -25,8 +25,8 @@ import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraTheme
 
 /**
- * Borderless 3D Charmera edition thumbnail button for the top-right header corner (opens Settings).
- * Displays the user's selected 3D Charmera render directly on the header chrome.
+ * Borderless straight-on front Charmera edition button for the top-right header corner
+ * (opens Settings). Displays the user's selected Charmera front elevation directly on the header.
  */
 @Composable
 fun CharmeraDeviceIcon(
@@ -43,9 +43,9 @@ fun CharmeraDeviceIcon(
     "Open Charmera settings, camera disconnected"
   }
 
-  val thumbPath = Charmera3dAssetSpec.thumbnailAssetPath(edition)
-  val thumbBitmap = remember(thumbPath) {
-    Charmera3dBitmapCache.getOrDecode(context, thumbPath)
+  val frontPath = Charmera3dAssetSpec.frontAssetPath(edition)
+  val frontBitmap = remember(frontPath) {
+    Charmera3dBitmapCache.getOrDecode(context, frontPath)
   }
 
   Box(
@@ -61,9 +61,9 @@ fun CharmeraDeviceIcon(
       },
     contentAlignment = Alignment.Center,
   ) {
-    if (thumbBitmap != null) {
+    if (frontBitmap != null) {
       Image(
-        bitmap = thumbBitmap,
+        bitmap = frontBitmap,
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize(),

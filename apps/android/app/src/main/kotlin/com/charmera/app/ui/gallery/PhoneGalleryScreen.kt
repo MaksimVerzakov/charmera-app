@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,10 +56,8 @@ import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
-import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraCard
 import com.charmera.app.ui.components.CharmeraEmptyState
-import com.charmera.app.ui.components.CharmeraPillButton
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.CharmeraBorders
@@ -169,17 +165,15 @@ fun PhoneGalleryScreen(
 
       else -> {
         val tileGap = CharmeraSizes.GridGap
-        val showConnectBanner = !uiState.isDeviceConnected && !isSyncingNow
-        val blockStartIndex = if (showConnectBanner) 1 else 0
         val blocks = remember(tabItems.size, activeTab) {
           BentoGridPlanner.partition(tabItems.size, seed = activeTab.ordinal)
         }
         val listState = rememberLazyListState()
         val isPreview = LocalInspectionMode.current
 
-        val activeDateLabel by remember(tabItems, blocks, blockStartIndex) {
+        val activeDateLabel by remember(tabItems, blocks) {
           derivedStateOf {
-            val visibleBlockIdx = (listState.firstVisibleItemIndex - blockStartIndex)
+            val visibleBlockIdx = listState.firstVisibleItemIndex
               .coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
             val firstItemIdx = blocks.getOrNull(visibleBlockIdx)?.cells?.firstOrNull()?.itemIndex ?: 0
             val epochMs = tabItems.getOrNull(firstItemIdx)?.capturedEpochMs ?: return@derivedStateOf null
@@ -187,20 +181,12 @@ fun PhoneGalleryScreen(
           }
         }
 
-        val hasScrolledPastTopBanner by remember(showConnectBanner) {
-          derivedStateOf {
-            !showConnectBanner ||
-              listState.firstVisibleItemIndex > 0 ||
-              listState.firstVisibleItemScrollOffset > 80
-          }
-        }
-
         // Auto-fade the floating date pill shortly after scrolling settles so hero photos stay unobstructed
         var showFloatingDate by remember { mutableStateOf(isPreview) }
-        LaunchedEffect(listState.isScrollInProgress, hasScrolledPastTopBanner, activeDateLabel, isPreview) {
+        LaunchedEffect(listState.isScrollInProgress, activeDateLabel, isPreview) {
           if (isPreview) {
-            showFloatingDate = hasScrolledPastTopBanner
-          } else if (listState.isScrollInProgress && hasScrolledPastTopBanner) {
+            showFloatingDate = true
+          } else if (listState.isScrollInProgress) {
             showFloatingDate = true
           } else if (showFloatingDate) {
             delay(1_600L)
@@ -217,23 +203,11 @@ fun PhoneGalleryScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-              top = if (showConnectBanner) CharmeraSpacing.Sm else tileGap,
+              top = tileGap,
               bottom = CharmeraSizes.BottomBarClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(tileGap),
           ) {
-            if (showConnectBanner) {
-              item(key = "connect_charmera_top_banner") {
-                CompactConnectCharmeraCard(
-                  onConnectClick = onConnectCamera,
-                  modifier = Modifier.padding(
-                    horizontal = CharmeraSpacing.Lg,
-                    vertical = CharmeraSpacing.Sm,
-                  ),
-                )
-              }
-            }
-
             itemsIndexed(
               items = blocks,
               key = { blockIdx, block -> "bento_${activeTab.name}_${blockIdx}_${block.variant.name}" },
@@ -360,65 +334,6 @@ private fun BentoBlockGrid(
         val y = cell.row * (cellSize + gapPx)
         placeable.placeRelative(x, y)
       }
-    }
-  }
-}
-
-@Composable
-private fun CompactConnectCharmeraCard(
-  onConnectClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colors = CharmeraTheme.colors
-  CharmeraCard(modifier = modifier) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
-    ) {
-      Box(
-        modifier = Modifier
-          .size(CharmeraSpacing.Xl + CharmeraSpacing.Md)
-          .clip(CharmeraShapes.Full)
-          .background(colors.surfaceCanvas)
-          .border(CharmeraBorders.Hairline, colors.borderHairline, CharmeraShapes.Full),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = Icons.Outlined.Usb,
-          contentDescription = null,
-          tint = colors.inkPrimary,
-          modifier = Modifier.size(CharmeraSpacing.Lg + CharmeraSpacing.Xs),
-        )
-      }
-
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-      ) {
-        Text(
-          text = "Connect Charmera",
-          style = CharmeraTheme.type.label,
-          color = colors.inkPrimary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = "Plug in over USB-C",
-          style = CharmeraTheme.type.body,
-          color = colors.inkSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      CharmeraPillButton(
-        text = "Connect",
-        onClick = onConnectClick,
-        variant = CharmeraButtonVariant.Primary,
-      )
     }
   }
 }
