@@ -109,7 +109,6 @@ Optional user-selectable accent themes modeled after the 7 real Kodak Charmera b
 
 | Component | Role & Visual Pattern |
 | :--- | :--- |
-| `StatusTickerStrip` | Optional compact `#000000` status bar with uppercase `type.monoMeta` inverse text (not shown on the main top chrome; use inline progress bars when needed) |
 | `CharmeraTopBar` | `#FFB700` (or active Blind-Box edition) Material 3 `TopAppBar` with bold `Barlow` `CHARMERA` title and right-corner actions |
 | `CharmeraDeviceIcon` | Material 3 `IconButton` with circular Charmera keychain-camera badge in the header's top-right corner that opens Settings and displays a live green connected dot |
 | `CharmeraBottomBar` | Floating centered pill bottom navigation bar with strictly two tabs (`Photos`, `Videos`), filled/outlined icon states, and active Blind-Box colorway |

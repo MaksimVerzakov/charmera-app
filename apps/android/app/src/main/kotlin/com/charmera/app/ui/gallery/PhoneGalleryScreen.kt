@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -64,13 +65,16 @@ import com.charmera.app.ui.components.CharmeraPillButton
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.CharmeraBorders
+import com.charmera.app.ui.theme.CharmeraElevation
 import com.charmera.app.ui.theme.CharmeraShapes
+import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.core.gallery.BentoBlock
 import com.charmera.core.gallery.BentoGridPlanner
 import com.charmera.core.gallery.SmartCropFocalPoint
 import com.charmera.core.model.MediaType
+import kotlinx.coroutines.delay
 
 /**
  * Main gallery screen always displaying photos or videos from the phone's Charmera folders
@@ -164,13 +168,14 @@ fun PhoneGalleryScreen(
       }
 
       else -> {
-        val tileGap = CharmeraBorders.Emphasis // 2dp tight Google Photos gap
+        val tileGap = CharmeraSizes.GridGap
         val showConnectBanner = !uiState.isDeviceConnected && !isSyncingNow
         val blockStartIndex = if (showConnectBanner) 1 else 0
         val blocks = remember(tabItems.size, activeTab) {
           BentoGridPlanner.partition(tabItems.size, seed = activeTab.ordinal)
         }
         val listState = rememberLazyListState()
+        val isPreview = LocalInspectionMode.current
 
         val activeDateLabel by remember(tabItems, blocks, blockStartIndex) {
           derivedStateOf {
@@ -182,11 +187,24 @@ fun PhoneGalleryScreen(
           }
         }
 
-        val showFloatingDate by remember(showConnectBanner) {
+        val hasScrolledPastTopBanner by remember(showConnectBanner) {
           derivedStateOf {
             !showConnectBanner ||
               listState.firstVisibleItemIndex > 0 ||
               listState.firstVisibleItemScrollOffset > 80
+          }
+        }
+
+        // Auto-fade the floating date pill shortly after scrolling settles so hero photos stay unobstructed
+        var showFloatingDate by remember { mutableStateOf(isPreview) }
+        LaunchedEffect(listState.isScrollInProgress, hasScrolledPastTopBanner, activeDateLabel, isPreview) {
+          if (isPreview) {
+            showFloatingDate = hasScrolledPastTopBanner
+          } else if (listState.isScrollInProgress && hasScrolledPastTopBanner) {
+            showFloatingDate = true
+          } else if (showFloatingDate) {
+            delay(1_600L)
+            showFloatingDate = false
           }
         }
 
@@ -200,7 +218,7 @@ fun PhoneGalleryScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
               top = if (showConnectBanner) CharmeraSpacing.Sm else tileGap,
-              bottom = CharmeraSpacing.Xxl * 3 + CharmeraSpacing.Lg,
+              bottom = CharmeraSizes.BottomBarClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(tileGap),
           ) {
@@ -286,7 +304,7 @@ private fun FloatingDatePill(
     modifier = modifier,
     shape = CharmeraShapes.Pill,
     color = colors.surfaceCanvas,
-    shadowElevation = CharmeraSpacing.Sm,
+    shadowElevation = CharmeraElevation.Floating,
     border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
   ) {
     Text(

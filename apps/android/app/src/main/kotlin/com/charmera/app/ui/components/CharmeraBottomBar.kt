@@ -26,13 +26,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraBorders
+import com.charmera.app.ui.theme.CharmeraElevation
 import com.charmera.app.ui.theme.CharmeraShapes
+import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 
@@ -64,6 +67,14 @@ fun CharmeraBottomBar(
   Box(
     modifier = modifier
       .fillMaxWidth()
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(
+            colors.surfaceCanvas.copy(alpha = 0f),
+            colors.surfaceCanvas.copy(alpha = 0.88f),
+          ),
+        ),
+      )
       .navigationBarsPadding()
       .padding(horizontal = CharmeraSpacing.Xl, vertical = CharmeraSpacing.Md),
     contentAlignment = Alignment.Center,
@@ -71,7 +82,7 @@ fun CharmeraBottomBar(
     Surface(
       shape = CharmeraShapes.Pill,
       color = colors.surfaceCanvas,
-      shadowElevation = CharmeraSpacing.Sm,
+      shadowElevation = CharmeraElevation.Floating,
       border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
     ) {
       Row(
@@ -91,7 +102,7 @@ fun CharmeraBottomBar(
           )
 
           val baseModifier = Modifier
-            .defaultMinSize(minHeight = CharmeraSpacing.Xl * 2)
+            .defaultMinSize(minHeight = CharmeraSizes.TouchTargetMin)
             .clip(CharmeraShapes.Pill)
             .background(containerColor)
           val framedModifier = if (isSelected && needsActiveBorder) {
@@ -115,7 +126,7 @@ fun CharmeraBottomBar(
               imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
               contentDescription = null,
               tint = contentColor,
-              modifier = Modifier.size(CharmeraSpacing.Lg + CharmeraSpacing.Xs),
+              modifier = Modifier.size(CharmeraSizes.IconMd),
             )
             Text(
               text = tab.label,
