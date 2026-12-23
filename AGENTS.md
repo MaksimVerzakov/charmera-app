@@ -22,13 +22,12 @@
 ## 2. Branch & Pull Request Workflow (Never Push to `main`)
 
 - **NEVER commit or push directly to `main`.** Local `.githooks/pre-push` enforces this, and CI validates PRs targeting `main`.
-- Always create a descriptive branch referencing the Linear issue ID when applicable:
-  - `feat/<id>-<short-name>` — new features (triggers a **minor** version bump `x.Y.0` on merge)
-  - `fix/<id>-<short-name>` — bug fixes or UI/media adjustments (triggers a **patch** version bump `x.y.Z` on merge)
-  - `chore/<id>-<short-name>`, `docs/<id>-<short-name>`, `refactor/<id>-<short-name>`, `test/<id>-<short-name>` — maintenance, docs, or tooling
+- Always create a descriptive branch:
+  - `feat/<short-name>` — new features (triggers a **minor** version bump `x.Y.0` on merge)
+  - `fix/<short-name>` — bug fixes or UI/media adjustments (triggers a **patch** version bump `x.y.Z` on merge)
+  - `chore/<short-name>`, `docs/<short-name>`, `refactor/<short-name>`, `test/<short-name>` — maintenance, docs, or tooling
 - Push the branch (`git push -u origin <branch-name>`) and **always open the Pull Request yourself** using `gh pr create` with:
   - A Conventional Commit PR title (`feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`)
-  - The Linear issue identifier (e.g., `TES-10`)
   - A concise summary, verification commands run, and any screenshots
 - **UI PRs require Before/After screenshots (enforced by CI):** Whenever a PR changes Android (or future iOS/Web) UI (`apps/android/app/src/main/kotlin/com/charmera/app/ui/**` or `apps/android/app/src/main/res/**`):
   1. Capture **Before (`main`)** and **After (branch)** phone-viewport PNGs headlessly with `android preview render --build-working-dir <dir>/apps/android/app --fqn <PreviewFqn> --output <dir>` (or `adb exec-out screencap -p` from a connected Android device).
@@ -57,9 +56,9 @@
 
 ## 4. Incremental, Quota-Conscious Delivery (One Milestone = One PR)
 
-- Break multi-step work into small, self-contained milestones tracked in Linear (`P-TES-1`, workspace `testing-ws-726`).
+- Break multi-step work into small, self-contained milestones (do not use Linear or external issue trackers).
 - **Never bundle multiple milestones into one monolithic PR.**
-- Complete, test, push, and open the PR for **one milestone at a time**, update the corresponding Linear issue status/link, and end every session with a clear **Next Step** so work can resume seamlessly across sessions or agents.
+- Complete, test, push, and open the PR for **one milestone at a time**, and end every session with a clear **Next Step** so work can resume seamlessly across sessions or agents.
 - **Concise PR Handoff:** Do not repeat a full change summary in chat after opening/updating a PR — the PR already describes it. Only share the PR link and the **Next Step** needed from the user.
 
 ---
@@ -75,7 +74,7 @@
 
 ## 6. Security & Media Data Safety (Read `SECURITY.md`)
 
-- **Camera Storage Safety:** Browsing and One-Way Auto-Sync remain strictly read-only. Only the explicit user-confirmed **"Clean up Charmera"** action in Settings may delete already-synced files (verified via `SyncLedgerDatabase` SHA-256 fingerprints) over FAT32, never touching unsynced camera files or LBA 0 (MBR). One-way sync must never delete phone media if the camera is empty or cleared.
+- **Camera Storage Safety:** Browsing and One-Way Auto-Sync remain strictly read-only. Only the explicit user-confirmed **"Clean up space"** action in Settings (which deletes only synced files verified via `SyncLedgerDatabase` SHA-256 fingerprints by default, with an unchecked-by-default opt-in checkbox to delete all photos and videos) or user-confirmed item deletion may unlink files over FAT32, never touching LBA 0 (MBR). One-way sync must never delete phone media if the camera is empty or cleared.
 - **Offline-First / Zero Telemetry:** Do not add `android.permission.INTERNET`, analytics SDKs, or network calls without explicit user approval and an update to `SECURITY.md` and the Play Store Privacy Policy.
 - **Untrusted USB Media Hardening:** Treat every JPEG, EXIF block, and RIFF/AVI file from FAT32 USB storage as untrusted binary input. Enforce strict bounds checks, integer-overflow guards, and path-traversal sanitization (`..`, absolute paths).
 - **Atomic Phone Writes:** Always commit `MediaStore` writes using `IS_PENDING = 1` → write & flush → `IS_PENDING = 0`, deleting pending rows on failure or USB disconnect.

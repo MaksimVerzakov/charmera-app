@@ -98,6 +98,7 @@ import com.charmera.app.ui.theme.CharmeraColors
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.app.ui.viewer.MediaViewerOverlay
+import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaType
 
@@ -262,7 +263,7 @@ fun CharmeraAppShell(
   onSyncNow: () -> Unit = {},
   onCancelSync: () -> Unit = {},
   onCleanUpCharmera: () -> Unit = {},
-  onConfirmCleanUp: () -> Unit = {},
+  onConfirmCleanUp: (Boolean) -> Unit = {},
   onDismissCleanUp: () -> Unit = {},
   onDismissBanner: () -> Unit = {},
   onItemClick: (PhoneMediaItem) -> Unit = {},
@@ -443,16 +444,16 @@ fun CharmeraAppShell(
         CharmeraSettingsSheet(
           selectedEdition = activeEdition,
           syncState = syncState,
-          isDeviceConnected = galleryState.isDeviceConnected,
+          isDeviceConnected = galleryState.isCameraMounted,
           appVersionName = appVersionName,
           cleanupState = galleryState.cleanupState,
+          cameraStorageStats = galleryState.cameraStorageStats,
           onSelectEdition = { edition ->
             previewEdition = edition
             onSelectEdition?.invoke(edition)
           },
           onConnectCamera = onConnectCamera,
-          isUsbAttached = galleryState.usbState is UsbConnectionState.Attached,
-          onSyncNow = onSyncNow,
+          isUsbAttached = galleryState.usbState is UsbConnectionState.Attached && !galleryState.isCameraMounted,
           onCancelSync = onCancelSync,
           onCleanUpCharmera = onCleanUpCharmera,
           onConfirmCleanUp = onConfirmCleanUp,
@@ -753,6 +754,11 @@ fun SettingsSheetMidnightPreview() {
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
       isCameraMounted = true,
+      cameraStorageStats = Fat32StorageStats(
+        totalBytes = 32_000_000_000L,
+        usedBytes = 4_480_000_000L,
+        freeBytes = 27_520_000_000L,
+      ),
     ),
     syncState = SyncUiState(hasConnectedCamera = true),
     selectedEdition = BlindBoxEdition.BLACK_RAINBOW,
@@ -768,6 +774,11 @@ fun SettingsSheetCobaltPreview() {
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
       isCameraMounted = true,
+      cameraStorageStats = Fat32StorageStats(
+        totalBytes = 32_000_000_000L,
+        usedBytes = 1_280_000_000L,
+        freeBytes = 30_720_000_000L,
+      ),
     ),
     syncState = SyncUiState(hasConnectedCamera = true),
     selectedEdition = BlindBoxEdition.RETRO_BLUE,
@@ -791,15 +802,33 @@ fun SettingsCleanupConfirmPreview() {
       isSynced = true,
     )
   }
+  val unsyncedItems = List(2) { idx ->
+    CameraMediaItem(
+      id = "usb:u$idx",
+      displayName = "MOVI000$idx.avi",
+      relativePath = "DCIM/MOVI000$idx.avi",
+      uriString = "charmera-usb:///DCIM/MOVI000$idx.avi",
+      type = MediaType.Video,
+      sizeBytes = 4_200_000L,
+      lastModifiedEpochMs = 1797970000000L,
+      isSynced = false,
+    )
+  }
   CharmeraAppShell(
     galleryState = PhoneGalleryUiState(
       isLoadingGallery = false,
       isCameraMounted = true,
+      cameraStorageStats = Fat32StorageStats(
+        totalBytes = 32_000_000_000L,
+        usedBytes = 4_480_000_000L,
+        freeBytes = 27_520_000_000L,
+      ),
       cleanupState = CameraCleanupUiState.ConfirmReady(
         plan = CameraCleanupPlan(
           syncedItems = sampleItems,
-          unsyncedCount = 2,
+          unsyncedItems = unsyncedItems,
           reclaimableBytes = 14_800_000L,
+          unsyncedBytes = 8_400_000L,
         ),
       ),
     ),

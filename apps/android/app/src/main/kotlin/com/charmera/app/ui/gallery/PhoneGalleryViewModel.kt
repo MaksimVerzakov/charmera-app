@@ -16,6 +16,7 @@ import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
 import com.charmera.app.ui.components.GalleryTab
+import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.model.MediaType
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,7 @@ data class PhoneGalleryUiState(
   val isCameraMounted: Boolean = false,
   val isMountingCamera: Boolean = false,
   val cameraLabel: String? = null,
+  val cameraStorageStats: Fat32StorageStats? = null,
   val isLoadingGallery: Boolean = true,
   val allMedia: List<PhoneMediaItem> = emptyList(),
   val selectedIds: Set<String> = emptySet(),
@@ -164,10 +166,10 @@ class PhoneGalleryViewModel(
       val planResult = usbSession.planSyncedCleanup(syncedFingerprints)
       planResult.fold(
         onSuccess = { plan ->
-          if (plan.syncedItems.isEmpty()) {
+          if (plan.allItems.isEmpty()) {
             _uiState.update {
               it.copy(
-                cleanupState = CameraCleanupUiState.Completed("Nothing to clean up."),
+                cleanupState = CameraCleanupUiState.Completed("Charmera is already empty."),
               )
             }
           } else {
@@ -187,9 +189,9 @@ class PhoneGalleryViewModel(
     }
   }
 
-  fun confirmCleanup() {
+  fun confirmCleanup(deleteAll: Boolean = false) {
     val confirmState = _uiState.value.cleanupState as? CameraCleanupUiState.ConfirmReady ?: return
-    val itemsToDelete = confirmState.plan.syncedItems
+    val itemsToDelete = if (deleteAll) confirmState.plan.allItems else confirmState.plan.syncedItems
     if (itemsToDelete.isEmpty()) {
       dismissCleanup()
       return
@@ -215,12 +217,14 @@ class PhoneGalleryViewModel(
           )
         }
       }
+      val updatedStats = usbSession.readStorageStats()
       execResult.fold(
         onSuccess = { report ->
           val freedLabel = formatCleanupBytes(report.freedBytes)
           val failSuffix = if (report.failedCount > 0) " (${report.failedCount} failed)" else ""
           _uiState.update {
             it.copy(
+              cameraStorageStats = updatedStats ?: it.cameraStorageStats,
               cleanupState = CameraCleanupUiState.Completed(
                 "Freed $freedLabel (${report.deletedCount} removed)$failSuffix.",
               ),
@@ -230,6 +234,7 @@ class PhoneGalleryViewModel(
         onFailure = { err ->
           _uiState.update {
             it.copy(
+              cameraStorageStats = updatedStats ?: it.cameraStorageStats,
               cleanupState = CameraCleanupUiState.Error(
                 err.message ?: "Cleanup interrupted. Try again.",
               ),
@@ -312,7 +317,13 @@ class PhoneGalleryViewModel(
     refreshPhoneGallery()
 
     if (alsoDeleteFromCharmera && usbSession.hasActiveSession) {
-      drainPendingCameraDeletesInternal()
+      val deletedOnCam = drainPendingCameraDeletesInternal()
+      if (deletedOnCam > 0) {
+        val updatedStats = usbSession.readStorageStats()
+        if (updatedStats != null) {
+          _uiState.update { it.copy(cameraStorageStats = updatedStats) }
+        }
+      }
     }
   }
 
@@ -378,6 +389,7 @@ class PhoneGalleryViewModel(
                   isCameraMounted = false,
                   isMountingCamera = false,
                   cameraLabel = null,
+                  cameraStorageStats = null,
                   cleanupState = CameraCleanupUiState.Idle,
                 )
               }
@@ -401,11 +413,13 @@ class PhoneGalleryViewModel(
       result.fold(
         onSuccess = { (label, _) ->
           drainPendingCameraDeletesInternal()
+          val storageStats = usbSession.readStorageStats()
           _uiState.update {
             it.copy(
               isMountingCamera = false,
               isCameraMounted = true,
               cameraLabel = label,
+              cameraStorageStats = storageStats,
             )
           }
           // Automatically sync new photos and videos into Pictures/Charmera & Movies/Charmera on connect.
@@ -433,8 +447,25 @@ class PhoneGalleryViewModel(
 fun formatCleanupBytes(bytes: Long): String {
   val b = bytes.coerceAtLeast(0L)
   return when {
-    b >= 1_000_000_000L -> String.format(Locale.US, "%.2f GB", b / 1_000_000_000.0)
+    b >= 1_000_000_000L -> String.format(Locale.US, "%.1f GB", b / 1_000_000_000.0)
     b >= 1_000_000L -> String.format(Locale.US, "%.1f MB", b / 1_000_000.0)
+    b >= 1_000L -> String.format(Locale.US, "%.0f KB", b / 1_000.0)
+    else -> "$b B"
+  }
+}
+
+fun formatStorageCapacity(bytes: Long): String {
+  val b = bytes.coerceAtLeast(0L)
+  return when {
+    b >= 1_000_000_000_000L -> {
+      val tb = b / 1_000_000_000_000.0
+      if (tb >= 10.0 || tb % 1.0 < 0.05) String.format(Locale.US, "%.0f TB", tb) else String.format(Locale.US, "%.1f TB", tb)
+    }
+    b >= 1_000_000_000L -> {
+      val gb = b / 1_000_000_000.0
+      if (gb >= 10.0 || gb % 1.0 < 0.05) String.format(Locale.US, "%.0f GB", gb) else String.format(Locale.US, "%.1f GB", gb)
+    }
+    b >= 1_000_000L -> String.format(Locale.US, "%.0f MB", b / 1_000_000.0)
     b >= 1_000L -> String.format(Locale.US, "%.0f KB", b / 1_000.0)
     else -> "$b B"
   }

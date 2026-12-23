@@ -8,6 +8,7 @@ import com.charmera.core.fat32.Fat32DeleteResult
 import com.charmera.core.fat32.Fat32FileEntry
 import com.charmera.core.fat32.Fat32FileSystem
 import com.charmera.core.fat32.Fat32MountResult
+import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.scanner.CameraPathPolicy
@@ -21,9 +22,14 @@ import kotlinx.coroutines.withContext
 
 data class CameraCleanupPlan(
   val syncedItems: List<CameraMediaItem>,
-  val unsyncedCount: Int,
+  val unsyncedItems: List<CameraMediaItem> = emptyList(),
   val reclaimableBytes: Long,
-)
+  val unsyncedBytes: Long = 0L,
+) {
+  val unsyncedCount: Int get() = unsyncedItems.size
+  val allItems: List<CameraMediaItem> get() = syncedItems + unsyncedItems
+  val allBytes: Long get() = reclaimableBytes + unsyncedBytes
+}
 
 data class CameraCleanupResult(
   val deletedCount: Int,
@@ -70,6 +76,16 @@ class UsbMassStorageSessionManager private constructor(
 
   fun getCachedItems(): List<CameraMediaItem> =
     synchronized(sessionLock) { activeSession?.items.orEmpty() }
+
+  suspend fun readStorageStats(): Fat32StorageStats? = withContext(Dispatchers.IO) {
+    val session = synchronized(sessionLock) { activeSession } ?: return@withContext null
+    val fallbackUsed = session.items.sumOf { it.sizeBytes }
+    runCatching {
+      synchronized(session.fileSystem) {
+        session.fileSystem.readStorageStats(fallbackMediaUsedBytes = fallbackUsed)
+      }
+    }.getOrNull()
+  }
 
   suspend fun mountAndScanReadOnly(
     device: UsbDevice,
@@ -153,8 +169,9 @@ class UsbMassStorageSessionManager private constructor(
   }
 
   /**
-   * Computes which files currently on the mounted Charmera SD card are verified present in
-   * [syncedFingerprints] so user-confirmed cleanup NEVER deletes unsynced shots.
+   * Partition files currently on the mounted Charmera SD card into verified synced items (present
+   * in [syncedFingerprints]) and unsynced items so default cleanup deletes only synced media while
+   * allowing an explicit user opt-in to delete all files.
    */
   suspend fun planSyncedCleanup(
     syncedFingerprints: Set<String>,
@@ -164,8 +181,9 @@ class UsbMassStorageSessionManager private constructor(
 
     runCatching {
       val syncedItems = mutableListOf<CameraMediaItem>()
-      var unsyncedCount = 0
+      val unsyncedItems = mutableListOf<CameraMediaItem>()
       var reclaimableBytes = 0L
+      var unsyncedBytes = 0L
 
       for (item in session.items) {
         val entry = session.entriesByPath[item.relativePath] ?: continue
@@ -177,14 +195,16 @@ class UsbMassStorageSessionManager private constructor(
           syncedItems += item
           reclaimableBytes += item.sizeBytes
         } else {
-          unsyncedCount++
+          unsyncedItems += item
+          unsyncedBytes += item.sizeBytes
         }
       }
 
       CameraCleanupPlan(
         syncedItems = syncedItems,
-        unsyncedCount = unsyncedCount,
+        unsyncedItems = unsyncedItems,
         reclaimableBytes = reclaimableBytes,
+        unsyncedBytes = unsyncedBytes,
       )
     }
   }

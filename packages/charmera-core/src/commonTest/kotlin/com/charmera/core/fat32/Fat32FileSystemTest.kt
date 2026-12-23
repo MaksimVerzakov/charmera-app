@@ -122,6 +122,30 @@ class Fat32FileSystemTest {
     val readVideo = ByteArray(videoPayload.size)
     assertEquals(videoPayload.size, remounted.openFile(remainingVideo).readAt(0L, readVideo, 0, videoPayload.size))
     assertContentEquals(videoPayload, readVideo)
+
+    // Verify storage stats reflect updated FSInfo free clusters (43 free out of 58 total data clusters)
+    val stats = remounted.readStorageStats()
+    assertEquals(58L * 512L, stats.totalBytes)
+    assertEquals(43L * 512L, stats.freeBytes)
+    assertEquals(15L * 512L, stats.usedBytes)
+  }
+
+  @Test
+  fun readsStorageStatsViaFat1FallbackWhenFsInfoFreeCountIsUnknown() {
+    val photoPayload = ByteArray(1200) { idx -> (idx and 0xFF).toByte() } // 3 clusters (4,5,6)
+    val videoPayload = ByteArray(700) { idx -> (idx and 0xFF).toByte() }  // 2 clusters (7,8)
+    val img = buildSyntheticCharmeraFat32Image(
+      photoBytes = photoPayload,
+      videoBytes = videoPayload,
+      initialFreeClusters = 0xFFFFFFFFL, // unknown -> forces FAT1 scan fallback
+    )
+    val fs = assertIs<Fat32MountResult.Success>(Fat32FileSystem.mount(InMemoryReadOnlyBlockDevice(img))).fileSystem
+    val stats = fs.readStorageStats()
+    // Occupied clusters in synthetic image: 2 (root), 3 (DCIM), 4..6 (photo), 7..8 (video) = 7 clusters used out of 60
+    assertEquals(60L * 512L, stats.totalBytes)
+    assertEquals(7L * 512L, stats.usedBytes)
+    assertEquals(53L * 512L, stats.freeBytes)
+    assertEquals(11, stats.usedPercent)
   }
 
   @Test

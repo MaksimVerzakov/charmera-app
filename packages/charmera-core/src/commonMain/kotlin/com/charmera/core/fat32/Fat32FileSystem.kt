@@ -30,6 +30,22 @@ sealed interface Fat32DeleteResult {
   data class Failed(val reason: String) : Fat32DeleteResult
 }
 
+data class Fat32StorageStats(
+  val totalBytes: Long,
+  val usedBytes: Long,
+  val freeBytes: Long,
+) {
+  val usedFraction: Float
+    get() = if (totalBytes <= 0L) 0f else (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+
+  val usedPercent: Int
+    get() = if (totalBytes <= 0L) {
+      0
+    } else {
+      ((usedBytes.toDouble() / totalBytes.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+    }
+}
+
 /**
  * Pure Kotlin Multiplatform, bounds-checked FAT32 filesystem driver built for Kodak Charmera
  * microSD volumes over USB Mass Storage.
@@ -212,6 +228,84 @@ class Fat32FileSystem private constructor(
     }.getOrElse { err ->
       Fat32DeleteResult.Failed(err.message ?: "Failed deleting '${entry.displayName}' from FAT32 volume.")
     }
+  }
+
+  /**
+   * Computes total, used, and free bytes on this FAT32 volume. Reads the O(1) FSInfo free-cluster
+   * hint when valid, and falls back to a bounded chunked FAT1 scan when FSInfo is unset (`0xFFFFFFFF`).
+   */
+  fun readStorageStats(fallbackMediaUsedBytes: Long = 0L): Fat32StorageStats {
+    val totalBytes = totalDataClusters * bytesPerCluster.toLong()
+    val fsInfoFreeClusters = readFsInfoFreeClusters()
+    val freeClusters = fsInfoFreeClusters ?: scanFat1FreeClusters()
+    if (freeClusters != null) {
+      val clampedFree = freeClusters.coerceIn(0L, totalDataClusters)
+      val freeBytes = clampedFree * bytesPerCluster.toLong()
+      val usedBytes = (totalBytes - freeBytes).coerceIn(0L, totalBytes)
+      return Fat32StorageStats(
+        totalBytes = totalBytes,
+        usedBytes = usedBytes,
+        freeBytes = freeBytes,
+      )
+    }
+    val usedBytes = fallbackMediaUsedBytes.coerceIn(0L, totalBytes)
+    return Fat32StorageStats(
+      totalBytes = totalBytes,
+      usedBytes = usedBytes,
+      freeBytes = (totalBytes - usedBytes).coerceAtLeast(0L),
+    )
+  }
+
+  private fun readFsInfoFreeClusters(): Long? {
+    if (fsInfoSectorOffset <= 0 || fsInfoSectorOffset >= reservedSectors) return null
+    val fsInfoLba = partitionStartLba + fsInfoSectorOffset.toLong()
+    if (fsInfoLba <= 0L) return null
+    return runCatching {
+      val sector = ByteArray(bytesPerSector)
+      device.readBlocks(fsInfoLba, 1, sector, 0)
+      val leadSig = readU32Le(sector, 0)
+      val structSig = readU32Le(sector, 484)
+      val trailSig = readU32Le(sector, 508)
+      if (leadSig != 0x41615252L || structSig != 0x61417272L || trailSig != 0xAA550000L) {
+        return null
+      }
+      val freeCount = readU32Le(sector, 488)
+      if (freeCount == 0xFFFFFFFFL || freeCount > totalDataClusters) null else freeCount
+    }.getOrNull()
+  }
+
+  private fun scanFat1FreeClusters(): Long? {
+    val entriesPerSector = bytesPerSector / 4
+    if (entriesPerSector <= 0) return null
+    val totalEntriesNeeded = totalDataClusters + 2L
+    val sectorsNeeded = ((totalEntriesNeeded + entriesPerSector - 1L) / entriesPerSector.toLong())
+      .coerceAtMost(sectorsPerFat)
+    if (sectorsNeeded <= 0L || sectorsNeeded > MAX_FAT_SCAN_SECTORS) return null
+
+    return runCatching {
+      val chunkSectors = 64
+      val buf = ByteArray(chunkSectors * bytesPerSector)
+      var freeCount = 0L
+      var clusterIndex = 0L
+      val endCluster = totalDataClusters + 2L
+      var sectorOffset = 0L
+      while (sectorOffset < sectorsNeeded && clusterIndex < endCluster) {
+        val count = (sectorsNeeded - sectorOffset).coerceAtMost(chunkSectors.toLong()).toInt()
+        device.readBlocks(fatStartLba + sectorOffset, count, buf, 0)
+        val totalBytesRead = count * bytesPerSector
+        var pos = 0
+        while (pos + 4 <= totalBytesRead && clusterIndex < endCluster) {
+          if (clusterIndex >= 2L) {
+            val entry = readU32Le(buf, pos) and 0x0FFFFFFFL
+            if (entry == 0L) freeCount++
+          }
+          clusterIndex++
+          pos += 4
+        }
+        sectorOffset += count.toLong()
+      }
+      freeCount
+    }.getOrNull()
   }
 
   fun flushWrites() {
@@ -454,6 +548,7 @@ class Fat32FileSystem private constructor(
     private const val FAT_CACHE_CAPACITY = 64
     private const val MAX_DIR_CLUSTERS = 256
     private const val MAX_FILE_CLUSTERS = 262_144 // Supports files up to ~1 GB+ safely
+    private const val MAX_FAT_SCAN_SECTORS = 16_384L
     private const val MAX_MEDIA_FILES = 10_000
     private val CAMERA_ROOT_DIRS = setOf("DCIM", "PHOTO", "VIDEO")
 
