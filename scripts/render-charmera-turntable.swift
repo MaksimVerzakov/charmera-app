@@ -175,8 +175,30 @@ func drawText(
 }
 
 func drawHeaderWordmark(in ctx: CGContext, x: CGFloat, y: CGFloat, primaryHex: String, secondaryHex: String, size: CGFloat = 34) {
-  drawText(in: ctx, "MINI", at: CGPoint(x: x, y: y), size: size, weight: .black, hex: primaryHex, kern: 0.5)
-  drawText(in: ctx, "Charmera", at: CGPoint(x: x + size * 2.75, y: y + 1), size: size, weight: .semibold, hex: secondaryHex, kern: 0.4, italic: true)
+  let primaryFont = NSFont.systemFont(ofSize: size, weight: .black)
+  let primaryAttrs: [NSAttributedString.Key: Any] = [
+    .font: primaryFont,
+    .foregroundColor: nsColor(primaryHex),
+    .kern: CGFloat(0.2),
+  ]
+  let primaryStr = NSAttributedString(string: "Keychain", attributes: primaryAttrs)
+  let primaryWidth = primaryStr.size().width
+
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+  primaryStr.draw(at: CGPoint(x: x, y: y))
+  NSGraphicsContext.restoreGraphicsState()
+
+  drawText(
+    in: ctx,
+    "Camera",
+    at: CGPoint(x: x + primaryWidth + size * 0.28, y: y + 1),
+    size: size,
+    weight: .semibold,
+    hex: secondaryHex,
+    kern: 0.3,
+    italic: true
+  )
 }
 
 // MARK: - Studio Environment Map
@@ -252,8 +274,8 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
   switch style {
   case .fling1987:
     // Top-center subtle red + ink header matching reference placement
-    drawHeaderWordmark(in: ctx, x: 300, y: 36, primaryHex: "#D91C22", secondaryHex: "#1A1A1A", size: 36)
-    drawText(in: ctx, "KEYCHAIN DIGITAL CAMERA", at: CGPoint(x: 302, y: 82), size: 17, weight: .bold, hex: "#3A3320", alpha: 0.82, kern: 1.4)
+    drawHeaderWordmark(in: ctx, x: 278, y: 36, primaryHex: "#D91C22", secondaryHex: "#1A1A1A", size: 34)
+    drawText(in: ctx, "MINI DIGITAL CAMERA", at: CGPoint(x: 280, y: 80), size: 17, weight: .bold, hex: "#3A3320", alpha: 0.82, kern: 1.6)
 
     // Iconic lower 1987 dark-to-sunset framed graphic panel
     let panelRect = CGRect(x: 56, y: 150, width: 1048, height: 294)
@@ -339,22 +361,22 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
     ctx.setFillColor(cgColor("#FFFFFF"))
     ctx.fill(CGRect(x: 0, y: 424, width: w, height: 24))
 
-    // Bold yellow Charmera label on upper-left of teal band
-    drawText(in: ctx, "Charmera", at: CGPoint(x: 52, y: 214), size: 48, weight: .black, hex: "#FFE033", kern: 0.4)
+    // Bold yellow Camera label on upper-left of teal band
+    drawText(in: ctx, "Camera", at: CGPoint(x: 52, y: 214), size: 48, weight: .black, hex: "#FFE033", kern: 0.4)
 
     // Subtle tonal embossed retro graphic text on left cyan area
-    drawText(in: ctx, "MINI 87", at: CGPoint(x: 52, y: 292), size: 78, weight: .black, hex: "#50BFE2", alpha: 0.92, kern: -1.5)
+    drawText(in: ctx, "Keychain", at: CGPoint(x: 52, y: 294), size: 70, weight: .black, hex: "#50BFE2", alpha: 0.92, kern: -1.5)
     ctx.setStrokeColor(cgColor("#1B7FA6", alpha: 0.65))
     ctx.setLineWidth(3)
     ctx.stroke(CGRect(x: 50, y: 382, width: 320, height: 4))
 
     // Crisp yellow 1987 on lower-right
     drawText(in: ctx, "1987", at: CGPoint(x: 840, y: 304), size: 78, weight: .black, hex: "#FFE033", kern: -1.5)
-    drawText(in: ctx, "KEYCHAIN DIGITAL CAMERA", at: CGPoint(x: 752, y: 392), size: 17, weight: .bold, hex: "#FFFFFF", alpha: 0.92, kern: 0.8)
+    drawText(in: ctx, "MINI DIGITAL CAMERA", at: CGPoint(x: 780, y: 392), size: 17, weight: .bold, hex: "#FFFFFF", alpha: 0.92, kern: 0.9)
 
   case .classicGray:
-    // Clean metallic light gray upper half with centered red + ink Charmera wordmark
-    drawHeaderWordmark(in: ctx, x: 355, y: 66, primaryHex: "#D91C22", secondaryHex: "#2B2E36", size: 42)
+    // Clean metallic light gray upper half with centered red + ink Keychain Camera wordmark
+    drawHeaderWordmark(in: ctx, x: 304, y: 66, primaryHex: "#D91C22", secondaryHex: "#2B2E36", size: 38)
 
     // Iconic lower full-width retro 4-color stripe ribbon framed by dark charcoal borders
     ctx.setFillColor(cgColor("#2A2D34"))
@@ -376,7 +398,7 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
 
   case .creamGeometric:
     // Clean alabaster cream with iconic Mondrian/Bauhaus color blocks matching reference photo!
-    drawHeaderWordmark(in: ctx, x: 322, y: 50, primaryHex: "#D91C22", secondaryHex: "#24262C", size: 36)
+    drawHeaderWordmark(in: ctx, x: 286, y: 50, primaryHex: "#D91C22", secondaryHex: "#24262C", size: 34)
 
     // Left framed collage box (x: 42..410, y: 120..448)
     let boxX: CGFloat = 44
@@ -472,7 +494,7 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
 
   case .redWordmark:
     // Crisp white header near top
-    drawHeaderWordmark(in: ctx, x: 344, y: 54, primaryHex: "#FFFFFF", secondaryHex: "#FFFFFF", size: 38)
+    drawHeaderWordmark(in: ctx, x: 300, y: 54, primaryHex: "#FFFFFF", secondaryHex: "#FFFFFF", size: 36)
 
     // Signature left retro white horizontal stripe stack (matching photo 2)
     ctx.setFillColor(cgColor("#FFFFFF"))
@@ -480,9 +502,8 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
       ctx.fill(CGRect(x: 56, y: 176 + CGFloat(i) * 32, width: 118, height: 16))
     }
 
-    // Bold oversized crisp white "Charmera" display lettering spanning across the lower band behind the black lens
-    drawText(in: ctx, "Char", at: CGPoint(x: 192, y: 194), size: 164, weight: .black, hex: "#FFFFFF", kern: -6.0)
-    drawText(in: ctx, "era", at: CGPoint(x: 726, y: 194), size: 164, weight: .black, hex: "#FFFFFF", kern: -6.0)
+    // Bold oversized crisp white "Keychain" display lettering spanning across the lower band behind the black lens
+    drawText(in: ctx, "Keychain", at: CGPoint(x: 194, y: 196), size: 192, weight: .black, hex: "#FFFFFF", kern: -9.0)
 
   case .blackRainbow:
     // Subtle dark starry space background on left half
@@ -559,7 +580,7 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
     }
 
     // Crisp header in red + white
-    drawHeaderWordmark(in: ctx, x: 318, y: 54, primaryHex: "#E3242B", secondaryHex: "#FFFFFF", size: 36)
+    drawHeaderWordmark(in: ctx, x: 288, y: 54, primaryHex: "#E3242B", secondaryHex: "#FFFFFF", size: 34)
 
   case .secretClear:
     // Horizontal molded polycarbonate grip ribs along the lower front (iconic detail in photo 2!)
@@ -578,8 +599,8 @@ func makeFrontTexture(for style: EditionStyle) -> CGImage {
     ctx.addPath(border)
     ctx.strokePath()
 
-    // Crisp red + charcoal/white wordmark printed on the clear acrylic front
-    drawHeaderWordmark(in: ctx, x: 332, y: 58, primaryHex: "#D91C22", secondaryHex: "#2F3946", size: 38)
+    // Crisp red + charcoal wordmark printed on the clear acrylic front
+    drawHeaderWordmark(in: ctx, x: 294, y: 58, primaryHex: "#D91C22", secondaryHex: "#2F3946", size: 36)
   }
 
   return ctx.makeImage()!
