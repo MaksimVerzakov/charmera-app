@@ -27,7 +27,7 @@ Charmera App handles personal photos, videos, and removable USB/microSD hardware
 
 - Use **USB Host attach intents (`ACTION_USB_DEVICE_ATTACHED`)** scoped to the Kodak Charmera (`VID 0x1b3f`, `PID 0x8301`). Never accept USB sticks, card readers or other USB devices.
 - Use scoped **`MediaStore`** APIs (`Pictures/Charmera`, `Movies/Charmera`) to save imported media — never request broad `MANAGE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` or `READ_EXTERNAL_STORAGE`. Without them Android shows the app only the media it saved itself, which is all the gallery needs.
-- Request `POST_NOTIFICATIONS` (Android 13+) only for foreground auto-sync progress notifications.
+- Do not request `POST_NOTIFICATIONS`. The app shows sync progress itself, and the foreground sync works without the permission.
 
 ---
 

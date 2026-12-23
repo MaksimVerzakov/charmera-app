@@ -20,9 +20,9 @@ Sync history: the app keeps a private list of imported and deleted files, with t
 
 Settings: the app remembers your choices, such as the selected camera color.
 
-Motion sensor: the 3D camera in Settings tilts as you move your phone. Sensor readings are not saved.
+Motion sensor: the 3D camera tilts as you move your phone. Sensor readings are not saved.
 
-Notifications: if you allow them, they show sync progress.
+Notifications: the app never asks to send them. Android 12 and older show one with sync progress during an import.
 
 ## Deleting photos and videos
 

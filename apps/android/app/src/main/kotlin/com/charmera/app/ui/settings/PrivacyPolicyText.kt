@@ -24,8 +24,8 @@ internal object PrivacyPolicyText {
         "Your photo library: the app saves imports to the Charmera folders in Pictures and Movies, and shows the photos and videos it saved there. It has no permission to see your other photos. If you reinstall the app, it no longer shows earlier imports, but they stay in your library.",
         "Sync history: the app keeps a private list of imported and deleted files, with their names, sizes, dates and a digital fingerprint, so it doesn't import them twice.",
         "Settings: the app remembers your choices, such as the selected camera color.",
-        "Motion sensor: the 3D camera in Settings tilts as you move your phone. Sensor readings are not saved.",
-        "Notifications: if you allow them, they show sync progress.",
+        "Motion sensor: the 3D camera tilts as you move your phone. Sensor readings are not saved.",
+        "Notifications: the app never asks to send them. Android 12 and older show one with sync progress during an import.",
       ),
     ),
     PrivacyPolicySection(

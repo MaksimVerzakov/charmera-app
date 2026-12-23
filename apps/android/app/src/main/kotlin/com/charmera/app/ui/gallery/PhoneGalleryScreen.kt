@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -65,9 +67,12 @@ import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.media.spokenDescription
 import com.charmera.app.ui.components.CharmeraCard
+import com.charmera.app.ui.components.CharmeraConnectionCard
+import com.charmera.app.ui.components.CharmeraEditionCard
 import com.charmera.app.ui.components.CharmeraEmptyState
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.sync.SyncUiState
+import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraElevation
 import com.charmera.app.ui.theme.CharmeraShapes
@@ -96,6 +101,8 @@ fun PhoneGalleryScreen(
   onSyncNow: () -> Unit,
   onDismissSyncProblem: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
+  selectedEdition: BlindBoxEdition,
+  onSelectEdition: (BlindBoxEdition) -> Unit,
   onToggleSelection: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -106,13 +113,15 @@ fun PhoneGalleryScreen(
   }
   val hasItems = tabItems.isNotEmpty()
   val isSyncingNow = syncState.isRunning || uiState.isMountingCamera
+  val isGalleryEmpty = uiState.allMedia.isEmpty() && !uiState.isLoadingGallery
 
   Column(
     modifier = modifier
       .fillMaxSize()
       .background(colors.surfaceCanvas),
   ) {
-    if (isSyncingNow) {
+    // The empty gallery's connection card shows sync progress itself
+    if (uiState.isMountingCamera || (syncState.isRunning && !isGalleryEmpty)) {
       ActiveSyncTopBanner(
         statusText = if (uiState.isMountingCamera) {
           "Connecting to Charmera..."
@@ -123,7 +132,7 @@ fun PhoneGalleryScreen(
         canCancel = syncState.isRunning,
         onCancelSync = onCancelSync,
       )
-    } else if (syncState.problem != null) {
+    } else if (!syncState.isRunning && syncState.problem != null) {
       SyncProblemBanner(
         problem = syncState.problem,
         canRetry = uiState.isCameraMounted,
@@ -142,6 +151,31 @@ fun PhoneGalleryScreen(
         }
       }
 
+      isGalleryEmpty -> {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(CharmeraSpacing.Lg),
+          verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
+        ) {
+          CharmeraEditionCard(
+            selectedEdition = selectedEdition,
+            onSelectEdition = onSelectEdition,
+          )
+          CharmeraConnectionCard(
+            // The banner above already shows a sync problem
+            syncState = syncState.copy(problem = null),
+            isDeviceConnected = uiState.isCameraMounted,
+            isUsbAttached = uiState.isUsbAttachedOnly,
+            cameraStorageStats = uiState.cameraStorageStats,
+            onConnectCamera = onConnectCamera,
+            onCancelSync = onCancelSync,
+            onSyncNow = onSyncNow,
+          )
+        }
+      }
+
       !hasItems -> {
         Box(
           modifier = Modifier
@@ -150,39 +184,24 @@ fun PhoneGalleryScreen(
             .padding(bottom = CharmeraSpacing.Xxl * 3),
           contentAlignment = Alignment.Center,
         ) {
-          if (!uiState.isDeviceConnected) {
-            val isVideos = activeTab == GalleryTab.Videos
-            CharmeraEmptyState(
-              headline = if (isVideos) "No videos yet" else "Connect Charmera",
-              body = "Plug in over USB-C to sync.",
-              badgeText = null,
-              primaryActionLabel = "Connect",
-              onPrimaryAction = onConnectCamera,
-            )
-          } else {
-            val isVideos = activeTab == GalleryTab.Videos
-            CharmeraEmptyState(
-              headline = if (isSyncingNow) {
-                "Syncing..."
-              } else if (isVideos) {
-                "No videos yet"
-              } else {
-                "No photos yet"
-              },
-              body = if (isSyncingNow) {
-                "Importing from Charmera."
-              } else {
-                "Shoot and plug in anytime to sync."
-              },
-              badgeText = null,
-              primaryActionLabel = when {
-                isSyncingNow -> null
-                uiState.isCameraMounted -> "Sync now"
-                else -> "Connect"
-              },
-              onPrimaryAction = if (uiState.isCameraMounted) onSyncNow else onConnectCamera,
-            )
-          }
+          CharmeraEmptyState(
+            headline = when {
+              isSyncingNow -> "Syncing..."
+              activeTab == GalleryTab.Videos -> "No videos yet"
+              else -> "No photos yet"
+            },
+            body = when {
+              isSyncingNow -> "Importing from Charmera."
+              uiState.isDeviceConnected -> "Shoot and plug in anytime to sync."
+              else -> "Plug in over USB-C to sync."
+            },
+            primaryActionLabel = when {
+              isSyncingNow -> null
+              uiState.isCameraMounted -> "Sync now"
+              else -> "Connect"
+            },
+            onPrimaryAction = if (uiState.isCameraMounted) onSyncNow else onConnectCamera,
+          )
         }
       }
 
