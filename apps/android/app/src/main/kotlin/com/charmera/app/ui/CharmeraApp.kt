@@ -14,11 +14,16 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -363,16 +368,40 @@ fun CharmeraAppShell(
             .fillMaxSize()
             .padding(innerPadding),
         ) {
-          PhoneGalleryScreen(
-            uiState = galleryState,
-            syncState = syncState,
-            activeTab = selectedTab,
-            thumbnailLoader = thumbnailLoader,
-            onConnectCamera = onConnectCamera,
-            onCancelSync = onCancelSync,
-            onItemClick = onItemClick,
-            onToggleSelection = onToggleSelection,
-          )
+          AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = {
+              val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+              val enter = slideInHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                initialOffsetX = { width -> direction * (width / 10) },
+              ) + fadeIn(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+              ) + scaleIn(
+                initialScale = 0.985f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+              )
+              val exit = slideOutHorizontally(
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                targetOffsetX = { width -> -direction * (width / 12) },
+              ) + fadeOut(
+                animationSpec = tween(durationMillis = 160),
+              )
+              (enter togetherWith exit).using(SizeTransform(clip = false))
+            },
+            label = "galleryModeContent",
+          ) { activeTab ->
+            PhoneGalleryScreen(
+              uiState = galleryState,
+              syncState = syncState,
+              activeTab = activeTab,
+              thumbnailLoader = thumbnailLoader,
+              onConnectCamera = onConnectCamera,
+              onCancelSync = onCancelSync,
+              onItemClick = onItemClick,
+              onToggleSelection = onToggleSelection,
+            )
+          }
 
           AnimatedVisibility(
             visible = !galleryState.isSelectionMode,
