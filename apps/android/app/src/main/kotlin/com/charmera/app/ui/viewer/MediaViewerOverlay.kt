@@ -76,6 +76,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
+import com.charmera.app.data.media.spokenDescription
 import com.charmera.app.data.player.CharmeraAviPlayer
 import com.charmera.app.ui.components.CharmeraStatusBadge
 import com.charmera.app.ui.components.StatusBadgeTone
@@ -359,7 +360,7 @@ private fun FullScreenPhotoStage(
       fullBitmap != null -> {
         Image(
           bitmap = fullBitmap!!,
-          contentDescription = item.displayName,
+          contentDescription = item.spokenDescription(),
           contentScale = ContentScale.Fit,
           modifier = Modifier
             .fillMaxSize()
@@ -429,7 +430,7 @@ private fun FullScreenAviStage(
         ) {
           Icon(
             imageVector = Icons.Outlined.PlayCircleOutline,
-            contentDescription = "Play video ${item.displayName}",
+            contentDescription = "Play video",
             tint = colors.brandYellow,
             modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
           )
@@ -489,7 +490,7 @@ private fun FullScreenAviStage(
       if (frame != null) {
         Image(
           bitmap = frame,
-          contentDescription = item.displayName,
+          contentDescription = item.spokenDescription(),
           contentScale = ContentScale.Fit,
           modifier = Modifier.fillMaxSize(),
         )
@@ -573,7 +574,7 @@ private fun FullScreenVideoStage(
         ) {
           Icon(
             imageVector = Icons.Outlined.PlayCircleOutline,
-            contentDescription = "Play video ${item.displayName}",
+            contentDescription = "Play video",
             tint = colors.brandYellow,
             modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
           )
