@@ -1,11 +1,11 @@
 package com.charmera.core.date
 
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.offsetAt
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 enum class CaptureDateSource {
   UserBatchOffset,
@@ -149,8 +149,8 @@ object CaptureDateResolver {
 
   fun formatExifDateTime(dt: LocalDateTime): String {
     val y = dt.year.toString().padStart(4, '0')
-    val mo = dt.monthNumber.toString().padStart(2, '0')
-    val d = dt.dayOfMonth.toString().padStart(2, '0')
+    val mo = dt.month.number.toString().padStart(2, '0')
+    val d = dt.day.toString().padStart(2, '0')
     val h = dt.hour.toString().padStart(2, '0')
     val mi = dt.minute.toString().padStart(2, '0')
     val s = dt.second.toString().padStart(2, '0')

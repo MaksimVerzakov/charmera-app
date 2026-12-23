@@ -4,9 +4,9 @@ import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaDateGroup
 import com.charmera.core.model.MediaFilter
 import com.charmera.core.model.MediaType
-import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 /**
  * Pure Kotlin Multiplatform path validation, directory filtering, and chronological grouping rules
