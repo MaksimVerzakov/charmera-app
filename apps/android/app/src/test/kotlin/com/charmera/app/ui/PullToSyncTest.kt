@@ -5,9 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,6 +24,7 @@ import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.core.model.MediaType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +71,15 @@ class PullToSyncTest {
     settle()
   }
 
+  private fun swipeUp() {
+    compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.4f) }
+    settle()
+  }
+
+  private val isProgress = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+  private fun progress() = compose.onNode(isProgress)
+
   @Test
   fun pullingDownSyncsOnce() {
     show(connected)
@@ -101,18 +114,59 @@ class PullToSyncTest {
     compose.onNodeWithText("Sync complete").assertIsDisplayed()
     compose.onNodeWithText("8 photos added").assertIsDisplayed()
 
-    compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.4f) }
-    settle()
+    swipeUp()
     compose.onNodeWithText("Sync complete").assertDoesNotExist()
   }
 
   @Test
-  fun aFailedSyncStaysUntilItIsTriedAgain() {
+  fun swipingUpHidesTheResultEvenWhenAllPhotosFitOnTheScreen() {
+    sync = SyncUiState(problem = "2 photos weren't saved.", showResult = true)
+    show(connected.copy(allMedia = photos.take(1)))
+    compose.onNodeWithText("Sync incomplete").assertIsDisplayed()
+
+    swipeUp()
+    compose.onNodeWithText("Sync incomplete").assertDoesNotExist()
+  }
+
+  @Test
+  fun progressAndResultNeverShowTogether() {
+    sync = SyncUiState(isRunning = true)
+    show(connected)
+    progress().assertIsDisplayed()
+
+    fun assertOneAtATime(change: SyncUiState) {
+      sync = change
+      repeat(120) {
+        compose.mainClock.advanceTimeByFrame()
+        val shown = listOf("Sync complete", "Sync incomplete").sumOf { compose.onAllNodesWithText(it).fetchSemanticsNodes().size }
+        val running = compose.onAllNodes(isProgress).fetchSemanticsNodes().size
+        assertTrue("frame $it shows $running progress and $shown result", running + shown <= 1)
+      }
+    }
+    assertOneAtATime(SyncUiState(problem = "2 photos weren't saved.", showResult = true))
+    compose.onNodeWithText("Sync incomplete").assertIsDisplayed()
+    assertOneAtATime(SyncUiState(isRunning = true))
+    progress().assertIsDisplayed()
+    assertOneAtATime(SyncUiState(summary = "2 photos added", showResult = true))
+    compose.onNodeWithText("Sync complete").assertIsDisplayed()
+  }
+
+  @Test
+  fun swipingUpHidesProgressAndPullingDownShowsItAgain() {
+    sync = SyncUiState(isRunning = true)
+    show(connected.copy(allMedia = photos.take(1)))
+    swipeUp()
+    progress().assertDoesNotExist()
+
+    pull()
+    progress().assertIsDisplayed()
+    assertEquals(0, syncs)
+  }
+
+  @Test
+  fun aFailedSyncCanBeTriedAgain() {
     sync = SyncUiState(problem = "2 photos weren't saved.", showResult = true)
     show(connected)
-
-    compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.4f) }
-    settle()
     compose.onNodeWithText("2 photos weren't saved.").assertIsDisplayed()
     compose.onNodeWithText("Sync now").performClick()
     assertEquals(1, syncs)
