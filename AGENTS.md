@@ -30,6 +30,7 @@
   - A Conventional Commit PR title (`feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`)
   - A concise summary, verification commands run, and any screenshots
 - **Merge only when every check on the latest commit is green.** A check GitHub shows as skipped is fine: the Android jobs skip PRs that only touch docs, scripts or hooks. GitHub cannot enforce this on the current plan. Stacked PRs (a PR based on another PR's branch) run the same checks; merge them from the bottom up.
+- **Claude reviews each PR once**, when it is opened or leaves draft (`.github/workflows/claude-review.yml`). It skips trivial changes, Dependabot PRs and PRs from forks. Fix or answer its comments before merging; a green check only means that the review ran.
 - **UI PRs require Before/After screenshots (enforced by CI):** Whenever a PR changes Android (or future iOS/Web) UI (`apps/android/app/src/main/kotlin/com/charmera/app/ui/**` or `apps/android/app/src/main/res/**`):
   1. Capture **Before (`main`)** and **After (branch)** phone-viewport PNGs headlessly with `android preview render --build-working-dir <dir>/apps/android/app --fqn <PreviewFqn> --output <dir>` (or `adb exec-out screencap -p` from a connected Android device).
   2. Upload them to the dedicated orphan `pr-assets` branch so `main` stays free of binary PR assets:
