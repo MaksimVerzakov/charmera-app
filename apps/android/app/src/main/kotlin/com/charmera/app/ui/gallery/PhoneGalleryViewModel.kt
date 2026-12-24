@@ -8,6 +8,7 @@ import com.charmera.app.data.media.PhoneGalleryRepository
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.PhotoRotator
 import com.charmera.app.data.media.ThumbnailLoader
+import com.charmera.app.data.media.reloading
 import com.charmera.app.data.sync.CameraCleanupPlan
 import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
@@ -21,9 +22,13 @@ import com.charmera.app.ui.components.GalleryTab
 import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.model.MediaType
 import java.util.Locale
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,26 +105,20 @@ class PhoneGalleryViewModel(
   private val _uiState = MutableStateFlow(PhoneGalleryUiState())
   val uiState: StateFlow<PhoneGalleryUiState> = _uiState.asStateFlow()
 
+  /** Starts with one refresh, for the first load. */
+  private val galleryRefreshes = MutableSharedFlow<Unit>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    .apply { tryEmit(Unit) }
+
   private val autoPromptedDeviceIds = mutableSetOf<Int>()
 
   init {
-    refreshPhoneGallery()
-    observePhoneFolderChanges()
-    observeSyncLedgerUpdates()
+    observeGallery()
     observeUsbConnection()
     observeCameraSession()
   }
 
   fun refreshPhoneGallery() {
-    viewModelScope.launch {
-      val media = repository.loadFolderMedia()
-      _uiState.update {
-        it.copy(
-          isLoadingGallery = false,
-          allMedia = media,
-        )
-      }
-    }
+    galleryRefreshes.tryEmit(Unit)
   }
 
   fun connectCamera() {
@@ -365,31 +364,11 @@ class PhoneGalleryViewModel(
     return result.deletedCount
   }
 
-  private fun observePhoneFolderChanges() {
+  private fun observeGallery() {
     viewModelScope.launch {
-      repository.observeMediaChanges().collect {
-        val media = repository.loadFolderMedia()
-        _uiState.update {
-          it.copy(
-            isLoadingGallery = false,
-            allMedia = media,
-          )
-        }
-      }
-    }
-  }
-
-  private fun observeSyncLedgerUpdates() {
-    viewModelScope.launch {
-      syncLedger.history.collect {
-        val media = repository.loadFolderMedia()
-        _uiState.update {
-          it.copy(
-            isLoadingGallery = false,
-            allMedia = media,
-          )
-        }
-      }
+      merge(galleryRefreshes, repository.observeMediaChanges(), syncLedger.history.map {})
+        .reloading(repository::loadFolderMedia)
+        .collect { media -> _uiState.update { it.copy(isLoadingGallery = false, allMedia = media) } }
     }
   }
 

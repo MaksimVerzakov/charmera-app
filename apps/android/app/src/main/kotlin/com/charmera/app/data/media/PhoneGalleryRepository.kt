@@ -89,6 +89,7 @@ class PhoneGalleryRepository(
 ) {
   private val resolver = context.contentResolver
 
+  /** Throws when Android's photo store doesn't answer, so that a failed read is never taken for an empty gallery. */
   suspend fun loadFolderMedia(): List<PhoneMediaItem> = withContext(Dispatchers.IO) {
     val photos = queryImages()
     val videos = PhoneMediaGrouper.mergeVideosDeduplicated(
@@ -169,7 +170,7 @@ class PhoneGalleryRepository(
     }
   }
 
-  private fun queryImages(): List<PhoneMediaItem> = runCatching {
+  private fun queryImages(): List<PhoneMediaItem> {
     val out = mutableListOf<PhoneMediaItem>()
     val projection = arrayOf(
       MediaStore.Images.Media._ID,
@@ -193,7 +194,7 @@ class PhoneGalleryRepository(
       selection,
       selectionArgs,
       sortOrder,
-    )?.use { cursor ->
+    ).let { checkNotNull(it) { "The photo store did not answer" } }.use { cursor ->
       val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
       val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
       val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
@@ -224,10 +225,10 @@ class PhoneGalleryRepository(
         )
       }
     }
-    out
-  }.getOrDefault(emptyList())
+    return out
+  }
 
-  private fun queryVideos(): List<PhoneMediaItem> = runCatching {
+  private fun queryVideos(): List<PhoneMediaItem> {
     val out = mutableListOf<PhoneMediaItem>()
     val projection = arrayOf(
       MediaStore.Video.Media._ID,
@@ -253,7 +254,7 @@ class PhoneGalleryRepository(
       selection,
       selectionArgs,
       sortOrder,
-    )?.use { cursor ->
+    ).let { checkNotNull(it) { "The photo store did not answer" } }.use { cursor ->
       val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
       val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
       val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
@@ -286,8 +287,8 @@ class PhoneGalleryRepository(
         )
       }
     }
-    out
-  }.getOrDefault(emptyList())
+    return out
+  }
 
   private fun queryFallbackAviFiles(): List<PhoneMediaItem> = runCatching {
     val out = mutableListOf<PhoneMediaItem>()

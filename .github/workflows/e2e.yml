@@ -41,6 +41,13 @@ jobs:
         with:
           cache-disabled: true
 
+      # The emulator doesn't start with less than 7.4 GB free, and the runner has about 4 GB left by then.
+      # None of these preinstalled tools are used here.
+      - name: Free Disk Space for the Emulator
+        run: |
+          sudo rm -rf "$ANDROID_HOME/ndk" /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Let the Emulator Use Hardware Acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -52,6 +59,12 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew :app:e2ePhoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+
+      - name: Print the Failed Tests
+        if: failure()
+        run: |
+          find apps/android/app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec \
+            grep -hE -A 3 '<testcase|<failure' {} + || true
 
       - name: Upload Test Report
         if: failure()

@@ -58,6 +58,18 @@ class OneWaySyncEngineTest {
   }
 
   @Test
+  fun recordsThePhotosNameOnThePhoneSoCleanUpFindsTheCopy() = runTest {
+    val item = photo("PICT0000.jpg")
+    val phoneName = "PICT0000_20261225_070440_324.jpg"
+    photoResults["PICT0000.jpg"] = { savedPhoto(item).copy(outputFileName = phoneName) }
+
+    engine.syncItemsOneWay(listOf(item))
+
+    val record = ledger.getSyncedLedgerMap().getValue("fp-PICT0000.jpg")
+    assertTrue(PhoneMediaLookup { PhoneMedia(phoneName, 1200) }.hasCopyOf(record))
+  }
+
+  @Test
   fun aFailedFileIsNotRecordedAndDoesNotStopTheOthers() = runTest {
     photoResults["PICT0000.jpg"] = { PhotoImportResult.Failed("Read 512 of 1200 bytes") }
     videoResults["MOVI0001.avi"] = { VideoImportResult.Failed("Encoder failed") }
@@ -166,6 +178,7 @@ class OneWaySyncEngineTest {
 
   private fun savedPhoto(item: CameraMediaItem) = PhotoImportResult.Saved(
     savedUri = "content://media/${item.displayName}",
+    outputFileName = item.displayName,
     inspection = INSPECTION,
   )
 

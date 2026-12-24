@@ -15,6 +15,9 @@ import org.robolectric.Robolectric
 class FakeMediaStore : ContentProvider() {
   val rows = linkedMapOf<Long, ContentValues>()
   var storeBytes = true
+
+  /** Names that Android has numbered up to "(31)" already, so it accepts no more of them. */
+  val fullNames = mutableSetOf<String>()
   private var nextId = 1L
 
   fun file(id: Long): File = File(requireNotNull(context).cacheDir, "media-$id")
@@ -22,6 +25,8 @@ class FakeMediaStore : ContentProvider() {
   override fun onCreate(): Boolean = true
 
   override fun insert(uri: Uri, values: ContentValues?): Uri {
+    val name = values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME)
+    check(name !in fullNames) { "Failed to build unique file: $name" }
     val id = nextId++
     rows[id] = ContentValues(values)
     file(id).writeBytes(ByteArray(0))
