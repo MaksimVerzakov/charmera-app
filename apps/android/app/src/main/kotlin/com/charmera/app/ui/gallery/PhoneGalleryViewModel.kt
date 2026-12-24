@@ -2,7 +2,6 @@ package com.charmera.app.ui.gallery
 
 import android.app.Application
 import android.hardware.usb.UsbDevice
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.db.SyncLedgerDatabase
@@ -475,7 +474,7 @@ class PhoneGalleryViewModel(
           }
         },
         onFailure = { err ->
-          Log.w("Charmera", "Can't read the camera", err)
+          android.util.Log.w("Charmera", "Can't read the camera", err)
           _uiState.update {
             it.copy(
               isMountingCamera = false,
