@@ -40,7 +40,7 @@ Commands that change the card also unplug the camera. Each one logs `<command> d
 ./gradlew e2ePhoneDebugAndroidTest
 ```
 
-On GitHub, start the **E2E (Android Emulator)** workflow by hand. Don't use `connectedDebugAndroidTest` with a phone attached: it replaces the app on every connected device and clears its data.
+GitHub runs these tests after each merge to `main`, and a failing test stops the release. Pull requests don't run them, so start the **E2E (Android Emulator)** workflow by hand to check one. Don't use `connectedDebugAndroidTest` with a phone attached: it replaces the app on every connected device and clears its data.
 
 ## References
 - [`../../DESIGN.md`](../../DESIGN.md)
