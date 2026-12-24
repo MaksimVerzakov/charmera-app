@@ -1,5 +1,6 @@
 package com.charmera.app.ui.sync
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -11,11 +12,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,6 +52,9 @@ private const val START_TIMEOUT_MS = 1_500L
 /** Connecting hands over to syncing with a short gap, which shouldn't make the indicator blink. */
 private const val HANDOVER_MS = 400L
 
+/** Material 3 draws the pulling indicator larger than the running one. This keeps its size when one becomes the other. */
+private const val PULL_INDICATOR_SCALE = 0.88f
+
 /** What the status area above the gallery shows. */
 private sealed interface StatusContent {
   data object Loader : StatusContent
@@ -58,6 +64,47 @@ private sealed interface StatusContent {
     val text: String,
     val canRetry: Boolean = false,
   ) : StatusContent
+}
+
+/**
+ * Opens the status area with one position, whether the finger or an animation moves it. The default state sends the
+ * pull distance back to zero on release, which made the photos jump up before the area opened for the sync.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private class StatusAreaState : PullToRefreshState {
+  private val openness = Animatable(0f)
+  private var isHeldOpen by mutableStateOf(false)
+
+  /** From 0, closed, to 1, fully open. */
+  val openFraction: Float
+    get() = openness.value
+
+  /** How far the finger has pulled. Zero as soon as it lets go. */
+  override var distanceFraction by mutableFloatStateOf(0f)
+    private set
+
+  override val isAnimating: Boolean
+    get() = openness.isRunning
+
+  override suspend fun snapTo(targetValue: Float) {
+    distanceFraction = targetValue
+    openness.snapTo(if (isHeldOpen) 1f else targetValue.coerceIn(0f, 1f))
+  }
+
+  override suspend fun animateToThreshold() = settle()
+
+  override suspend fun animateToHidden() = settle()
+
+  /** Keeps the area open for a running sync or a message, or lets it close. */
+  suspend fun holdOpen(isHeld: Boolean) {
+    isHeldOpen = isHeld
+    settle()
+  }
+
+  private suspend fun settle() {
+    distanceFraction = 0f
+    openness.animateTo(if (isHeldOpen) 1f else 0f, CharmeraMotion.spatial())
+  }
 }
 
 /**
@@ -124,7 +171,7 @@ fun PullToSyncBox(
   }
 
   val isRefreshing = isBusy && !isProgressHidden && !galleryState.isGalleryEmpty
-  val pullState = rememberPullToRefreshState()
+  val pullState = remember { StatusAreaState() }
 
   PullToRefreshBox(
     isRefreshing = isRefreshing,
@@ -158,12 +205,7 @@ fun PullToSyncBox(
         StatusContent.Message(SyncStatusKind.Incomplete, "${syncState.problem} Reconnect Charmera to try again.")
     }
 
-    // After a sync the pull distance runs back to zero by itself, which isn't a new pull
-    val isPulled by remember { derivedStateOf { pullState.distanceFraction > 0f } }
-    var isSettling by remember { mutableStateOf(false) }
-    LaunchedEffect(isPulled) { if (!isPulled) isSettling = false }
-    LaunchedEffect(isRefreshing) { if (isRefreshing) isSettling = true }
-    val isPulling = isPulled && !isRefreshing && !isSettling
+    val isPulling by remember { derivedStateOf { pullState.distanceFraction > 0f } }
 
     val target = when {
       isRefreshing || isPulling -> StatusContent.Loader
@@ -171,13 +213,8 @@ fun PullToSyncBox(
     }
     val isHeldOpen = isRefreshing || message != null
 
-    // How far the area is open without a finger pulling it. It stays open when a result replaces the indicator.
-    val openFraction = remember { Animatable(0f) }
-    LaunchedEffect(isHeldOpen) {
-      openFraction.animateTo(if (isHeldOpen) 1f else 0f, CharmeraMotion.spatial())
-    }
-    val currentOpenFraction = { maxOf(openFraction.value, pullState.distanceFraction).coerceIn(0f, 1f) }
-    val isClosed by remember { derivedStateOf { currentOpenFraction() == 0f } }
+    LaunchedEffect(isHeldOpen) { pullState.holdOpen(isHeldOpen) }
+    val isClosed by remember { derivedStateOf { pullState.openFraction == 0f } }
 
     // One thing leaves before the next appears. The last one stays while the area closes.
     var shown by remember { mutableStateOf<StatusContent?>(null) }
@@ -209,28 +246,35 @@ fun PullToSyncBox(
           .clipToBounds()
           .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-            val height = (placeable.height * currentOpenFraction()).roundToInt()
+            val height = (placeable.height * pullState.openFraction).roundToInt()
             layout(placeable.width, height) { placeable.place(0, height - placeable.height) }
-          },
+          }
+          .animateContentSize(CharmeraMotion.spatial()),
       ) {
+        // An invisible message, so the indicator always has the room that a result needs
+        CharmeraSyncStatus(
+          kind = SyncStatusKind.Complete,
+          message = "",
+          modifier = Modifier
+            .alpha(0f)
+            .clearAndSetSemantics {},
+        )
         when (val status = shown) {
           null -> Unit
           StatusContent.Loader -> Box(
-            modifier = Modifier.graphicsLayer { alpha = contentAlpha.value },
+            modifier = Modifier
+              .matchParentSize()
+              .graphicsLayer { alpha = contentAlpha.value },
             contentAlignment = Alignment.Center,
           ) {
-            // An invisible message gives the indicator exactly the room that a result needs
-            CharmeraSyncStatus(
-              kind = SyncStatusKind.Complete,
-              message = "",
-              modifier = Modifier
-                .alpha(0f)
-                .clearAndSetSemantics {},
-            )
-            if (isPulling) {
-              LoadingIndicator(progress = { pullState.distanceFraction.coerceIn(0f, 1f) }, color = colors.accent)
-            } else {
+            if (isRefreshing) {
               LoadingIndicator(color = colors.accent)
+            } else {
+              LoadingIndicator(
+                progress = { pullState.openFraction },
+                modifier = Modifier.scale(PULL_INDICATOR_SCALE),
+                color = colors.accent,
+              )
             }
           }
           is StatusContent.Message -> CharmeraSyncStatus(

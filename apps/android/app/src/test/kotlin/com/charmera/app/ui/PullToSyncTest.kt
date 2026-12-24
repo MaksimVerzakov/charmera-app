@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -46,6 +47,7 @@ class PullToSyncTest {
   private val connected = PhoneGalleryUiState(isLoadingGallery = false, isCameraMounted = true, allMedia = photos)
   private var sync by mutableStateOf(SyncUiState())
   private var syncs = 0
+  private var onSync = {}
   private var connects = 0
 
   private fun show(gallery: PhoneGalleryUiState, settings: Boolean = false) {
@@ -57,7 +59,10 @@ class PullToSyncTest {
           galleryState = gallery,
           syncState = sync,
           initialShowSettings = settings,
-          onSyncNow = { syncs++ },
+          onSyncNow = {
+            syncs++
+            onSync()
+          },
           onConnectCamera = { connects++ },
           onDismissSyncResult = { sync = sync.copy(showResult = false) },
         )
@@ -127,9 +132,80 @@ class PullToSyncTest {
     compose.onNodeWithText("Sync complete").assertIsDisplayed()
   }
 
+  @Test
+  fun photosDoNotJumpBackWhenASyncStarts() {
+    onSync = { sync = SyncUiState(isRunning = true) }
+    assertAreaSettlesInOneMove(connected)
+    progress().assertIsDisplayed()
+  }
+
+  @Test
+  fun photosDoNotJumpBackWhenTheCameraIsMissing() {
+    assertAreaSettlesInOneMove(connected.copy(isCameraMounted = false))
+    compose.onNodeWithText("Charmera not connected").assertIsDisplayed()
+  }
+
+  @Test
+  fun aShortPullClosesInOneMove() {
+    show(connected)
+    val closed = firstPhotoTop()
+    dragDown(steps = 3)
+    val tops = topsAfterRelease()
+    assertTrue(tops.first() > closed)
+    assertEquals(tops.sortedDescending(), tops)
+    assertEquals(closed, tops.last(), 0.5f)
+    assertEquals(0, syncs)
+  }
+
+  @Test
+  fun aTallProblemGivesWayToTheIndicatorSmoothly() {
+    sync = SyncUiState(problem = "2 photos and 1 video weren't saved. ".repeat(3).trim(), showResult = true)
+    show(connected)
+    val tall = firstPhotoTop()
+
+    sync = SyncUiState(isRunning = true)
+    val tops = listOf(tall) + List(90) {
+      compose.mainClock.advanceTimeByFrame()
+      firstPhotoTop()
+    }
+    val biggestStep = tops.zipWithNext { a, b -> a - b }.max()
+    assertTrue("area shrank", tops.last() < tall)
+    assertTrue("moved $biggestStep in one frame", biggestStep < (tall - tops.last()) / 2)
+  }
+
+  private fun assertAreaSettlesInOneMove(gallery: PhoneGalleryUiState) {
+    show(gallery)
+    val closed = firstPhotoTop()
+    dragDown(steps = 12)
+    val tops = topsAfterRelease()
+    assertTrue("area opened", tops.first() > closed)
+    assertEquals("photos never move back up", tops.sorted(), tops)
+  }
+
+  private fun dragDown(steps: Int) {
+    compose.onRoot().performTouchInput { down(Offset(centerX, height * 0.3f)) }
+    repeat(steps) {
+      compose.onRoot().performTouchInput { moveBy(Offset(0f, 40f)) }
+      compose.mainClock.advanceTimeByFrame()
+    }
+  }
+
+  private fun topsAfterRelease(): List<Float> {
+    val before = firstPhotoTop()
+    compose.onRoot().performTouchInput { up() }
+    return listOf(before) + List(90) {
+      compose.mainClock.advanceTimeByFrame()
+      firstPhotoTop()
+    }
+  }
+
   private fun firstPhotoTop() =
     compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Photo", substring = true))
-      .fetchSemanticsNodes().minOf { it.boundsInRoot.top }
+      .fetchSemanticsNodes()
+      // Photos that the grid keeps around off screen have no position
+      .map { it.boundsInRoot.top }
+      .filter { it > 0f }
+      .min()
 
   @Test
   fun pullingDownWaitsWhileFilesAreBeingDeleted() {
@@ -150,6 +226,20 @@ class PullToSyncTest {
     compose.onNodeWithText("8 photos added").assertIsDisplayed()
 
     swipeUp()
+    compose.onNodeWithText("Sync complete").assertDoesNotExist()
+  }
+
+  @Test
+  fun aNewResultReplacesTheOldOne() {
+    sync = SyncUiState(summary = "8 photos added", showResult = true)
+    show(connected)
+    compose.onNodeWithText("Sync complete").assertIsDisplayed()
+
+    sync = SyncUiState(problem = "2 photos weren't saved.", showResult = true)
+    // Nothing is moving, so the change has to be picked up before the clock runs
+    compose.waitForIdle()
+    settle()
+    compose.onNodeWithText("Sync incomplete").assertIsDisplayed()
     compose.onNodeWithText("Sync complete").assertDoesNotExist()
   }
 
