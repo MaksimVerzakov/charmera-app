@@ -193,7 +193,7 @@ class OneWaySyncEngine(
           ledger.recordSynced(
             SyncHistoryEntry(
               fingerprint = candidate.fingerprint,
-              displayName = item.displayName,
+              displayName = saved.outputFileName,
               relativePath = item.relativePath,
               type = MediaType.Photo,
               sizeBytes = item.sizeBytes,

@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 sealed interface PhotoImportResult {
   data class Saved(
     val savedUri: String,
+    val outputFileName: String,
     val inspection: JpegExifInspection,
   ) : PhotoImportResult
 
@@ -122,6 +123,7 @@ class MediaStorePhotoImporter(
 
       PhotoImportResult.Saved(
         savedUri = insertedUri.toString(),
+        outputFileName = displayName,
         inspection = inspection,
       )
     } catch (t: Throwable) {
