@@ -26,6 +26,19 @@ class SyncPreferences private constructor(
   )
   val settings: StateFlow<SyncSettings> = _settings.asStateFlow()
 
+  private val _photoAccessAnswered = MutableStateFlow(prefs.getBoolean(KEY_PHOTO_ACCESS_ANSWERED, false))
+
+  /**
+   * True once the user has answered the request for photo access, either way. Kept here because Android
+   * leaves this file out of backups: a restored answer would come without the access itself.
+   */
+  val photoAccessAnswered: StateFlow<Boolean> = _photoAccessAnswered.asStateFlow()
+
+  fun setPhotoAccessAnswered() {
+    prefs.edit().putBoolean(KEY_PHOTO_ACCESS_ANSWERED, true).apply()
+    _photoAccessAnswered.value = true
+  }
+
   /** Forgets the last result, so that a sync the system stops is never shown as complete. */
   fun startSync() = save(SyncSettings())
 
@@ -47,6 +60,7 @@ class SyncPreferences private constructor(
     private const val PREFS_NAME = "charmera_sync_prefs"
     private const val KEY_SYNC_PROBLEM = "sync_problem"
     private const val KEY_SHOW_RESULT = "show_result"
+    private const val KEY_PHOTO_ACCESS_ANSWERED = "photo_access_answered"
 
     @Volatile
     private var instance: SyncPreferences? = null

@@ -24,6 +24,10 @@ class MergedManifestTest {
       setOf(
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        // Finds shots from an earlier installation. READ_EXTERNAL_STORAGE is for Android 12 and older only.
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         // WorkManager: keeps the phone awake during a sync and restores unfinished work after a restart.
         "android.permission.WAKE_LOCK",
         "android.permission.RECEIVE_BOOT_COMPLETED",

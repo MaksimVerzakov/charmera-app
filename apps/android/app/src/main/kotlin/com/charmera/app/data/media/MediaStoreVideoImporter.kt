@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
 import com.charmera.app.data.sync.VideoImporter
+import com.charmera.core.avi.AviDemuxer
+import com.charmera.core.avi.AviParseResult
 import com.charmera.core.date.CaptureDateResolver
 import com.charmera.core.date.ResolvedCaptureDate
 import com.charmera.core.model.CameraMediaItem
@@ -24,6 +26,8 @@ sealed interface VideoImportResult {
     val outputFileName: String,
     val resolvedDate: ResolvedCaptureDate,
     val durationMs: Long,
+    /** The phone had this video already, so nothing was converted. */
+    val wasOnPhone: Boolean = false,
   ) : VideoImportResult
 
   data class Failed(val reason: String) : VideoImportResult
@@ -38,6 +42,7 @@ sealed interface VideoImportResult {
 class MediaStoreVideoImporter(
   private val context: Context,
   private val transcoder: VideoTranscoder = AviToMp4Transcoder(context),
+  private val earlierImports: EarlierImports = EarlierImports.None,
 ) : VideoImporter {
 
   override suspend fun importVideo(
@@ -57,6 +62,19 @@ class MediaStoreVideoImporter(
     val shotEpochMs = resolvedDate.epochMillis
     val shotEpochSec = (shotEpochMs / 1000L).coerceAtLeast(0L)
     val outputDisplayName = deriveMp4DisplayName(item.displayName)
+
+    val earlierCopy = earlierImports.findVideo(item.displayName, shotEpochMs) { readDurationMs(item) }
+    if (earlierCopy != null) {
+      val found = VideoImportResult.Saved(
+        savedUri = earlierCopy.contentUriString,
+        outputFileName = earlierCopy.displayName,
+        resolvedDate = resolvedDate,
+        durationMs = earlierCopy.durationMs ?: 0L,
+        wasOnPhone = true,
+      )
+      withContext(NonCancellable) { onSaved(found) }
+      return@withContext found
+    }
 
     val tempDir = File(context.cacheDir, "charmera_transcode").apply { mkdirs() }
     val tempMp4 = File(tempDir, "tmp_${UUID.randomUUID()}.mp4")
@@ -146,6 +164,12 @@ class MediaStoreVideoImporter(
       VideoImportResult.Failed(t.message ?: "Interrupted while saving '$displayName'.")
     }
   }
+
+  private fun readDurationMs(item: CameraMediaItem): Long? = runCatching {
+    UriByteSource.openReadOnly(context, item.uriString)?.use { source ->
+      (AviDemuxer.parse(source) as? AviParseResult.Success)?.index?.durationMs
+    }
+  }.getOrNull()
 
   private fun deriveMp4DisplayName(originalName: String): String {
     val clean = originalName.substringAfterLast('/').substringAfterLast('\\')

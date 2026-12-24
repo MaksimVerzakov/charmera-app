@@ -26,6 +26,8 @@ sealed interface PhotoImportResult {
     val savedUri: String,
     val outputFileName: String,
     val inspection: JpegExifInspection,
+    /** The phone had this photo already, so nothing was written. */
+    val wasOnPhone: Boolean = false,
   ) : PhotoImportResult
 
   data class Failed(val reason: String) : PhotoImportResult
@@ -39,6 +41,7 @@ sealed interface PhotoImportResult {
  */
 class MediaStorePhotoImporter(
   private val context: Context,
+  private val earlierImports: EarlierImports = EarlierImports.None,
 ) : PhotoImporter {
   override suspend fun importPhoto(
     item: CameraMediaItem,
@@ -68,6 +71,17 @@ class MediaStorePhotoImporter(
     ) {
       is ExifRepairResult.Success -> repairResult
       is ExifRepairResult.Failure -> return@withContext PhotoImportResult.Failed(repairResult.reason)
+    }
+
+    earlierImports.findPhoto(repaired.repairedBytes)?.let { copy ->
+      val found = PhotoImportResult.Saved(
+        savedUri = copy.contentUriString,
+        outputFileName = copy.displayName,
+        inspection = repaired.inspection,
+        wasOnPhone = true,
+      )
+      withContext(NonCancellable) { onSaved(found) }
+      return@withContext found
     }
 
     ensureActive()

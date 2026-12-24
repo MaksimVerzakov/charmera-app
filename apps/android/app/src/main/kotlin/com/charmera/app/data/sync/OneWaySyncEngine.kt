@@ -3,8 +3,10 @@ package com.charmera.app.data.sync
 import android.content.Context
 import com.charmera.app.data.db.SyncHistoryEntry
 import com.charmera.app.data.db.SyncLedgerDatabase
+import com.charmera.app.data.media.EarlierImports
 import com.charmera.app.data.media.MediaStorePhotoImporter
 import com.charmera.app.data.media.MediaStoreVideoImporter
+import com.charmera.app.data.media.PhoneEarlierImports
 import com.charmera.app.data.media.PhotoImportResult
 import com.charmera.app.data.media.VideoImportResult
 import com.charmera.core.model.CameraMediaItem
@@ -93,10 +95,21 @@ class OneWaySyncEngine(
   private val phoneMedia: PhoneMediaLookup,
 ) {
   constructor(context: Context) : this(
+    context = context,
     ledger = SyncLedgerDatabase.getInstance(context),
+  )
+
+  private constructor(context: Context, ledger: SyncLedger) : this(
+    context = context,
+    ledger = ledger,
+    earlierImports = PhoneEarlierImports(context) { ledger.getSyncedLedgerMap().values.map { it.savedUri } },
+  )
+
+  private constructor(context: Context, ledger: SyncLedger, earlierImports: EarlierImports) : this(
+    ledger = ledger,
     fingerprinter = UriCameraFingerprinter(context),
-    photoImporter = MediaStorePhotoImporter(context),
-    videoImporter = MediaStoreVideoImporter(context),
+    photoImporter = MediaStorePhotoImporter(context, earlierImports),
+    videoImporter = MediaStoreVideoImporter(context, earlierImports = earlierImports),
     phoneMedia = MediaStorePhoneMediaLookup(context),
   )
 
@@ -142,6 +155,7 @@ class OneWaySyncEngine(
 
     var importedPhotos = 0
     var importedVideos = 0
+    var foundOnPhone = 0
 
     plan.toImport.forEachIndexed { idx, candidate ->
       currentCoroutineContext().ensureActive()
@@ -185,7 +199,7 @@ class OneWaySyncEngine(
           },
         )
         when (result) {
-          is VideoImportResult.Saved -> importedVideos++
+          is VideoImportResult.Saved -> if (result.wasOnPhone) foundOnPhone++ else importedVideos++
           is VideoImportResult.Failed -> countFailure(item.type)
         }
       } else {
@@ -204,7 +218,7 @@ class OneWaySyncEngine(
           )
         }
         when (result) {
-          is PhotoImportResult.Saved -> importedPhotos++
+          is PhotoImportResult.Saved -> if (result.wasOnPhone) foundOnPhone++ else importedPhotos++
           is PhotoImportResult.Failed -> countFailure(item.type)
         }
       }
@@ -213,7 +227,7 @@ class OneWaySyncEngine(
     SyncRunReport(
       importedPhotos = importedPhotos,
       importedVideos = importedVideos,
-      skippedAlreadySynced = plan.alreadySyncedCount,
+      skippedAlreadySynced = plan.alreadySyncedCount + foundOnPhone,
       failedPhotos = failedPhotos,
       failedVideos = failedVideos,
       uncheckedPhotos = uncheckedPhotos,

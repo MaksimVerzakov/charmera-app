@@ -11,7 +11,6 @@ import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -38,13 +37,13 @@ class PhotoRotatorTest {
     val (uri, file) = importPhoto()
     val original = file.readBytes()
 
-    assertTrue(rotator.rotateClockwise(uri))
+    assertEquals(RotationResult.Rotated, rotator.rotateClockwise(uri))
     val turned = file.readBytes()
     assertEquals(original.size, turned.size)
     assertEquals(1, original.indices.count { original[it] != turned[it] })
     assertEquals(6, JpegOrientation.find(turned)?.value)
 
-    repeat(3) { assertTrue(rotator.rotateClockwise(uri)) }
+    repeat(3) { assertEquals(RotationResult.Rotated, rotator.rotateClockwise(uri)) }
     assertArrayEquals(original, file.readBytes())
   }
 
@@ -75,9 +74,17 @@ class PhotoRotatorTest {
     val plain = "not a photo".encodeToByteArray()
     file.writeBytes(plain)
 
-    assertFalse(rotator.rotateClockwise(uri))
+    assertEquals(RotationResult.Failed, rotator.rotateClockwise(uri))
     assertArrayEquals(plain, file.readBytes())
-    assertFalse(rotator.rotateClockwise("content://missing.provider/1"))
+    assertEquals(RotationResult.Failed, rotator.rotateClockwise("content://missing.provider/1"))
+  }
+
+  @Test
+  fun aPhotoOfAnEarlierInstallationNeedsConsent() = runTest {
+    val (uri, _) = importPhoto()
+    store.refuseWrites = true
+
+    assertEquals(RotationResult.NeedsConsent, rotator.rotateClockwise(uri))
   }
 
   /** Red on the left, blue elsewhere. */

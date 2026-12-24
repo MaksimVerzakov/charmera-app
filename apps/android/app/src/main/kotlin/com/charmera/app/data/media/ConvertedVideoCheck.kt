@@ -29,7 +29,7 @@ internal fun findConvertedVideoProblem(
 internal fun hasTooManyDamagedFrames(damaged: Int, total: Int): Boolean =
   damaged > maxOf(1, total / MAX_DAMAGED_FRAME_DIVISOR)
 
-private fun isCloseTo(actualUs: Long, expectedUs: Long): Boolean =
+internal fun isCloseTo(actualUs: Long, expectedUs: Long): Boolean =
   actualUs > 0L && abs(actualUs - expectedUs) <= maxOf(MIN_TOLERANCE_US, expectedUs / TOLERANCE_DIVISOR)
 
 private const val MAX_DAMAGED_FRAME_DIVISOR = 50 // 2%

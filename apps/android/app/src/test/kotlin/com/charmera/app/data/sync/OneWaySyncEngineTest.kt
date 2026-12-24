@@ -58,6 +58,18 @@ class OneWaySyncEngineTest {
   }
 
   @Test
+  fun shotsFoundOnThePhoneAreRecordedButNotCalledAdded() = runTest {
+    photoResults["PICT0000.jpg"] = { savedPhoto(photo("PICT0000.jpg")).copy(wasOnPhone = true) }
+    videoResults["MOVI0001.avi"] = { savedVideo(video("MOVI0001.avi")).copy(wasOnPhone = true) }
+
+    val report = engine.syncItemsOneWay(listOf(photo("PICT0000.jpg"), video("MOVI0001.avi")))
+
+    assertEquals("No new photos or videos", report.summary)
+    assertEquals(2, report.skippedAlreadySynced)
+    assertEquals(setOf("fp-PICT0000.jpg", "fp-MOVI0001.avi"), ledger.entries.keys)
+  }
+
+  @Test
   fun recordsThePhotosNameOnThePhoneSoCleanUpFindsTheCopy() = runTest {
     val item = photo("PICT0000.jpg")
     val phoneName = "PICT0000_20261225_070440_324.jpg"

@@ -45,6 +45,8 @@ class MainFlowsTest {
     context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     find(By.text("Pick a blind box"))
     find(By.text("Skip")).click()
+    // With access, the photos of earlier tests would show too
+    find(By.res(Pattern.compile(".*:id/permission_deny_button"))).click()
     find(By.text("Plug in over USB-C to sync."))
   }
 

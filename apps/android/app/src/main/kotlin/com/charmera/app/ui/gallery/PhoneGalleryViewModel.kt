@@ -7,11 +7,13 @@ import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.media.PhoneGalleryRepository
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.PhotoRotator
+import com.charmera.app.data.media.RotationResult
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.media.reloading
 import com.charmera.app.data.sync.CameraCleanupPlan
 import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
+import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.sync.hasCopyOf
 import com.charmera.app.data.usb.CharmeraUsbMonitor
 import com.charmera.app.data.usb.PluggedInCamera
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
@@ -97,6 +100,7 @@ class PhoneGalleryViewModel(
   private val usbMonitor = CharmeraUsbMonitor(application)
   private val usbSession = UsbMassStorageSessionManager.getInstance()
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
+  private val syncPrefs = SyncPreferences.getInstance(application)
   private val phoneMedia = MediaStorePhoneMediaLookup(application)
   private val photoRotator = PhotoRotator(application)
   private val rotationLock = Mutex()
@@ -298,13 +302,13 @@ class PhoneGalleryViewModel(
   }
 
   /** Turns a photo a quarter clockwise. Quick taps wait for each other, so none is lost. */
-  fun rotatePhoto(item: PhoneMediaItem, onFailed: () -> Unit) {
+  fun rotatePhoto(item: PhoneMediaItem, onNeedsConsent: () -> Unit, onFailed: () -> Unit) {
     viewModelScope.launch {
       rotationLock.withLock {
-        if (photoRotator.rotateClockwise(item.contentUriString)) {
-          thumbnailLoader.reloadPhoto(item.contentUriString)
-        } else {
-          onFailed()
+        when (photoRotator.rotateClockwise(item.contentUriString)) {
+          RotationResult.Rotated -> thumbnailLoader.reloadPhoto(item.contentUriString)
+          RotationResult.NeedsConsent -> onNeedsConsent()
+          RotationResult.Failed -> onFailed()
         }
       }
     }
@@ -434,14 +438,19 @@ class PhoneGalleryViewModel(
         onSuccess = { (label, _) ->
           drainPendingCameraDeletesInternal()
           val storageStats = usbSession.readStorageStats()
-          // Automatically sync new photos and videos into Pictures/Charmera & Movies/Charmera on connect.
-          CharmeraAutoSyncWorker.enqueue(getApplication())
+          val canSyncNow = syncPrefs.photoAccessAnswered.value
+          if (canSyncNow) CharmeraAutoSyncWorker.enqueue(getApplication())
           _uiState.update {
             it.copy(
               isMountingCamera = false,
               cameraLabel = label,
               cameraStorageStats = storageStats,
             )
+          }
+          if (!canSyncNow) {
+            // Syncing before the answer would save shots from an earlier installation a second time
+            syncPrefs.photoAccessAnswered.first { it }
+            if (usbSession.isMountedFor(device.deviceId)) CharmeraAutoSyncWorker.enqueue(getApplication())
           }
         },
         onFailure = { err ->
