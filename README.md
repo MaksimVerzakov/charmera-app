@@ -1,16 +1,30 @@
 # Charmera Gallery
 
-An unofficial, offline-first companion monorepo (**Android**, **iOS**, and **Web** — starting with **Android v1.0**) for the **Kodak Charmera** keychain digital camera.
+An unofficial, offline Android app for the **Kodak Charmera** keychain digital camera. It copies photos and videos from the camera to the phone over USB-C, with the right dates.
 
-> **Disclaimer:** Charmera Gallery is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Ltd.
+> **Disclaimer:** Charmera Gallery is an independent, unofficial app. It is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Ltd.
+
+**Status:** in development, not on Google Play yet. iOS and web versions are planned, but no code exists for them.
+
+**Needs:** Android 10 or later, a phone with USB host (OTG) support, and a Charmera with a FAT32 or exFAT card.
 
 ---
 
-## What It Solves
+## What It Does
 
-1. **Accurate Shot Dates (Lossless EXIF Repair):** Fixes the Kodak Charmera firmware's malformed EXIF timestamps (`YYYY:MM:DD:HH:MM:SS` extra colon), strips out-of-bounds `MakerNote`/`InteropIFD` pointers, corrects `640×480` → `1440×1080` EXIF dimensions without re-encoding JPEG pixels, and writes atomic `MediaStore` `DATE_TAKEN` timestamps so Android Gallery & Google Photos sort photos on the real date they were taken — never "today".
-2. **Native `.avi` Playback & MP4 Transcoding:** Plays Charmera `1440×1080 @ 30fps` Motion-JPEG + 16 kHz PCM `.avi` clips smoothly inside the app (correctly honoring Generalplus `AviPackerV3` repeated-offset `idx1` frame holds for exact A/V sync) and hardware-transcodes clips to standard **MP4 (H.264 + AAC)** with accurate `creation_time` metadata on import.
-3. **One-Way Non-Destructive Auto-Sync:** Automatically imports new photos and videos when you plug in your Charmera over USB-C, deduplicates via a local content-fingerprint ledger, keeps the camera volume strictly **read-only**, and never deletes saved files from your phone if the camera card is cleared.
+1. **One-way sync:** Plug in the camera, allow USB access, and new photos and videos are imported by themselves. Pull down on the gallery or tap **Sync now** to sync again. A local history prevents duplicates and does not bring back shots you deleted from the phone. Sync never changes the camera, and an empty card never deletes anything from the phone.
+2. **Correct shot dates:** The camera writes malformed EXIF dates (`YYYY:MM:DD:HH:MM:SS`), wrong dimensions and broken pointers. The app repairs them without re-encoding the picture, so gallery apps sort photos by the date they were taken.
+3. **Videos that play anywhere:** Motion-JPEG `.avi` clips are converted to MP4 (H.264 + AAC) during the import, with picture and sound kept in sync.
+4. **Gallery:** View, share, rotate and delete the imported photos and videos. The app shows only what it imported itself.
+5. **Camera clean-up:** **Clean up Charmera** deletes files from the camera, after you confirm, when a copy is still on the phone. Deleting files that are not on the phone is a separate choice, off by default. When you delete a shot from the phone, you can also delete it from the camera.
+6. **Camera themes:** Seven 1987 and seven Millennium designs, each with a 3D camera and an app theme. A blind box picks the first one.
+
+The app has no internet permission, ads or analytics. See [`SECURITY.md`](./SECURITY.md) and the [privacy policy](./docs/PRIVACY_POLICY.md).
+
+### Known Limits
+
+- The app accepts one USB ID, read from a 1987 edition camera. It has not been checked with a Millennium camera.
+- exFAT import and clean-up are tested with card images, not yet with a real card from the camera.
 
 ---
 
@@ -21,20 +35,25 @@ charmera-app/
 ├── AGENTS.md                   # Universal agentic workflow, PR, SemVer & guardrail rules
 ├── CLAUDE.md                   # Pointer to AGENTS.md
 ├── DESIGN.md                   # Kodak Charmera visual design system & component registry
-├── SECURITY.md                 # Read-only camera, offline-first & binary-parser safety rules
+├── SECURITY.md                 # Camera safety, offline-first & binary-parser rules
 ├── docs/
-│   ├── HARDWARE.md             # Real-device verified USB VID/PID, EXIF & AVI specs
-│   └── ARCHITECTURE.md         # Cross-platform monorepo & Android technical architecture
+│   ├── HARDWARE.md             # USB IDs, card layout, EXIF & AVI specs
+│   ├── ARCHITECTURE.md         # Monorepo & Android technical architecture
+│   ├── PRIVACY_POLICY.md       # Privacy policy, also shown in the app
+│   ├── PUBLISHING.md           # Release and Google Play guide
+│   └── store-assets/           # Draft store graphics
 ├── packages/
 │   ├── design-tokens/
 │   │   └── tokens.json         # Single source of truth for colors, type, radii & spacing
-│   └── charmera-core/          # Kotlin Multiplatform (commonMain) shared EXIF/AVI/sync core
+│   └── charmera-core/          # Kotlin Multiplatform (commonMain) shared EXIF/AVI/card/sync core
 ├── apps/
-│   ├── android/                # Kotlin + Jetpack Compose + Material 3 (Active v1.0 target)
-│   ├── ios/                    # SwiftUI companion (Planned)
-│   └── web/                    # Web companion (Planned)
+│   ├── android/                # Kotlin + Jetpack Compose + Material 3
+│   ├── ios/                    # Placeholder (planned)
+│   └── web/                    # Placeholder (planned)
 ├── scripts/
-│   └── validate-repo.mjs       # Repo, token & governance verification script
+│   ├── validate-repo.mjs       # Repo, token & governance verification script
+│   ├── upload-pr-screenshots.mjs  # Puts PR screenshots on the pr-assets branch
+│   └── render-*                # Redraw the camera pictures
 └── .githooks/                  # Local pre-push (blocks main pushes) & pre-commit (secret guard)
 ```
 
@@ -50,19 +69,15 @@ charmera-app/
    ```bash
    node scripts/validate-repo.mjs
    ```
-3. Read [`AGENTS.md`](./AGENTS.md), [`DESIGN.md`](./DESIGN.md), and [`SECURITY.md`](./SECURITY.md) before making changes.
+3. Build and test the Android app. This needs JDK 17 and Android SDK platform 37.1:
+   ```bash
+   cd apps/android
+   ./gradlew :charmera-core:jvmTest :app:testDebugUnitTest :app:assembleDebug
+   ```
+4. Read [`AGENTS.md`](./AGENTS.md), [`DESIGN.md`](./DESIGN.md), and [`SECURITY.md`](./SECURITY.md) before making changes.
 
 ---
 
-## Roadmap
+## Releases
 
-Tracked in Linear under project **Charmera App (`P-TES-1`)**:
-- **M1:** Repo Foundation, Agent Rules & Design Spec (`TES-10`)
-- **M2:** Android App Shell & Kodak Design System (`TES-11`, `TES-12`)
-- **M3:** Camera Connection & Media Browser (`TES-13`, `TES-14`)
-- **M4:** Lossless EXIF Repair & Photo Import (`TES-15`, `TES-16`)
-- **M5:** Native AVI Video Player & Viewer (`TES-17`, `TES-18`)
-- **M6:** AVI-to-MP4 Transcoder & Video Import (`TES-19`)
-- **M7:** One-Way Auto-Sync & Deduplication (`TES-20`)
-- **M8:** Blind-Box Themes, Batch Date Tool & Polish (`TES-21`)
-- **M9:** Publishing & Distribution — Google Play + GitHub Releases (`TES-22`, `TES-23`)
+Each merge to `main` creates a version tag and a GitHub release with a signed `.apk` and `.aab`. [`docs/PUBLISHING.md`](./docs/PUBLISHING.md) covers signing, the test list for a real phone and camera, and Google Play.
