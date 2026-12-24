@@ -51,7 +51,17 @@ jobs:
         working-directory: apps/android
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          ./gradlew :app:e2ePhoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          df -h / /mnt; free -g; ls -l /dev/kvm; id; nproc
+          ./gradlew :app:e2ePhoneSetup --info -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+
+      - name: Diagnose
+        if: failure()
+        run: |
+          df -h / /mnt; free -g; ls -l /dev/kvm
+          export ANDROID_AVD_HOME=$(dirname "$(find ~/.android ~/.config -name '*.avd' -type d 2>/dev/null | head -1)")
+          ls -la "$ANDROID_AVD_HOME"; "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n probe -k "system-images;android-36;google_apis;x86_64" -d pixel_6 || true
+          for g in swiftshader_indirect software; do echo "=== $g"; timeout 40 "$ANDROID_HOME/emulator/emulator" -avd probe -no-window -no-audio -no-boot-anim -verbose -gpu $g > /tmp/e.log 2>&1; echo "exit $?"; tail -60 /tmp/e.log; done
 
       - name: Upload Test Report
         if: failure()
