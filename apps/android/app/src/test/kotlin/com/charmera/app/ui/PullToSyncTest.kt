@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -106,6 +107,25 @@ class PullToSyncTest {
 
     swipeUp()
     compose.onNodeWithText("Charmera not connected").assertDoesNotExist()
+  }
+
+  @Test
+  fun anUnreadableCardReplacesTheLastResult() {
+    sync = SyncUiState(summary = "No new photos or videos", showResult = true)
+    show(connected.copy(isCameraMounted = false, cameraProblem = "Charmera's card can't be read."))
+    compose.onNodeWithText("Sync incomplete").assertIsDisplayed()
+    compose.onNodeWithText("Charmera's card can't be read.").assertIsDisplayed()
+    compose.onNodeWithText("No new photos or videos").assertDoesNotExist()
+
+    compose.onNodeWithText("Sync now").performClick()
+    settle()
+    assertEquals(1, connects)
+  }
+
+  @Test
+  fun settingsSaysThatTheCardCannotBeRead() {
+    show(connected.copy(isCameraMounted = false, cameraProblem = "Charmera's card can't be read."), settings = true)
+    compose.onNode(hasText("Charmera's card can't be read.") and hasText("Connect Charmera")).assertExists()
   }
 
   @Test

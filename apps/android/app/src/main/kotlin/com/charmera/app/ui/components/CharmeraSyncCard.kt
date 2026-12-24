@@ -47,6 +47,7 @@ fun CharmeraSyncCard(
   onCancelSync: () -> Unit,
   onSyncNow: () -> Unit,
   modifier: Modifier = Modifier,
+  cameraProblem: String? = null,
 ) {
   val colors = CharmeraTheme.colors
   val isActive = syncState.isRunning || isConnecting
@@ -101,6 +102,7 @@ fun CharmeraSyncCard(
         val subtitle = when {
           syncState.isRunning -> syncState.progressText
           isConnecting -> "Connecting"
+          isDisconnected && cameraProblem != null -> cameraProblem
           isDisconnected && syncState.problem != null -> "${syncState.problem} Reconnect to try again."
           isDisconnected && isUsbAttached -> "Allow USB access to sync."
           isDisconnected -> "Plug in over USB-C to sync."
@@ -111,7 +113,7 @@ fun CharmeraSyncCard(
           Text(
             text = subtitle,
             style = CharmeraTheme.type.body,
-            color = if (!isActive && syncState.problem != null) colors.statusError else colors.inkSecondary,
+            color = if (!isActive && (syncState.problem ?: cameraProblem) != null) colors.statusError else colors.inkSecondary,
           )
         }
       }
