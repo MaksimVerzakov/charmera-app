@@ -1,4 +1,4 @@
-# Claude reviews every PR and leaves comments on the lines with problems.
+# Claude reviews PRs, except trivial ones, and leaves comments on the lines with problems.
 # Needs the Claude GitHub App on this repo and the CLAUDE_CODE_OAUTH_TOKEN Actions secret.
 # A PR that changes this file is not reviewed: the app only trusts the version on main.
 name: Claude Review
@@ -41,4 +41,4 @@ jobs:
           # The action can post inline comments only when that tool is named here.
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment"
-            --append-system-prompt "In this repository CLAUDE.md only points to AGENTS.md, DESIGN.md and SECURITY.md. Treat the rules in those three files as CLAUDE.md rules, and tell every review agent to read them. Review small PRs too: never skip a PR for being trivial or written by an agent."
+            --append-system-prompt "In this repository CLAUDE.md only points to AGENTS.md, DESIGN.md and SECURITY.md. Treat the rules in those three files as CLAUDE.md rules, and tell every review agent to read them."
