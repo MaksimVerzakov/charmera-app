@@ -84,7 +84,7 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
   > **Charmera Gallery** is an offline-first Android companion built for owners of the Kodak Charmera keychain digital camera.
   >
   > **Key Features**
-  > • **Accurate Shot Dates (Lossless EXIF Repair):** Fixes malformed camera EXIF timestamps so imported photos keep their true shot date in Google Photos & Gallery instead of saving as "today". Includes a Batch Date-Offset Repair tool for rolls shot when the camera clock was unset.
+  > • **Accurate Shot Dates (Lossless EXIF Repair):** Fixes malformed camera EXIF timestamps so imported photos keep their true shot date in Google Photos & Gallery instead of saving as "today".
   > • **Play & Convert `.avi` Videos to `.mp4`:** Watch 30fps MJPEG + 16 kHz PCM camera clips directly in-app with accurate frame-hold timing, and transcode them to shareable H.264/AAC `.mp4` videos with original timestamps preserved.
   > • **Non-Destructive One-Way Auto-Sync:** Automatically import only new photos and videos with SHA-256 deduplication. Your camera volume is strictly read-only, and clearing your camera never deletes media from your phone.
   > • **7 Colorway Themes:** Match the app header to your camera with 7 retro colorways (Amber, Crimson, Midnight, Cobalt, Silver, Warm Cream, Frosted).
@@ -100,11 +100,10 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
   2. Photo Detail Sheet showing Lossless EXIF Repair status
   3. Built-in AVI Video Player + Transcode to MP4
   4. One-Way Auto-Sync dashboard & safety toggles
-  5. Batch Date-Offset Repair sheet
-  6. 7 Blind-Box Colorway theme picker in Settings
+  5. 7 Blind-Box Colorway theme picker in Settings
 
 ### C. Play Console Declarations
-- **App Access:** All functionality is available without login (note the built-in **Demo Roll** so Play reviewers can test gallery, EXIF repair, AVI playback, MP4 transcoding, and one-way sync without needing physical USB hardware!).
+- **App Access:** All functionality is available without login. The app has no sample photos, so reviewers without a Charmera only see the empty gallery. Add a link to a video of a real sync.
 - **Data Safety:**
   - Does your app collect or share any of the required user data types? → **No**.
 - **Foreground Service Permission (`FOREGROUND_SERVICE_DATA_SYNC`):**

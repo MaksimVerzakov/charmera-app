@@ -97,7 +97,7 @@ class PhotoRotatorTest {
       lastModifiedEpochMs = 0L,
       sourceKind = MediaSourceKind.UsbMassStorage,
     )
-    val saved = MediaStorePhotoImporter(context).importPhoto(item) as PhotoImportResult.Saved
+    val saved = MediaStorePhotoImporter(context).importPhoto(item) {} as PhotoImportResult.Saved
     return saved.savedUri to store.file(store.rows.keys.single())
   }
 }

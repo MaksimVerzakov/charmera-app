@@ -29,13 +29,15 @@ class OneWaySyncEngineTest {
   private val engine = OneWaySyncEngine(
     ledger = ledger,
     fingerprinter = { item -> "fp-${item.displayName}".takeUnless { item.displayName in unreadable } },
-    photoImporter = { item ->
+    photoImporter = { item, onSaved ->
       importedNames += item.displayName
-      photoResults[item.displayName]?.invoke() ?: savedPhoto(item)
+      val result = photoResults[item.displayName]?.invoke() ?: savedPhoto(item)
+      result.also { if (it is PhotoImportResult.Saved) onSaved(it) }
     },
-    videoImporter = { item, _ ->
+    videoImporter = { item, _, onSaved ->
       importedNames += item.displayName
-      videoResults[item.displayName]?.invoke() ?: savedVideo(item)
+      val result = videoResults[item.displayName]?.invoke() ?: savedVideo(item)
+      result.also { if (it is VideoImportResult.Saved) onSaved(it) }
     },
     phoneMedia = { PhoneMedia("PICT0000.jpg", 1200) },
   )
