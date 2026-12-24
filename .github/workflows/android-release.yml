@@ -64,8 +64,19 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Restore Gradle Cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
 
       - name: Decode Release Keystore (if configured)
         id: keystore
@@ -148,3 +159,20 @@ jobs:
             rm -f "${{ steps.keystore.outputs.path }}"
             echo "✓ Removed temporary keystore file."
           fi
+
+      # The rest runs only after a merge to main, once the release is out, so it never delays a release.
+      # It completes the PR checks on the merged code (the tests already ran above), and saves the
+      # Gradle cache that PR runs reuse. Only caches saved from main are visible to PRs.
+      - name: Run Lint & Debug Build
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        working-directory: apps/android
+        run: ./gradlew :app:lintDebug :app:assembleDebug
+
+      - name: Save Gradle Cache
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
