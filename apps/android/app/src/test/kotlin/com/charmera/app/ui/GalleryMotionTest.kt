@@ -1,6 +1,7 @@
 package com.charmera.app.ui
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.media.spokenDescription
+import com.charmera.app.data.media.upright
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.core.model.MediaType
@@ -52,6 +54,7 @@ class GalleryMotionTest {
   val folder = TemporaryFolder()
 
   private var viewed by mutableStateOf<PhoneMediaItem?>(null)
+  private val rotated = mutableListOf<PhoneMediaItem>()
   private val loader = ThumbnailLoader(RuntimeEnvironment.getApplication())
 
   private fun photos(count: Int) = List(count) { idx ->
@@ -72,6 +75,7 @@ class GalleryMotionTest {
         initialTab = initialTab,
         onItemClick = { viewed = it },
         onCloseViewer = { viewed = null },
+        onRotateItem = { rotated += it },
       )
     }
   }
@@ -113,6 +117,35 @@ class GalleryMotionTest {
   }
 
   @Test
+  fun aPhotoCanBeTurnedAndThenClosedOrPulledDown() {
+    val items = photos(6)
+    show(items)
+    for (closeByPulling in listOf(false, true)) {
+      tile(items[1]).performClick()
+      compose.onNodeWithText("Rotate").performClick()
+      assertEquals(items[1], rotated.last())
+      val file = File(folder.root, items[1].displayName)
+      val turned = BitmapFactory.decodeFile(file.path).upright(6)
+      file.outputStream().use { turned.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+      runBlocking { loader.reloadPhoto(items[1].contentUriString) }
+      compose.waitForIdle()
+
+      if (closeByPulling) {
+        compose.onRoot().performTouchInput {
+          down(center)
+          repeat(8) { moveBy(Offset(0f, 40f)) }
+          up()
+        }
+      } else {
+        compose.onNodeWithContentDescription("Back to gallery").performClick()
+      }
+      compose.waitForIdle()
+      assertNull(viewed)
+      tile(items[1]).assertIsDisplayed()
+    }
+  }
+
+  @Test
   fun videosOpenAndCloseToo() {
     val (mp4, avi) = photos(2).mapIndexed { idx, item ->
       item.copy(id = "vid:$idx", type = MediaType.Video, durationMs = 9_000L, mimeType = if (idx == 0) "video/mp4" else "video/x-msvideo")
@@ -121,6 +154,7 @@ class GalleryMotionTest {
     for (video in listOf(mp4, avi)) {
       tile(video).performClick()
       compose.onNodeWithText("Share").assertIsDisplayed()
+      compose.onNodeWithText("Rotate").assertDoesNotExist()
       compose.onNodeWithContentDescription("Back to gallery").performClick()
       compose.onNodeWithText("Share").assertDoesNotExist()
       tile(video).assertIsDisplayed()

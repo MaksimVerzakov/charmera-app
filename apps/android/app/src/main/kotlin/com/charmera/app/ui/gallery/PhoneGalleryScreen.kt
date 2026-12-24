@@ -594,14 +594,15 @@ private fun PhoneMediaTile(
   onLongClick: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
-  var thumbnail by remember(item.contentUriString) {
+  val revision = thumbnailLoader?.revisionOf(item.contentUriString) ?: 0
+  var thumbnail by remember(item.contentUriString, revision) {
     mutableStateOf<ImageBitmap?>(thumbnailLoader?.getCached(item.contentUriString))
   }
-  var focalPoint by remember(item.contentUriString) {
+  var focalPoint by remember(item.contentUriString, revision) {
     mutableStateOf(thumbnailLoader?.getCachedFocalPoint(item.contentUriString) ?: SmartCropFocalPoint.Center)
   }
 
-  LaunchedEffect(item.contentUriString, item.type, isHero) {
+  LaunchedEffect(item.contentUriString, revision, item.type, isHero) {
     if (thumbnailLoader != null && item.contentUriString.isNotBlank()) {
       if (thumbnail == null) {
         val targetPx = if (isHero) 720 else 360

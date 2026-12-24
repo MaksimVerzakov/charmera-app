@@ -123,6 +123,7 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 - **Moving or resizing:** `CharmeraMotion.spatial()`, a spring without bounce that can be interrupted halfway.
 - **Badges, bars and loaded thumbnails:** `CharmeraMotion.fade()`. Never fade two full screens of photos through each other.
 - **Opening a photo or video:** it grows out of its tile and shrinks back into the tile of the item on screen. Pulling it down and Android's back gesture move the same picture (`ViewerTransition`).
+- **Rotating a photo:** it turns a quarter clockwise with `CharmeraMotion.spatial()` while it grows or shrinks to fit. No message, because the result is visible.
 - **Photo/Video switch and pages inside Settings:** both sides slide together in the direction of travel.
 - **Floating date:** only while scrolling, never on open or after switching mode.
 

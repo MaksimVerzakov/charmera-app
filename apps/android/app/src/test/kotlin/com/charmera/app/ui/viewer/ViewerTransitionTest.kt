@@ -36,6 +36,18 @@ class ViewerTransitionTest {
   }
 
   @Test
+  fun aTurnStartsAtTheSizeThePhotoHadBefore() {
+    val area = Rect(0f, 100f, 720f, 1300f)
+    val turned = Size(photo.height, photo.width)
+
+    val scale = turnScale(area, turned, turnsLeft = -1f)
+
+    assertEquals(fitInside(area, photo).width, fitInside(area, turned).height * scale, 0.01f)
+    assertEquals(1f, turnScale(area, turned, turnsLeft = 0f), 0f)
+    assertEquals(1f, turnScale(area, turned, turnsLeft = -2f), 0.001f)
+  }
+
+  @Test
   fun closingStartsFromTheZoomedAndDraggedPicture() {
     val transition = ViewerTransition(startsOpen = true)
     assertNull(transition.openBounds(photo))

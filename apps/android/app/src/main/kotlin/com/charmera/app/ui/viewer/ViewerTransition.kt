@@ -32,8 +32,10 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.lerp
 import com.charmera.app.ui.theme.CharmeraMotion
 import com.charmera.core.gallery.FocalPoint
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -196,6 +198,17 @@ internal fun fitInside(area: Rect, picture: Size): Rect {
     Offset(area.center.x - width / 2f, area.center.y - height / 2f),
     Size(width, height),
   )
+}
+
+/**
+ * How much to scale a picture that is still [turnsLeft] quarter turns away from its new angle, so that
+ * it starts at the size it had on its side and ends fitted into [area].
+ */
+internal fun turnScale(area: Rect, picture: Size, turnsLeft: Float): Float {
+  if (turnsLeft == 0f || area.isEmpty || picture.isEmpty()) return 1f
+  val sideways = fitInside(area, Size(picture.height, picture.width)).width / fitInside(area, picture).height
+  val pastFullTurns = abs(turnsLeft) % 2f
+  return lerp(1f, sideways, if (pastFullTurns > 1f) 2f - pastFullTurns else pastFullTurns)
 }
 
 /** Where to draw the whole picture so that it covers [frame], cropped around [focalPoint] like a gallery tile. */

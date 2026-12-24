@@ -47,6 +47,7 @@ FAT32 and exFAT microSD cards and USB Mass Storage volumes may contain corrupted
 
 - All imports to Android `MediaStore` MUST set `IS_PENDING = 1` before writing bytes, verify stream flush/close, and flip `IS_PENDING = 0` only after the camera file was read in full and the stored file has the expected size.
 - On cancellation, USB disconnect, or I/O error, delete the pending `MediaStore` row and any temporary cache file, and do NOT mark the item as synced in the sync ledger.
+- Rotating a photo changes one byte of the copy on the phone, the EXIF orientation, and never rewrites the picture. The photo on the camera is not changed.
 
 ---
 

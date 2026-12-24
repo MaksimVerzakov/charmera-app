@@ -10,6 +10,7 @@ import android.widget.VideoView
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Rotate90DegreesCw
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -139,7 +141,7 @@ private const val COPY_TIMEOUT_MS = 100L
 /**
  * Swipeable full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
  * with tap-to-toggle immersive chrome, animated & clamped pinch-to-zoom, unified Compose video
- * transport controls, and Share/Delete actions. It grows out of the tapped gallery tile and shrinks
+ * transport controls, and Share/Rotate/Delete actions. It grows out of the tapped gallery tile and shrinks
  * back into the tile of the item on screen, also when pulled down or closed with Android's back gesture.
  */
 @Composable
@@ -149,6 +151,7 @@ fun MediaViewerOverlay(
   thumbnailLoader: ThumbnailLoader?,
   onBack: () -> Unit,
   onShare: (PhoneMediaItem) -> Unit,
+  onRotate: (PhoneMediaItem) -> Unit,
   onDelete: (PhoneMediaItem) -> Unit,
   modifier: Modifier = Modifier,
   transition: ViewerTransition = remember { ViewerTransition(startsOpen = true) },
@@ -199,7 +202,8 @@ fun MediaViewerOverlay(
     }
   }
 
-  val cachedPicture = remember(currentItem.contentUriString) {
+  val currentRevision = thumbnailLoader?.revisionOf(currentItem.contentUriString) ?: 0
+  val cachedPicture = remember(currentItem.contentUriString, currentRevision) {
     thumbnailLoader?.getCachedFullPhoto(currentItem.contentUriString)
       ?: thumbnailLoader?.getCached(currentItem.contentUriString)
   }
@@ -342,7 +346,7 @@ fun MediaViewerOverlay(
         }
       }
 
-      // Bottom Share & Delete bar
+      // Bottom Share, Rotate & Delete bar
       AnimatedVisibility(
         visible = showChrome,
         enter = fadeIn(),
@@ -364,6 +368,13 @@ fun MediaViewerOverlay(
             label = "Share",
             onClick = { onShare(currentItem) },
           )
+          if (currentItem.type == MediaType.Photo) {
+            ViewerActionButton(
+              icon = Icons.Outlined.Rotate90DegreesCw,
+              label = "Rotate",
+              onClick = { onRotate(currentItem) },
+            )
+          }
           ViewerActionButton(
             icon = Icons.Outlined.DeleteOutline,
             label = "Delete",
@@ -386,7 +397,14 @@ private fun FullScreenPhotoStage(
 ) {
   val colors = CharmeraTheme.colors
   val scope = rememberCoroutineScope()
-  var fullBitmap by remember(item.contentUriString) {
+  val revision = thumbnailLoader?.revisionOf(item.contentUriString) ?: 0
+  // Follows the revision, so a photo that was just turned is first drawn at its old angle
+  val shownRevision by animateFloatAsState(
+    targetValue = revision.toFloat(),
+    animationSpec = CharmeraMotion.spatial(0.001f),
+    label = "photoTurn",
+  )
+  var fullBitmap by remember(item.contentUriString, revision) {
     mutableStateOf<ImageBitmap?>(
       thumbnailLoader?.getCachedFullPhoto(item.contentUriString)
         ?: thumbnailLoader?.getCached(item.contentUriString),
@@ -430,7 +448,11 @@ private fun FullScreenPhotoStage(
     }
   }
 
-  LaunchedEffect(item.contentUriString) {
+  LaunchedEffect(revision) {
+    if (stage.zoom > 1f) animateZoom(1f, Offset.Zero)
+  }
+
+  LaunchedEffect(item.contentUriString, revision) {
     if (thumbnailLoader != null && item.contentUriString.isNotBlank()) {
       thumbnailLoader.loadFullPhoto(item.contentUriString)?.let { loaded ->
         fullBitmap = loaded
@@ -442,7 +464,7 @@ private fun FullScreenPhotoStage(
     modifier = Modifier
       .fillMaxSize()
       .onGloballyPositioned { stage.area = it.areaInRoot() }
-      .pointerInput(item.contentUriString) {
+      .pointerInput(item.contentUriString, revision) {
         detectTapGestures(
           onTap = { onToggleChrome() },
           onDoubleTap = { point ->
@@ -454,7 +476,7 @@ private fun FullScreenPhotoStage(
           },
         )
       }
-      .pointerInput(item.contentUriString) {
+      .pointerInput(item.contentUriString, revision) {
         // Only consume touch events during 2-finger pinch or while already zoomed so single-finger
         // horizontal swipes pass cleanly to HorizontalPager.
         awaitEachGesture {
@@ -484,16 +506,21 @@ private fun FullScreenPhotoStage(
   ) {
     when {
       fullBitmap != null -> {
+        val picture = fullBitmap!!
         Image(
-          bitmap = fullBitmap!!,
+          bitmap = picture,
           contentDescription = item.spokenDescription(),
           contentScale = ContentScale.Fit,
           modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
               alpha = pageAlpha()
-              scaleX = stage.zoom
-              scaleY = stage.zoom
+              val turnsLeft = shownRevision - revision
+              val scale = stage.zoom *
+                turnScale(stage.area, Size(picture.width.toFloat(), picture.height.toFloat()), turnsLeft)
+              rotationZ = turnsLeft * 90f
+              scaleX = scale
+              scaleY = scale
               translationX = stage.pan.x
               translationY = stage.pan.y
             },

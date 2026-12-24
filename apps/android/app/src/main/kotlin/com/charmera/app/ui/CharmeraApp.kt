@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -177,6 +178,11 @@ fun CharmeraApp(
     },
     onCloseViewer = { viewerItem = null },
     onShareItem = { item -> shareMediaItem(context, item) },
+    onRotateItem = { item ->
+      galleryViewModel.rotatePhoto(item) {
+        Toast.makeText(context, "Couldn't rotate this photo", Toast.LENGTH_SHORT).show()
+      }
+    },
     onDeleteItem = { item ->
       pendingDeleteDialogItems = listOf(item)
     },
@@ -253,6 +259,7 @@ fun CharmeraAppShell(
   onDeleteSelected: () -> Unit = {},
   onCloseViewer: () -> Unit = {},
   onShareItem: (PhoneMediaItem) -> Unit = {},
+  onRotateItem: (PhoneMediaItem) -> Unit = {},
   onDeleteItem: (PhoneMediaItem) -> Unit = {},
 ) {
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
@@ -482,6 +489,7 @@ fun CharmeraAppShell(
           thumbnailLoader = thumbnailLoader,
           onBack = onCloseViewer,
           onShare = onShareItem,
+          onRotate = onRotateItem,
           onDelete = onDeleteItem,
           transition = viewerTransition,
           tilePositions = tilePositions,
