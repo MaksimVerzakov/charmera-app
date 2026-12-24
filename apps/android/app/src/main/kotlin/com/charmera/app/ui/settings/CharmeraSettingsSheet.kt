@@ -48,9 +48,9 @@ import com.charmera.core.fat32.Fat32StorageStats
 /**
  * Minimal live-themed Settings screen opened from the top-right Charmera icon in the header:
  * 1. Select your Charmera (interactive 3D tilt render + bottom visual previews)
- * 2. Camera storage with a subtle Clean up Charmera action (only while Charmera is connected)
- * 3. Connection and sync state
- * 4. Photo access, only while it is missing
+ * 2. Photo access, only while it is missing
+ * 3. Camera storage with a subtle Clean up Charmera action (only while Charmera is connected)
+ * 4. Connection and sync state
  * 5. Privacy policy link and app version footer
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,7 +131,12 @@ fun CharmeraSettingsSheet(
               onOpenBlindBox = onOpenBlindBox,
             )
 
-            // 2. Camera storage and clean up, only while Charmera is connected
+            // 2. Photo access, only while it is missing
+            if (!hasPhotoAccess) {
+              CharmeraPhotoAccessCard(onAllow = onAllowPhotoAccess)
+            }
+
+            // 3. Camera storage and clean up, only while Charmera is connected
             CharmeraStorageCard(
               isDeviceConnected = isDeviceConnected,
               cameraStorageStats = cameraStorageStats,
@@ -140,7 +145,7 @@ fun CharmeraSettingsSheet(
               onCleanUpCharmera = onCleanUpCharmera,
             )
 
-            // 3. Connection and sync
+            // 4. Connection and sync
             CharmeraSyncCard(
               syncState = syncState,
               isConnecting = isConnecting,
@@ -152,11 +157,6 @@ fun CharmeraSettingsSheet(
               onCancelSync = onCancelSync,
               onSyncNow = onSyncNow,
             )
-
-            // 4. Photo access, only while it is missing
-            if (!hasPhotoAccess) {
-              CharmeraPhotoAccessCard(onAllow = onAllowPhotoAccess)
-            }
 
             Spacer(modifier = Modifier.weight(1f))
           }

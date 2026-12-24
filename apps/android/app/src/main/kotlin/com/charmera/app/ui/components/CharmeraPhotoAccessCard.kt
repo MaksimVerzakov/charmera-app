@@ -51,7 +51,7 @@ fun CharmeraPhotoAccessCard(
           color = colors.inkPrimary,
         )
         Text(
-          text = "Avoids duplicates after a reinstall.",
+          text = "Allow all to avoid duplicates.",
           style = CharmeraTheme.type.body,
           color = colors.inkSecondary,
         )
