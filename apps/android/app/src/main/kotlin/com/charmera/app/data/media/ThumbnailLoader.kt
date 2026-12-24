@@ -34,6 +34,8 @@ class ThumbnailLoader(
   private val cache = object : LruCache<String, ImageBitmap>(imageCacheKilobytes(Runtime.getRuntime().maxMemory())) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = imageKilobytes(value.width, value.height)
   }
+  // The size each thumbnail was made for, since a small one looks blurry in a large tile
+  private val thumbnailPx = LruCache<String, Int>(2_000)
   private val focalCache = LruCache<String, FocalPoint>(240)
   private val revisions = mutableStateMapOf<String, Int>()
 
@@ -71,7 +73,7 @@ class ThumbnailLoader(
     focalCache.remove(uriString)
     if (full != null && small != null) {
       cache.put("full:$uriString", full.asImageBitmap())
-      cache.put(uriString, small.asImageBitmap())
+      cacheThumbnail(uriString, small.asImageBitmap(), TILE_PHOTO_PX)
       cacheFocalPoint(uriString, small)
     } else {
       cache.remove("full:$uriString")
@@ -84,7 +86,7 @@ class ThumbnailLoader(
     uriString: String,
     targetPx: Int = 360,
   ): ImageBitmap? {
-    cache.get(uriString)?.let { return it }
+    cachedThumbnail(uriString, targetPx)?.let { return it }
 
     return withContext(Dispatchers.IO) {
       runCatching {
@@ -96,7 +98,7 @@ class ThumbnailLoader(
           if (fastThumb != null) {
             cacheFocalPoint(uriString, fastThumb)
             val imageBitmap = fastThumb.asImageBitmap()
-            cache.put(uriString, imageBitmap)
+            cacheThumbnail(uriString, imageBitmap, targetPx)
             return@runCatching imageBitmap
           }
         }
@@ -104,7 +106,7 @@ class ThumbnailLoader(
         val bitmap = decodePhoto(uri, targetPx) ?: return@runCatching null
         cacheFocalPoint(uriString, bitmap)
         val imageBitmap = bitmap.asImageBitmap()
-        cache.put(uriString, imageBitmap)
+        cacheThumbnail(uriString, imageBitmap, targetPx)
         imageBitmap
       }.getOrNull()
     }
@@ -115,7 +117,7 @@ class ThumbnailLoader(
     targetPx: Int = 360,
     isAvi: Boolean = false,
   ): ImageBitmap? {
-    cache.get(uriString)?.let { return it }
+    cachedThumbnail(uriString, targetPx)?.let { return it }
 
     return withContext(Dispatchers.IO) {
       runCatching {
@@ -132,7 +134,7 @@ class ThumbnailLoader(
             if (fastThumb != null) {
               cacheFocalPoint(uriString, fastThumb)
               val imageBitmap = fastThumb.asImageBitmap()
-              cache.put(uriString, imageBitmap)
+              cacheThumbnail(uriString, imageBitmap, targetPx)
               return@runCatching imageBitmap
             }
           }
@@ -149,7 +151,7 @@ class ThumbnailLoader(
             if (frame != null) {
               cacheFocalPoint(uriString, frame)
               val imageBitmap = frame.asImageBitmap()
-              cache.put(uriString, imageBitmap)
+              cacheThumbnail(uriString, imageBitmap, targetPx)
               return@runCatching imageBitmap
             }
           } finally {
@@ -174,11 +176,19 @@ class ThumbnailLoader(
 
           cacheFocalPoint(uriString, bitmap)
           val imageBitmap = bitmap.asImageBitmap()
-          cache.put(uriString, imageBitmap)
+          cacheThumbnail(uriString, imageBitmap, targetPx)
           imageBitmap
         }
       }.getOrNull()
     }
+  }
+
+  private fun cachedThumbnail(uriString: String, targetPx: Int): ImageBitmap? =
+    cache.get(uriString)?.takeIf { (thumbnailPx.get(uriString) ?: 0) >= targetPx }
+
+  private fun cacheThumbnail(uriString: String, bitmap: ImageBitmap, targetPx: Int) {
+    cache.put(uriString, bitmap)
+    thumbnailPx.put(uriString, targetPx)
   }
 
   /** Decodes a JPEG the way it should be viewed. Android's decoder ignores the EXIF orientation. */
