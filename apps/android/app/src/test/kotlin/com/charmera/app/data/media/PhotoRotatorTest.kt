@@ -24,7 +24,8 @@ import org.robolectric.annotation.GraphicsMode
 class PhotoRotatorTest {
 
   private val context: Context = RuntimeEnvironment.getApplication()
-  private val rotator = PhotoRotator(context)
+  private val scannedTimes = mutableListOf<Long>()
+  private val rotator = PhotoRotator(context, scanFile = { scannedTimes += it.lastModified() })
   private lateinit var store: FakeMediaStore
 
   @Before
@@ -45,6 +46,21 @@ class PhotoRotatorTest {
 
     repeat(3) { assertEquals(RotationResult.Rotated, rotator.rotateClockwise(uri)) }
     assertArrayEquals(original, file.readBytes())
+  }
+
+  @Test
+  fun aTurnedPhotoKeepsItsModifiedTime() = runTest {
+    val (uri, file) = importPhoto()
+    val saved = 1_797_741_880_000L
+    file.setLastModified(saved)
+    var timeWhenShown = 0L
+
+    repeat(2) { rotator.rotateClockwise(uri, onTurned = { timeWhenShown = file.lastModified() }) }
+
+    assertEquals(saved, file.lastModified())
+    assertTrue(timeWhenShown > saved)
+    // Each turn: Android first sees a changed file, then the old time
+    assertEquals(listOf(false, true, false, true), scannedTimes.map { it == saved })
   }
 
   @Test
