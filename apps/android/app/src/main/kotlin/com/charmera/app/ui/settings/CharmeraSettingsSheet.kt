@@ -1,5 +1,10 @@
 package com.charmera.app.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import com.charmera.app.ui.components.CharmeraConnectionCard
 import com.charmera.app.ui.components.CharmeraEditionCard
 import com.charmera.app.ui.components.CharmeraTopBar
@@ -41,6 +47,7 @@ import com.charmera.app.ui.gallery.CameraCleanupUiState
 import com.charmera.app.ui.gallery.formatCleanupBytes
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraMotion
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
@@ -76,90 +83,102 @@ fun CharmeraSettingsSheet(
   val colors = CharmeraTheme.colors
   var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
 
-  if (showPrivacyPolicy) {
-    PrivacyPolicyScreen(onBack = { showPrivacyPolicy = false }, modifier = modifier)
-    return
-  }
+  AnimatedContent(
+    targetState = showPrivacyPolicy,
+    transitionSpec = {
+      val direction = if (targetState) 1 else -1
+      slideInHorizontally(CharmeraMotion.spatial(IntOffset.VisibilityThreshold)) { width -> direction * width }
+        .togetherWith(
+          slideOutHorizontally(CharmeraMotion.spatial(IntOffset.VisibilityThreshold)) { width -> -direction * width },
+        )
+    },
+    label = "settingsPage",
+    modifier = modifier,
+  ) { isPrivacyPolicy ->
+    if (isPrivacyPolicy) {
+      PrivacyPolicyScreen(onBack = { showPrivacyPolicy = false })
+    } else {
+      Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = colors.surfaceCanvas,
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        ) {
+          CharmeraTopBar(
+            title = "Settings",
+            navigationIcon = {
+              IconButton(onClick = onClose) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                  contentDescription = "Back",
+                  tint = colors.headerContent,
+                )
+              }
+            },
+          )
 
-  Surface(
-    modifier = modifier.fillMaxSize(),
-    color = colors.surfaceCanvas,
-  ) {
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .navigationBarsPadding(),
-    ) {
-      CharmeraTopBar(
-        title = "Settings",
-        navigationIcon = {
-          IconButton(onClick = onClose) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-              contentDescription = "Back",
-              tint = colors.headerContent,
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxWidth()
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
+          ) {
+            // 1. Select your Charmera (3D turntable stage + bottom visual previews)
+            CharmeraEditionCard(
+              selectedEdition = selectedEdition,
+              onSelectEdition = onSelectEdition,
+            )
+
+            // 2. Unified Charmera connection, storage indicator & cleanup card (Google-storage style)
+            CharmeraConnectionCard(
+              syncState = syncState,
+              isDeviceConnected = isDeviceConnected,
+              isUsbAttached = isUsbAttached,
+              cameraStorageStats = cameraStorageStats,
+              cleanupState = cleanupState,
+              onConnectCamera = onConnectCamera,
+              onCancelSync = onCancelSync,
+              onSyncNow = onSyncNow,
+              onCleanUpCharmera = onCleanUpCharmera,
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+          }
+
+          // 3. Privacy policy, app version & unofficial companion disclaimer
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
+          ) {
+            TextButton(onClick = { showPrivacyPolicy = true }) {
+              Text(
+                text = "Privacy policy",
+                style = CharmeraTheme.type.label,
+                color = colors.inkPrimary,
+              )
+            }
+            Text(
+              text = "Version $appVersionName",
+              style = CharmeraTheme.type.monoMeta,
+              color = colors.inkSecondary,
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              text = "Unofficial companion for Kodak Charmera.\nNot affiliated with Eastman Kodak Co. or RETO Production Ltd.",
+              style = CharmeraTheme.type.monoMeta,
+              color = colors.inkSecondary,
+              textAlign = TextAlign.Center,
             )
           }
-        },
-      )
-
-      Column(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Lg),
-        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Lg),
-      ) {
-        // 1. Select your Charmera (3D turntable stage + bottom visual previews)
-        CharmeraEditionCard(
-          selectedEdition = selectedEdition,
-          onSelectEdition = onSelectEdition,
-        )
-
-        // 2. Unified Charmera connection, storage indicator & cleanup card (Google-storage style)
-        CharmeraConnectionCard(
-          syncState = syncState,
-          isDeviceConnected = isDeviceConnected,
-          isUsbAttached = isUsbAttached,
-          cameraStorageStats = cameraStorageStats,
-          cleanupState = cleanupState,
-          onConnectCamera = onConnectCamera,
-          onCancelSync = onCancelSync,
-          onSyncNow = onSyncNow,
-          onCleanUpCharmera = onCleanUpCharmera,
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-      }
-
-      // 3. Privacy policy, app version & unofficial companion disclaimer
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Xs),
-      ) {
-        TextButton(onClick = { showPrivacyPolicy = true }) {
-          Text(
-            text = "Privacy policy",
-            style = CharmeraTheme.type.label,
-            color = colors.inkPrimary,
-          )
         }
-        Text(
-          text = "Version $appVersionName",
-          style = CharmeraTheme.type.monoMeta,
-          color = colors.inkSecondary,
-          textAlign = TextAlign.Center,
-        )
-        Text(
-          text = "Unofficial companion for Kodak Charmera.\nNot affiliated with Eastman Kodak Co. or RETO Production Ltd.",
-          style = CharmeraTheme.type.monoMeta,
-          color = colors.inkSecondary,
-          textAlign = TextAlign.Center,
-        )
       }
     }
   }

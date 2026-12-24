@@ -116,6 +116,18 @@ The second blind-box series, picked with `CharmeraSeriesSwitch`. Metallic shells
 
 ---
 
+### Motion
+
+All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durations or springs in feature screens.
+
+- **Moving or resizing:** `CharmeraMotion.spatial()`, a spring without bounce that can be interrupted halfway.
+- **Badges, bars and loaded thumbnails:** `CharmeraMotion.fade()`. Never fade two full screens of photos through each other.
+- **Opening a photo or video:** it grows out of its tile and shrinks back into the tile of the item on screen. Pulling it down and Android's back gesture move the same picture (`ViewerTransition`).
+- **Photo/Video switch and pages inside Settings:** both sides slide together in the direction of travel.
+- **Floating date:** only while scrolling, never on open or after switching mode.
+
+---
+
 ## 6. Core UI Component Registry
 
 *(Components implemented starting in Milestone 2; every reusable component in `apps/android/.../ui/components/` must be registered here.)*
