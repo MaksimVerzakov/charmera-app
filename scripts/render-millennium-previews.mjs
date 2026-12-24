@@ -91,7 +91,7 @@ if (sheetPath) {
 }
 await browser.close();
 
-/** Runs in the browser. Mirrors `CharmeraGlController.drawFrame`. */
+/** Runs in the browser. Mirrors `GlToolkit.drawPart`. */
 function setUpRenderer({ vertex, fragment }) {
   const SUPERSAMPLE = 3;
   const canvas = document.createElement('canvas');

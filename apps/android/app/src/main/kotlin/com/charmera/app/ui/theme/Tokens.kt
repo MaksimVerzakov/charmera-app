@@ -309,6 +309,10 @@ enum class BlindBoxEdition(
     accent = Color(0xFF36475E),
     accentContent = Color(0xFFFFFFFF),
   ),
+  ;
+
+  /** The rare design of its series, found in 1 of 48 real boxes. */
+  val isSecret: Boolean get() = this == SECRET_CLEAR || this == SECRET_MIRROR
 }
 
 object CharmeraSpacing {
