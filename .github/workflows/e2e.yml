@@ -41,6 +41,13 @@ jobs:
         with:
           cache-disabled: true
 
+      # The emulator doesn't start with less than 7.4 GB free, and the runner has about 4 GB left by then.
+      # None of these preinstalled tools are used here.
+      - name: Free Disk Space for the Emulator
+        run: |
+          sudo rm -rf "$ANDROID_HOME/ndk" /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Let the Emulator Use Hardware Acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -51,17 +58,7 @@ jobs:
         working-directory: apps/android
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          df -h / /mnt; free -g; ls -l /dev/kvm; id; nproc
-          ./gradlew :app:e2ePhoneSetup --info -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-
-      - name: Diagnose
-        if: failure()
-        run: |
-          df -h / /mnt; free -g; ls -l /dev/kvm
-          export ANDROID_AVD_HOME=$(dirname "$(find ~/.android ~/.config -name '*.avd' -type d 2>/dev/null | head -1)")
-          ls -la "$ANDROID_AVD_HOME"; "$ANDROID_HOME/emulator/emulator" -accel-check || true
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n probe -k "system-images;android-36;google_apis;x86_64" -d pixel_6 || true
-          for g in swiftshader_indirect software; do echo "=== $g"; timeout 40 "$ANDROID_HOME/emulator/emulator" -avd probe -no-window -no-audio -no-boot-anim -verbose -gpu $g > /tmp/e.log 2>&1; echo "exit $?"; tail -60 /tmp/e.log; done
+          ./gradlew :app:e2ePhoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 
       - name: Upload Test Report
         if: failure()
