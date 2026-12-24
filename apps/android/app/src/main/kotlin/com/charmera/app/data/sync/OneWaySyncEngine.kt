@@ -47,17 +47,21 @@ data class SyncRunReport(
   val skippedAlreadySynced: Int,
   val failedPhotos: Int,
   val failedVideos: Int,
+  /** Could not be read at all, so they may be new or already on the phone. */
+  val uncheckedPhotos: Int = 0,
+  val uncheckedVideos: Int = 0,
 ) {
-  /** What to tell the user when shots were not saved, or null when everything was. */
+  /** What to tell the user when shots were not saved or not even checked, or null when everything is fine. */
   val problem: String?
-    get() {
-      val failed = countLabel(failedPhotos, failedVideos)
-      return when (failedPhotos + failedVideos) {
+    get() = listOfNotNull(
+      when (failedPhotos + failedVideos) {
         0 -> null
-        1 -> "$failed wasn't saved."
-        else -> "$failed weren't saved."
-      }
-    }
+        1 -> "${countLabel(failedPhotos, failedVideos)} wasn't saved."
+        else -> "${countLabel(failedPhotos, failedVideos)} weren't saved."
+      },
+      "${countLabel(uncheckedPhotos, uncheckedVideos)} couldn't be checked."
+        .takeIf { uncheckedPhotos + uncheckedVideos > 0 },
+    ).joinToString(" ").ifEmpty { null }
 
   /** What to tell the user after a sync that saved everything. */
   val summary: String
@@ -112,6 +116,8 @@ class OneWaySyncEngine(
       if (type == MediaType.Video) failedVideos++ else failedPhotos++
     }
 
+    var uncheckedPhotos = 0
+    var uncheckedVideos = 0
     val fingerprinted = ArrayList<FingerprintedCameraItem>(cameraItems.size)
     cameraItems.forEach { item ->
       currentCoroutineContext().ensureActive()
@@ -119,7 +125,8 @@ class OneWaySyncEngine(
       if (fp != null) {
         fingerprinted += FingerprintedCameraItem(item = item, fingerprint = fp)
       } else {
-        countFailure(item.type) // unreadable, usually because the camera was unplugged
+        // Usually because the camera was unplugged
+        if (item.type == MediaType.Video) uncheckedVideos++ else uncheckedPhotos++
       }
     }
 
@@ -209,6 +216,8 @@ class OneWaySyncEngine(
       skippedAlreadySynced = plan.alreadySyncedCount,
       failedPhotos = failedPhotos,
       failedVideos = failedVideos,
+      uncheckedPhotos = uncheckedPhotos,
+      uncheckedVideos = uncheckedVideos,
     )
   }
 }
