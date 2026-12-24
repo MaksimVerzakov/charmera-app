@@ -17,8 +17,12 @@ concurrency:
 jobs:
   review:
     name: Claude Review
-    # GitHub gives Dependabot PRs no Actions secrets, so a review of them could only fail.
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    # GitHub gives Dependabot PRs and PRs from forks no Actions secrets, so they can't be reviewed.
+    # Don't switch to pull_request_target for them: it would hand the token to a stranger's PR.
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Comments are posted with the Claude app's own token, so this job only needs to read.
