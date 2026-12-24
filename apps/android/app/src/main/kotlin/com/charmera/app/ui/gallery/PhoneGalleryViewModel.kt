@@ -1,7 +1,6 @@
 package com.charmera.app.ui.gallery
 
 import android.app.Application
-import android.hardware.usb.UsbDevice
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.db.SyncLedgerDatabase
@@ -16,6 +15,7 @@ import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
 import com.charmera.app.data.sync.hasCopyOf
 import com.charmera.app.data.usb.CharmeraUsbMonitor
+import com.charmera.app.data.usb.PluggedInCamera
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
@@ -54,6 +54,8 @@ data class PhoneGalleryUiState(
   val isMountingCamera: Boolean = false,
   val cameraLabel: String? = null,
   val cameraStorageStats: Fat32StorageStats? = null,
+  /** Why the plugged-in camera can't be read, until it is unplugged or read again. */
+  val cameraProblem: String? = null,
   val isLoadingGallery: Boolean = true,
   val allMedia: List<PhoneMediaItem> = emptyList(),
   val selectedIds: Set<String> = emptySet(),
@@ -96,7 +98,7 @@ class PhoneGalleryViewModel(
 
   private val repository = PhoneGalleryRepository(application)
   private val usbMonitor = CharmeraUsbMonitor(application)
-  private val usbSession = UsbMassStorageSessionManager.getInstance(application)
+  private val usbSession = UsbMassStorageSessionManager.getInstance()
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
   private val phoneMedia = MediaStorePhoneMediaLookup(application)
   private val photoRotator = PhotoRotator(application)
@@ -294,8 +296,9 @@ class PhoneGalleryViewModel(
     viewModelScope.launch {
       val result = repository.tryDeleteOwnedMedia(items)
       if (result.deleted.isNotEmpty()) {
-        recordAndApplyDeletion(result.deleted, alsoDeleteFromCharmera)
+        // Deleting on the camera can take seconds, and the viewer shouldn't wait for that
         onDeleted(result.deleted)
+        recordAndApplyDeletion(result.deleted, alsoDeleteFromCharmera)
       }
       if (result.needsSystemConsent.isNotEmpty()) {
         onNeedsSystemConsent(result.needsSystemConsent)
@@ -428,6 +431,7 @@ class PhoneGalleryViewModel(
           }
           UsbConnectionState.Disconnected -> {
             autoPromptedDeviceIds.clear()
+            _uiState.update { it.copy(cameraProblem = null) }
             if (_uiState.value.isCameraMounted || usbSession.hasActiveSession) {
               usbSession.disconnect()
               _uiState.update {
@@ -445,11 +449,12 @@ class PhoneGalleryViewModel(
     }
   }
 
-  private fun mountAndAutoSync(device: UsbDevice) {
+  private fun mountAndAutoSync(device: PluggedInCamera) {
     viewModelScope.launch {
       _uiState.update {
         it.copy(
           isMountingCamera = true,
+          cameraProblem = null,
           errorMessage = null,
         )
       }
@@ -469,10 +474,12 @@ class PhoneGalleryViewModel(
           }
         },
         onFailure = { err ->
+          android.util.Log.w("Charmera", "Can't read the camera", err)
           _uiState.update {
             it.copy(
               isMountingCamera = false,
-              errorMessage = err.message ?: "Unable to read Charmera over USB.",
+              // Unplugging during the first read also ends up here, and needs no message
+              cameraProblem = CAMERA_PROBLEM.takeIf { _ -> it.usbState is UsbConnectionState.Attached },
             )
           }
         },
@@ -483,6 +490,10 @@ class PhoneGalleryViewModel(
   override fun onCleared() {
     usbMonitor.stop()
     super.onCleared()
+  }
+
+  private companion object {
+    const val CAMERA_PROBLEM = "Charmera's card can't be read. Check the card, then reconnect."
   }
 }
 

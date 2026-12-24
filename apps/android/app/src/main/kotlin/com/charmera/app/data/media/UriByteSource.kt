@@ -55,7 +55,7 @@ class UriByteSource private constructor(
     fun openReadOnly(context: Context, uriString: String): UriByteSource? = runCatching {
       val usbRelPath = UsbMassStorageSessionManager.extractRelativePath(uriString)
       if (usbRelPath != null) {
-        val usbSource = UsbMassStorageSessionManager.getInstance(context)
+        val usbSource = UsbMassStorageSessionManager.getInstance()
           .openReadOnlyByteSource(usbRelPath) ?: return@runCatching null
         return@runCatching UriByteSource(
           delegate = usbSource,

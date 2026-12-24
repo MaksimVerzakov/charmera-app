@@ -515,6 +515,7 @@ fun CharmeraAppShell(
               onOpenBlindBox = openBlindBox,
               onConnectCamera = onConnectCamera,
               isUsbAttached = galleryState.isUsbAttachedOnly,
+              cameraProblem = galleryState.cameraProblem,
               isConnecting = galleryState.isMountingCamera,
               onCancelSync = onCancelSync,
               onSyncNow = onSyncNow,
@@ -534,13 +535,23 @@ fun CharmeraAppShell(
       }
 
       lastViewedItem?.let { activeViewerItem ->
+        // A deleted item leaves the gallery before the viewer hears which one comes next. Until then the
+        // old list stays, so the viewer keeps its place.
+        val previousViewerItems = remember { mutableListOf<PhoneMediaItem>() }
         val viewerItems = remember(galleryState.allMedia, activeViewerItem) {
           val list = if (activeViewerItem.type == MediaType.Photo) {
             galleryState.photos
           } else {
             galleryState.videos
           }
-          if (list.any { it.id == activeViewerItem.id }) list else listOf(activeViewerItem)
+          when {
+            list.any { it.id == activeViewerItem.id } -> list
+            previousViewerItems.any { it.id == activeViewerItem.id } -> previousViewerItems.toList()
+            else -> listOf(activeViewerItem)
+          }.also {
+            previousViewerItems.clear()
+            previousViewerItems.addAll(it)
+          }
         }
         val startIndex = remember(viewerItems, activeViewerItem.id) {
           viewerItems.indexOfFirst { it.id == activeViewerItem.id }.coerceAtLeast(0)

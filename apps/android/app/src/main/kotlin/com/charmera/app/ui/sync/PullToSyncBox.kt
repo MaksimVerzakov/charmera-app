@@ -153,6 +153,8 @@ fun PullToSyncBox(
   LaunchedEffect(galleryState.isDeviceConnected) {
     if (galleryState.isDeviceConnected) isMissingCamera = false
   }
+  var isCameraProblemHidden by remember(galleryState.cameraProblem) { mutableStateOf(false) }
+  val cameraProblem = galleryState.cameraProblem.takeUnless { isCameraProblemHidden }
   val connectCamera = {
     isMissingCamera = !galleryState.isDeviceConnected
     onConnectCamera()
@@ -197,6 +199,7 @@ fun PullToSyncBox(
     val message = when {
       isBusy || galleryState.allMedia.isEmpty() -> null
       isMissingCamera -> StatusContent.Message(SyncStatusKind.NotConnected, "Plug in over USB-C to sync.")
+      cameraProblem != null -> StatusContent.Message(SyncStatusKind.Incomplete, cameraProblem, canRetry = true)
       !hasResult -> null
       syncState.problem == null -> StatusContent.Message(SyncStatusKind.Complete, syncState.summary.orEmpty())
       galleryState.isCameraMounted ->
@@ -232,6 +235,7 @@ fun PullToSyncBox(
     val hideStatus by rememberUpdatedState {
       if (isBusy) isProgressHidden = true
       isMissingCamera = false
+      isCameraProblemHidden = true
       if (hasResult) onDismissSyncResult()
     }
 
