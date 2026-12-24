@@ -124,6 +124,10 @@ class MainFlowsTest {
    * away from the app, but on a slow machine only after this test has started. It would take new photos as well.
    */
   private fun waitUntilEarlierPhotosAreGone() {
+    // Android hears about the clearing through a broadcast, and its photo store acts on that a moment later.
+    // The first test has no earlier photos to watch, so it needs that moment.
+    device.executeShellCommand("am wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads")
+    Thread.sleep(PHOTO_STORE_MS)
     val stores = listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
     fun ownPhotos() = stores.sumOf { store ->
       context.contentResolver.query(store, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count } ?: 0
@@ -185,5 +189,6 @@ class MainFlowsTest {
     /** Converting a video takes a while on an emulator. */
     const val TIMEOUT_MS = 60_000L
     const val POLL_MS = 1_000L
+    const val PHOTO_STORE_MS = 5_000L
   }
 }
