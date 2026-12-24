@@ -3,7 +3,6 @@ import java.io.File
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
-  alias(libs.plugins.kotlin.serialization)
 }
 
 /**
@@ -118,7 +117,6 @@ kotlin {
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
-  androidTestImplementation(composeBom)
 
   // Shared Kotlin Multiplatform core
   implementation(project(":charmera-core"))
@@ -139,9 +137,6 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.extended)
   debugImplementation(libs.androidx.compose.ui.tooling)
 
-  // Serialization
-  implementation(libs.kotlinx.serialization.json)
-
   // Unit tests
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
@@ -149,11 +144,5 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.kotlinx.serialization.json)
 
-  // Instrumented tests
-  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
-  androidTestImplementation(libs.androidx.test.core)
-  androidTestImplementation(libs.androidx.test.ext.junit)
-  androidTestImplementation(libs.androidx.test.runner)
-  androidTestImplementation(libs.androidx.test.espresso.core)
 }

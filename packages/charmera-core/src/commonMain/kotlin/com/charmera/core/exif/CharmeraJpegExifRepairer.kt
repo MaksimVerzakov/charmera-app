@@ -118,10 +118,9 @@ object CharmeraJpegExifRepairer {
     fileName: String? = null,
     fileLastModifiedEpochMs: Long = 0L,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    overrideEpochMs: Long? = null,
   ): ExifRepairResult {
     val parsed = when (
-      val result = parseJpeg(jpegBytes, fileName, fileLastModifiedEpochMs, timeZone, overrideEpochMs)
+      val result = parseJpeg(jpegBytes, fileName, fileLastModifiedEpochMs, timeZone)
     ) {
       is ParseInternalResult.Ok -> result.value
       is ParseInternalResult.Err -> return ExifRepairResult.Failure(result.reason)
@@ -164,7 +163,6 @@ object CharmeraJpegExifRepairer {
     fileName: String?,
     fileLastModifiedEpochMs: Long,
     timeZone: TimeZone,
-    overrideEpochMs: Long? = null,
   ): ParseInternalResult {
     if (data.size < 4) return ParseInternalResult.Err("File too small to be a valid JPEG (${data.size} bytes).")
     if ((data[0].toInt() and 0xFF) != 0xFF || (data[1].toInt() and 0xFF) != MARKER_SOI) {
@@ -262,7 +260,6 @@ object CharmeraJpegExifRepairer {
       fileName = fileName,
       fileLastModifiedEpochMs = fileLastModifiedEpochMs,
       timeZone = timeZone,
-      overrideEpochMs = overrideEpochMs,
     )
 
     val wrongDims = (sofWidth > 0 && sofHeight > 0) &&

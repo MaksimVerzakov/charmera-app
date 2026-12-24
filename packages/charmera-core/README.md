@@ -3,7 +3,7 @@
 Compiler-enforced multiplatform business logic shared across **Android**, **iOS**, and **Web** (`src/commonMain/`).
 
 ## Rules
-- **Zero `java.*` or `android.*` imports** inside `src/commonMain/`. Use pure Kotlin stdlib, `kotlinx-datetime`, and `kotlinx-serialization`.
+- **Zero `java.*` or `android.*` imports** inside `src/commonMain/`. Use pure Kotlin stdlib and `kotlinx-datetime`.
 - All core binary/domain logic lives here:
   - Media domain models & chronological grouping (`com.charmera.core.model`, `com.charmera.core.scanner`)
   - Kodak Charmera USB hardware classification (`com.charmera.core.usb`)

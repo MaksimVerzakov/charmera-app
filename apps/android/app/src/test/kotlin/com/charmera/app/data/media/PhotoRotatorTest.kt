@@ -6,7 +6,6 @@ import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.charmera.core.exif.JpegOrientation
 import com.charmera.core.model.CameraMediaItem
-import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -95,7 +94,6 @@ class PhotoRotatorTest {
       type = MediaType.Photo,
       sizeBytes = source.length(),
       lastModifiedEpochMs = 0L,
-      sourceKind = MediaSourceKind.UsbMassStorage,
     )
     val saved = MediaStorePhotoImporter(context).importPhoto(item) {} as PhotoImportResult.Saved
     return saved.savedUri to store.file(store.rows.keys.single())

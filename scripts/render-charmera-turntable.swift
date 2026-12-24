@@ -1,9 +1,9 @@
 #!/usr/bin/env swift
 //
-// Reproducible studio PBR 3D turntable renderer for the 7 Charmera 1987 editions. The Millennium
+// Reproducible studio PBR 3D picture renderer for the 7 Charmera 1987 editions. The Millennium
 // editions are drawn by scripts/render-millennium-previews.mjs.
 // Uses macOS SceneKit + Metal + CoreGraphics (zero third-party dependencies) and encodes
-// transparent WebP frames via `cwebp` for Android (`apps/android/app/src/main/assets/charmera_3d/`).
+// transparent WebP pictures via `cwebp` for Android (`apps/android/app/src/main/assets/charmera_3d/`).
 //
 // Proportions & hardware layout match the real Charmera (58 x 24.5 x 20 mm, no keychain):
 // - Crisp chamfered rectangular body with wraparound front/side graphics
@@ -29,10 +29,6 @@ struct RenderConfig {
   let outputDir: URL
   let onlyEdition: String?
 
-  static let frameCount = 17
-  static let defaultFrameIndex = 8
-  static let minYawDeg: Double = -32.0
-  static let maxYawDeg: Double = 32.0
   static let thumbYawDeg: Double = 14.0
 
   // Render at 2x supersampling then downsample with high-quality CG interpolation
@@ -1328,11 +1324,6 @@ func renderAngle(
 
 // MARK: - Main Execution
 
-/// Drawn by scripts/render-millennium-previews.mjs, but listed in the same manifest.
-let millenniumEditions = [
-  "platinumStripe", "pinkSunset", "orangePixel", "greenRibbed", "blueDots", "blackGold", "secretMirror",
-]
-
 let config = parseArgs()
 
 guard let metalDevice = MTLCreateSystemDefaultDevice() else {
@@ -1369,29 +1360,22 @@ for style in editionsToRender {
   renderer.scene = scene
   renderer.autoenablesDefaultLighting = false
 
-  let step = (RenderConfig.maxYawDeg - RenderConfig.minYawDeg) / Double(RenderConfig.frameCount - 1)
-  for idx in 0..<RenderConfig.frameCount {
-    let yaw = RenderConfig.minYawDeg + Double(idx) * step
-    let subtlePitch = 1.5 + abs(yaw / RenderConfig.maxYawDeg) * 1.5
-    let img = renderAngle(
-      renderer: renderer,
-      pivot: pivot,
-      yawDeg: yaw,
-      pitchDeg: subtlePitch,
-      renderSize: CGSize(width: RenderConfig.heroRenderWidth, height: RenderConfig.heroRenderHeight),
-      outWidth: RenderConfig.heroOutWidth,
-      outHeight: RenderConfig.heroOutHeight
-    )
-
-    let name = String(format: "frame_%02d", idx)
-    let pngUrl = tmpDir.appendingPathComponent("\(style.rawValue)_\(name).png")
-    let webpUrl = editionDir.appendingPathComponent("\(name).webp")
-    try savePng(img, to: pngUrl)
-    try encodeWebp(pngUrl: pngUrl, webpUrl: webpUrl, quality: 82)
-
-    let attrs = try fm.attributesOfItem(atPath: webpUrl.path)
-    totalBytes += (attrs[.size] as? Int64) ?? 0
-  }
+  // Straight-on hero picture for Compose previews
+  let heroImg = renderAngle(
+    renderer: renderer,
+    pivot: pivot,
+    yawDeg: 0.0,
+    pitchDeg: 1.5,
+    renderSize: CGSize(width: RenderConfig.heroRenderWidth, height: RenderConfig.heroRenderHeight),
+    outWidth: RenderConfig.heroOutWidth,
+    outHeight: RenderConfig.heroOutHeight
+  )
+  let heroPng = tmpDir.appendingPathComponent("\(style.rawValue)_hero.png")
+  let heroWebp = editionDir.appendingPathComponent("hero.webp")
+  try savePng(heroImg, to: heroPng)
+  try encodeWebp(pngUrl: heroPng, webpUrl: heroWebp, quality: 82)
+  let heroAttrs = try fm.attributesOfItem(atPath: heroWebp.path)
+  totalBytes += (heroAttrs[.size] as? Int64) ?? 0
 
   // Render dedicated 3/4 thumbnail preview (+14° yaw)
   let thumbImg = renderAngle(
@@ -1431,27 +1415,7 @@ for style in editionsToRender {
   let frontAttrs = try fm.attributesOfItem(atPath: frontWebp.path)
   totalBytes += (frontAttrs[.size] as? Int64) ?? 0
 
-  print("✓ Rendered \(style.rawValue) (\(RenderConfig.frameCount) turntable frames + thumb + front)")
-}
-
-if config.onlyEdition == nil {
-  let manifest: [String: Any] = [
-    "version": 1,
-    "frameCount": RenderConfig.frameCount,
-    "defaultFrameIndex": RenderConfig.defaultFrameIndex,
-    "minYawDeg": RenderConfig.minYawDeg,
-    "maxYawDeg": RenderConfig.maxYawDeg,
-    "thumbYawDeg": RenderConfig.thumbYawDeg,
-    "heroWidthPx": RenderConfig.heroOutWidth,
-    "heroHeightPx": RenderConfig.heroOutHeight,
-    "thumbWidthPx": RenderConfig.thumbOutWidth,
-    "thumbHeightPx": RenderConfig.thumbOutHeight,
-    "editions": EditionStyle.allCases.map(\.rawValue) + millenniumEditions,
-  ]
-  let jsonData = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
-  let manifestUrl = config.outputDir.appendingPathComponent("manifest.json")
-  try jsonData.write(to: manifestUrl)
-  print("✓ Wrote manifest.json")
+  print("✓ Rendered \(style.rawValue) (hero + thumb + front)")
 }
 
 let totalKb = Double(totalBytes) / 1024.0

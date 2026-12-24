@@ -7,7 +7,6 @@ import com.charmera.core.date.CaptureDateResolver
 import com.charmera.core.exif.JpegExifInspection
 import com.charmera.core.exif.PreservedExposureTags
 import com.charmera.core.model.CameraMediaItem
-import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
 import com.charmera.core.sync.DeletedMediaTombstone
 import com.charmera.core.sync.SyncedLedgerRecord
@@ -151,7 +150,6 @@ class OneWaySyncEngineTest {
     type = type,
     sizeBytes = 1200,
     lastModifiedEpochMs = SHOT_MS + name.filter(Char::isDigit).toLong(),
-    sourceKind = MediaSourceKind.UsbMassStorage,
   )
 
   private fun savedPhoto(item: CameraMediaItem) = PhotoImportResult.Saved(

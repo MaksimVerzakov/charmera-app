@@ -912,7 +912,6 @@ fun SettingsCleanupConfirmPreview() {
       type = MediaType.Photo,
       sizeBytes = 480_000L,
       lastModifiedEpochMs = 1797970000000L,
-      isSynced = true,
     )
   }
   val unsyncedItems = List(2) { idx ->
@@ -924,7 +923,6 @@ fun SettingsCleanupConfirmPreview() {
       type = MediaType.Video,
       sizeBytes = 4_200_000L,
       lastModifiedEpochMs = 1797970000000L,
-      isSynced = false,
     )
   }
   CharmeraAppShell(
