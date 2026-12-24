@@ -32,6 +32,16 @@ sim PLUG --ez needs_permission true          # then: sim ALLOW
 
 Commands that change the card also unplug the camera. Each one logs `<command> done` under the tag `SimulatedCamera`.
 
+## E2E Tests
+
+`MainFlowsTest` taps through first launch, sync, a pulled cable, share, delete and clean up, with the simulated camera. Gradle starts its own emulator for it:
+
+```bash
+./gradlew e2ePhoneDebugAndroidTest
+```
+
+On GitHub, start the **E2E (Android Emulator)** workflow by hand. Don't use `connectedDebugAndroidTest` with a phone attached: it replaces the app on every connected device and clears its data.
+
 ## References
 - [`../../DESIGN.md`](../../DESIGN.md)
 - [`../../SECURITY.md`](../../SECURITY.md)
