@@ -1,5 +1,5 @@
-# Plays the main flows on an Android emulator, with a simulated camera. It takes 10 to 18 minutes, so
-# this runs only when started by hand, or when another workflow calls it before a release.
+# Plays the main flows on an Android emulator, with a simulated camera. release.yml runs it before each release.
+# It takes 10 to 18 minutes, so pull requests don't run it. Start it by hand to check one.
 name: E2E (Android Emulator)
 
 on:
