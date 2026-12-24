@@ -60,6 +60,7 @@ fun CharmeraSettingsSheet(
   appVersionName: String,
   cleanupState: CameraCleanupUiState,
   onSelectEdition: (BlindBoxEdition) -> Unit,
+  onOpenBlindBox: () -> Unit,
   cameraStorageStats: Fat32StorageStats? = null,
   onConnectCamera: () -> Unit = {},
   isUsbAttached: Boolean = false,
@@ -122,6 +123,7 @@ fun CharmeraSettingsSheet(
             CharmeraEditionCard(
               selectedEdition = selectedEdition,
               onSelectEdition = onSelectEdition,
+              onOpenBlindBox = onOpenBlindBox,
             )
 
             // 2. Camera storage and clean up, only while Charmera is connected

@@ -47,7 +47,11 @@ internal class BlindBoxGlController : GlStageController() {
   override fun onDraw(gl: GlToolkit, width: Int, height: Int, deltaSeconds: Float) {
     val current = frame
     appear = (appear + deltaSeconds * 4f).coerceAtMost(1f)
-    val camera = editions.getOrNull(current.pickedIndex)?.let { edition -> cameras.getOrPut(edition) { GpuCamera(gl, edition) } }
+    val wanted = editions
+    (cameras.keys - wanted.toSet()).forEach { cameras.remove(it)?.delete(gl) }
+    // After "Try again" the new cameras load one per picture, while the boxes are still closed
+    wanted.firstOrNull { it !in cameras }?.let { cameras[it] = GpuCamera(gl, it) }
+    val camera = wanted.getOrNull(current.pickedIndex)?.let(cameras::get)
     val (r, g, b) = current.glowRgb
     tint[0] = r
     tint[1] = g

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -98,12 +99,13 @@ internal fun drawBlindBox(series: CharmeraSeries, random: Random): BlindBoxEditi
 }
 
 /**
- * First-launch game: pick a 1987 or Millennium blind box, tap it, and a random Charmera of that
+ * The blind-box game, shown on the first launch and opened again from the camera picker: pick a 1987 or Millennium blind box, tap it, and a random Charmera of that
  * series bursts out and becomes the app's camera and theme.
  *
- * @param onOpened called once with the camera, as soon as the box is tapped.
+ * @param onOpened called with the camera as soon as a box is tapped, also after "Try again".
  * @param onDone leaves the game, whether a box was opened or not.
  * @param onChooseAnother leaves the game for the camera picker in Settings.
+ * @param isFirstLaunch offers to skip the game instead of going to the camera picker.
  * @param scene draws the 3D scene. Tests and recordings bring their own, because they have no GPU.
  */
 @Composable
@@ -112,6 +114,7 @@ internal fun BlindBoxScreen(
   onDone: () -> Unit,
   onChooseAnother: () -> Unit,
   modifier: Modifier = Modifier,
+  isFirstLaunch: Boolean = true,
   random: Random = Random.Default,
   scene: @Composable (List<BlindBoxEdition>, BlindBoxInsets, () -> BlindBoxFrame) -> Unit = { contents, insets, frame ->
     BlindBoxLiveScene(contents, insets, frame)
@@ -123,9 +126,11 @@ internal fun BlindBoxScreen(
   val isStill = remember(context) { areAnimationsOff(context) }
 
   // Drawn up front, so both cameras are ready before a box is tapped
-  val contents = rememberSaveable(saver = EditionListSaver) { CharmeraSeries.entries.map { drawBlindBox(it, random) } }
+  fun fillBoxes() = CharmeraSeries.entries.map { drawBlindBox(it, random) }
+  var contents by rememberSaveable(stateSaver = EditionListSaver) { mutableStateOf(fillBoxes()) }
   var pickedIndex by rememberSaveable { mutableIntStateOf(NOT_PICKED) }
   var isOpened by rememberSaveable { mutableStateOf(false) }
+  var hasCamera by rememberSaveable { mutableStateOf(!isFirstLaunch) }
 
   val edition = contents[pickedIndex.coerceAtLeast(0)]
   val timeline = remember(edition) { BlindBoxTimeline(edition.isSecret) }
@@ -135,6 +140,8 @@ internal fun BlindBoxScreen(
   var openSeconds by remember { mutableFloatStateOf(if (isOpened) timeline.end else -1f) }
   val hasBurst by remember(timeline) { derivedStateOf { openSeconds >= timeline.burst } }
   val isNamed by remember(timeline) { derivedStateOf { openSeconds >= timeline.named } }
+  // Dims the whole screen for a moment while "Try again" puts two new boxes on the stage
+  val dim = remember { Animatable(0f) }
   val glowColor = if (edition.isDark) edition.accent else edition.headerBg
 
   LaunchedEffect(isStill) {
@@ -156,11 +163,26 @@ internal fun BlindBoxScreen(
     if (isOpened) return
     if (isStill) openSeconds = timeline.end
     isOpened = true
+    hasCamera = true
     onOpened(edition)
   }
 
-  BackHandler(enabled = pickedIndex != NOT_PICKED) {
+  fun tryAgain() {
+    if (dim.isRunning) return
+    scope.launch {
+      if (!isStill) dim.animateTo(1f, CharmeraMotion.fade())
+      contents = fillBoxes()
+      pickedIndex = NOT_PICKED
+      isOpened = false
+      openSeconds = -1f
+      pick.snapTo(0f)
+      if (!isStill) dim.animateTo(0f, CharmeraMotion.fade())
+    }
+  }
+
+  BackHandler(enabled = pickedIndex != NOT_PICKED || hasCamera) {
     when {
+      pickedIndex == NOT_PICKED -> onDone()
       hasBurst -> onDone()
       // Mid-opening there is nothing to go back to
       isOpened -> Unit
@@ -178,7 +200,7 @@ internal fun BlindBoxScreen(
     val insets = with(density) {
       BlindBoxInsets(
         top = safe.getTop(this) + (if (isShort) 48.dp else 96.dp).roundToPx(),
-        bottom = safe.getBottom(this) + (if (isShort) 96.dp else 208.dp).roundToPx(),
+        bottom = safe.getBottom(this) + (if (isShort) 96.dp else 264.dp).roundToPx(),
       )
     }
 
@@ -216,7 +238,11 @@ internal fun BlindBoxScreen(
     if (!isOpened) {
       CharmeraTheme(edition = StageEdition) {
         if (pickedIndex == NOT_PICKED) {
-          PickABox(onPick = ::pickBox, onSkip = onDone)
+          PickABox(
+            onPick = ::pickBox,
+            leaveText = if (hasCamera) "Choose myself" else "Skip",
+            onLeave = if (hasCamera) onChooseAnother else onDone,
+          )
         } else {
           ClosedBox(series = CharmeraSeries.entries[pickedIndex], onOpen = ::openBox)
         }
@@ -228,9 +254,19 @@ internal fun BlindBoxScreen(
           enter = fadeIn(CharmeraMotion.fade()) + slideInVertically(CharmeraMotion.spatial()) { it / 3 },
           modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-          RevealedCamera(edition = edition, isShort = isShort, onDone = onDone, onChooseAnother = onChooseAnother)
+          RevealedCamera(
+            edition = edition,
+            isShort = isShort,
+            onDone = onDone,
+            onTryAgain = ::tryAgain,
+            onChooseAnother = onChooseAnother,
+          )
         }
       }
+    }
+
+    Canvas(Modifier.fillMaxSize()) {
+      if (dim.value > 0f) drawRect(StageEdition.surfaceCanvas, alpha = dim.value.coerceIn(0f, 1f))
     }
   }
 }
@@ -261,7 +297,7 @@ private suspend fun playOpening(
 }
 
 @Composable
-private fun PickABox(onPick: (Int) -> Unit, onSkip: () -> Unit) {
+private fun PickABox(onPick: (Int) -> Unit, leaveText: String, onLeave: () -> Unit) {
   val colors = CharmeraTheme.colors
   Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
     Text(
@@ -287,13 +323,13 @@ private fun PickABox(onPick: (Int) -> Unit, onSkip: () -> Unit) {
       }
     }
     TextButton(
-      onClick = onSkip,
+      onClick = onLeave,
       modifier = Modifier
         .align(Alignment.CenterHorizontally)
         .padding(bottom = CharmeraSpacing.Sm)
         .heightIn(min = CharmeraSizes.TouchTargetMin),
     ) {
-      Text(text = "Skip", style = CharmeraTheme.type.label, color = colors.inkSecondary)
+      Text(text = leaveText, style = CharmeraTheme.type.label, color = colors.inkSecondary)
     }
   }
 }
@@ -322,6 +358,7 @@ private fun RevealedCamera(
   edition: BlindBoxEdition,
   isShort: Boolean,
   onDone: () -> Unit,
+  onTryAgain: () -> Unit,
   onChooseAnother: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
@@ -344,17 +381,27 @@ private fun RevealedCamera(
       )
       Text(text = edition.displayName, style = CharmeraTheme.type.display, color = colors.inkPrimary)
     }
-    Row(
-      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
+    val start: @Composable (Modifier) -> Unit = { CharmeraPillButton(text = "Start", onClick = onDone, modifier = it) }
+    Column(
+      modifier = Modifier.widthIn(max = if (isShort) 560.dp else 420.dp),
+      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
     ) {
-      CharmeraPillButton(
-        text = "Choose another",
-        onClick = onChooseAnother,
-        modifier = Modifier.weight(1f),
-        variant = CharmeraButtonVariant.Outlined,
-      )
-      CharmeraPillButton(text = "Start", onClick = onDone, modifier = Modifier.weight(1f))
+      if (!isShort) start(Modifier.fillMaxWidth())
+      Row(horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md)) {
+        CharmeraPillButton(
+          text = "Try again",
+          onClick = onTryAgain,
+          modifier = Modifier.weight(1f),
+          variant = CharmeraButtonVariant.Outlined,
+        )
+        CharmeraPillButton(
+          text = "Choose another",
+          onClick = onChooseAnother,
+          modifier = Modifier.weight(1f),
+          variant = CharmeraButtonVariant.Outlined,
+        )
+        if (isShort) start(Modifier.weight(1f))
+      }
     }
   }
 }
@@ -362,7 +409,7 @@ private fun RevealedCamera(
 /** The live 3D scene, tilting with the phone. Previews have no OpenGL and show only the stage. */
 @Composable
 private fun BlindBoxLiveScene(contents: List<BlindBoxEdition>, insets: BlindBoxInsets, frame: () -> BlindBoxFrame) {
-  val controller = if (LocalInspectionMode.current) null else remember { BlindBoxGlController().apply { editions = contents } }
+  val controller = if (LocalInspectionMode.current) null else remember { BlindBoxGlController() }
   val tilt = remember { StageTilt() }
   CharmeraStageMotionEffect(
     stage = controller,
@@ -373,6 +420,7 @@ private fun BlindBoxLiveScene(contents: List<BlindBoxEdition>, insets: BlindBoxI
   if (controller == null) return
 
   SideEffect {
+    controller.editions = contents
     controller.topInset = insets.top
     controller.bottomInset = insets.bottom
   }

@@ -116,6 +116,7 @@ fun PhoneGalleryScreen(
   onItemClick: (PhoneMediaItem) -> Unit,
   selectedEdition: BlindBoxEdition,
   onSelectEdition: (BlindBoxEdition) -> Unit,
+  onOpenBlindBox: () -> Unit,
   onToggleSelection: (String) -> Unit = {},
   tilePositions: MediaTilePositions = remember { MediaTilePositions() },
   viewedItemId: String? = null,
@@ -160,6 +161,7 @@ fun PhoneGalleryScreen(
         onItemClick = onItemClick,
         selectedEdition = selectedEdition,
         onSelectEdition = onSelectEdition,
+        onOpenBlindBox = onOpenBlindBox,
         onToggleSelection = onToggleSelection,
         tilePositions = tilePositions,
         viewedItemId = viewedItemId,
@@ -184,6 +186,7 @@ private fun GalleryModeContent(
   onItemClick: (PhoneMediaItem) -> Unit,
   selectedEdition: BlindBoxEdition,
   onSelectEdition: (BlindBoxEdition) -> Unit,
+  onOpenBlindBox: () -> Unit,
   onToggleSelection: (String) -> Unit,
   tilePositions: MediaTilePositions,
   viewedItemId: String?,
@@ -218,6 +221,7 @@ private fun GalleryModeContent(
         CharmeraEditionCard(
           selectedEdition = selectedEdition,
           onSelectEdition = onSelectEdition,
+          onOpenBlindBox = onOpenBlindBox,
         )
         CharmeraStorageCard(
           isDeviceConnected = uiState.isCameraMounted,

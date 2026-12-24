@@ -125,7 +125,7 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 - **Opening a photo or video:** it grows out of its tile and shrinks back into the tile of the item on screen. Pulling it down and Android's back gesture move the same picture (`ViewerTransition`).
 - **Rotating a photo:** it turns a quarter clockwise with `CharmeraMotion.spatial()` while it grows or shrinks to fit. No message, because the result is visible.
 - **Photo/Video switch and pages inside Settings:** both sides slide together in the direction of travel.
-- **Blind box opening:** the one showpiece, seen once on first launch. Its times live in `BlindBoxTimeline`, and one phone-motor tick follows each shake. With animations turned off in Android's settings, the camera appears at once.
+- **Blind box opening:** the one showpiece. Its times live in `BlindBoxTimeline`, and one phone-motor tick follows each shake. With animations turned off in Android's settings, the camera appears at once.
 - **Floating date:** only while scrolling, never on open or after switching mode.
 
 ---
@@ -142,8 +142,8 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
 | `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of visual camera preview thumbnails, 7 for the selected series (no variant text labels, TalkBack accessible) |
 | `CharmeraSeriesSwitch` | Material 3 segmented control, `1987` / `Millennium`, in the active accent. Switching picks a camera of that series right away |
-| `CharmeraEditionCard` | `Select your Charmera` card with the `CharmeraSeriesSwitch` and `Charmera3dTurntablePicker`, shared by Settings and the empty gallery |
-| `BlindBoxScreen` | First-launch game on a dark stage: pick a `1987` or `Millennium` blind box in 3D, tap it, and a random Charmera of that series bursts out (secret design 1 in 48) and sets the theme. `Choose another` opens Settings, `Skip` keeps Amber |
+| `CharmeraEditionCard` | `Select your Charmera` card with the `CharmeraSeriesSwitch` and `Charmera3dTurntablePicker`, plus `Blind box` to leave the choice to chance. Shared by Settings and the empty gallery |
+| `BlindBoxScreen` | Game on a dark stage, shown on first launch and from `Blind box` in `CharmeraEditionCard`: pick a `1987` or `Millennium` blind box in 3D, tap it, and a random Charmera of that series bursts out (secret design 1 in 48) and sets the theme. `Start` goes to the gallery, `Try again` brings two new boxes, `Choose another` opens Settings. The way out before opening is `Skip` on first launch and `Choose myself` later |
 | `CharmeraStorageCard` | Space used on the camera with a flat bar and a subtle right-aligned `Clean up Charmera` text button. Only while connected, shared by Settings and the empty gallery |
 | `CharmeraSyncCard` | One-row `Sync Charmera` state, shared by Settings and the empty gallery: Material 3 wavy ring with `3 items left` and a cancel icon while syncing, green check with `Sync complete`, or a `Sync now` / `Connect` button on the right |
 | `CharmeraSyncResult` | `Sync complete` or `Sync incomplete` headline with one card, above the gallery after a sync, never together with the loading indicator. Swiping up hides it; Settings keeps showing a problem |
