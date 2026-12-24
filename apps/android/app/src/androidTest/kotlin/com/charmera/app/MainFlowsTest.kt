@@ -131,7 +131,7 @@ class MainFlowsTest {
   private fun selectTwoPhotos() {
     find(photo).longClick()
     find(By.text("1 selected"))
-    device.findObjects(photo).first { !it.isSelected }.click()
+    device.findObjects(photo).first { !it.parent.isChecked }.click()
     find(By.text("2 selected"))
   }
 
