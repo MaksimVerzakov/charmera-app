@@ -137,15 +137,28 @@ class MainFlowsTest {
   }
 
   private fun find(selector: BySelector): UiObject2 {
-    val found = device.wait(Until.findObject(selector), TIMEOUT_MS)
+    val deadline = System.currentTimeMillis() + TIMEOUT_MS
+    var found = device.wait(Until.findObject(selector), POLL_MS)
+    while (found == null && System.currentTimeMillis() < deadline) {
+      keepWaitingForSystemUi()
+      found = device.wait(Until.findObject(selector), POLL_MS)
+    }
     assertNotNull("Not on the screen: $selector. On the screen: ${textsOnScreen()}", found)
     return found
   }
 
   private fun waitForCount(selector: BySelector, count: Int) {
     val deadline = System.currentTimeMillis() + TIMEOUT_MS
-    while (device.findObjects(selector).size != count && System.currentTimeMillis() < deadline) Thread.sleep(250)
+    while (device.findObjects(selector).size != count && System.currentTimeMillis() < deadline) {
+      keepWaitingForSystemUi()
+      Thread.sleep(250)
+    }
     assertEquals("$selector. On the screen: ${textsOnScreen()}", count, device.findObjects(selector).size)
+  }
+
+  /** A slow machine, such as GitHub's, shows this just after Android starts. It covers the app until it's answered. */
+  private fun keepWaitingForSystemUi() {
+    if (device.hasObject(By.text("System UI isn't responding"))) device.findObject(By.text("Wait"))?.click()
   }
 
   private fun textsOnScreen(): String {
@@ -156,5 +169,6 @@ class MainFlowsTest {
   private companion object {
     /** Converting a video takes a while on an emulator. */
     const val TIMEOUT_MS = 60_000L
+    const val POLL_MS = 1_000L
   }
 }
