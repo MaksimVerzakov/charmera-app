@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraSeries
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -35,11 +36,16 @@ internal data class EditionShellStyle(
   val bodyColorInt: Int,
   val roughness: Float,
   val isSecretClear: Boolean = false,
+  /** How much of the studio the shell mirrors: 0 = painted plastic, 1 = chrome. */
+  val reflection: Float = 0f,
+  /** The Millennium build: silver lens ring, buttons and flash frame, and rounder edges. */
+  val hasSilverTrim: Boolean = false,
 )
 
 /**
  * Generates crisp, trademark-safe Keychain / Camera 2D textures on Android [Canvas] for upload to
- * the native OpenGL ES 3.0 renderer. Matches all 7 Blind-Box editions 1:1.
+ * the native OpenGL ES 3.0 renderer. The 1987 artwork lives here,
+ * the Millennium artwork in [MillenniumArt].
  */
 internal object Charmera3dTextureFactory {
 
@@ -59,7 +65,22 @@ internal object Charmera3dTextureFactory {
     BlindBoxEdition.CLASSIC_GRAY -> EditionShellStyle(rgb(0xC6CAD1), argb(0xC6CAD1), 0.34f)
     BlindBoxEdition.CREAM_GEOMETRIC -> EditionShellStyle(rgb(0xEAE8E0), argb(0xEAE8E0), 0.32f)
     BlindBoxEdition.SECRET_CLEAR -> EditionShellStyle(rgb(0xB6C6D8), argb(0xB6C6D8), 0.08f, isSecretClear = true)
+    BlindBoxEdition.PLATINUM_STRIPE -> metallicShell(0xC8CACE)
+    BlindBoxEdition.PINK_SUNSET -> metallicShell(0xDFB1CD)
+    BlindBoxEdition.ORANGE_PIXEL -> metallicShell(0xE8652A)
+    BlindBoxEdition.GREEN_RIBBED -> metallicShell(0x8CCB45)
+    BlindBoxEdition.BLUE_DOTS -> metallicShell(0x1D5694)
+    BlindBoxEdition.BLACK_GOLD -> metallicShell(0x2A2A2D)
+    BlindBoxEdition.SECRET_MIRROR -> metallicShell(0xC4C8CE, roughness = 0.08f, reflection = 1f)
   }
+
+  private fun metallicShell(hex: Int, roughness: Float = 0.34f, reflection: Float = 0.5f) = EditionShellStyle(
+    bodyRgb = rgb(hex),
+    bodyColorInt = argb(hex),
+    roughness = roughness,
+    reflection = reflection,
+    hasSilverTrim = true,
+  )
 
   fun createEditionTextures(edition: BlindBoxEdition): EditionGlTextures {
     val style = shellStyle(edition)
@@ -442,6 +463,15 @@ internal object Charmera3dTextureFactory {
         canvas.drawRoundRect(RectF(16f, 16f, 1144f, 474f), 18f, 18f, stroke)
         drawHeaderWordmark(canvas, 294f, 92f, argb(0xD91C22), argb(0x2F3946), 38f)
       }
+
+      BlindBoxEdition.PLATINUM_STRIPE,
+      BlindBoxEdition.PINK_SUNSET,
+      BlindBoxEdition.ORANGE_PIXEL,
+      BlindBoxEdition.GREEN_RIBBED,
+      BlindBoxEdition.BLUE_DOTS,
+      BlindBoxEdition.BLACK_GOLD,
+      BlindBoxEdition.SECRET_MIRROR,
+      -> MillenniumArt.drawFront(canvas, edition)
     }
 
     canvas.restore()
@@ -544,6 +574,15 @@ internal object Charmera3dTextureFactory {
       BlindBoxEdition.BLACK_RAINBOW,
       BlindBoxEdition.SECRET_CLEAR,
       -> Unit
+
+      BlindBoxEdition.PLATINUM_STRIPE,
+      BlindBoxEdition.PINK_SUNSET,
+      BlindBoxEdition.ORANGE_PIXEL,
+      BlindBoxEdition.GREEN_RIBBED,
+      BlindBoxEdition.BLUE_DOTS,
+      BlindBoxEdition.BLACK_GOLD,
+      BlindBoxEdition.SECRET_MIRROR,
+      -> MillenniumArt.drawSide(canvas, edition)
     }
 
     canvas.restore()
@@ -563,6 +602,12 @@ internal object Charmera3dTextureFactory {
     canvas.scale(sx, sy)
     fill.color = style.bodyColorInt
     canvas.drawRect(0f, 0f, 1160f, 400f, fill)
+
+    if (edition.series == CharmeraSeries.MILLENNIUM) {
+      MillenniumArt.drawTop(canvas, edition)
+      canvas.restore()
+      return bmp
+    }
 
     val isDark = edition == BlindBoxEdition.BLACK_RAINBOW ||
       edition == BlindBoxEdition.RETRO_BLUE ||

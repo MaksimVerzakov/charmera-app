@@ -111,6 +111,7 @@ internal class CharmeraGlController(
     private var uMetalnessLoc = -1
     private var uClearCoatLoc = -1
     private var uFresnelLoc = -1
+    private var uReflectionLoc = -1
     private var uAlphaLoc = -1
     private var uUseTextureLoc = -1
     private var uUnlitLoc = -1
@@ -249,6 +250,7 @@ internal class CharmeraGlController(
       uMetalnessLoc = GLES30.glGetUniformLocation(program, "uMetalness")
       uClearCoatLoc = GLES30.glGetUniformLocation(program, "uClearCoat")
       uFresnelLoc = GLES30.glGetUniformLocation(program, "uFresnel")
+      uReflectionLoc = GLES30.glGetUniformLocation(program, "uReflection")
       uAlphaLoc = GLES30.glGetUniformLocation(program, "uAlpha")
       uUseTextureLoc = GLES30.glGetUniformLocation(program, "uUseTexture")
       uUnlitLoc = GLES30.glGetUniformLocation(program, "uUnlit")
@@ -282,6 +284,8 @@ internal class CharmeraGlController(
         bodyRgb = style.bodyRgb,
         bodyRoughness = style.roughness,
         isSecretClear = style.isSecretClear,
+        bodyReflection = style.reflection,
+        hasSilverTrim = style.hasSilverTrim,
       ).sortedBy { it.renderPass }
 
       for (part in parts) {
@@ -403,6 +407,7 @@ internal class CharmeraGlController(
         GLES30.glUniform1f(uMetalnessLoc, mat.metalness)
         GLES30.glUniform1f(uClearCoatLoc, mat.clearCoat)
         GLES30.glUniform1f(uFresnelLoc, mat.fresnelStrength)
+        GLES30.glUniform1f(uReflectionLoc, mat.reflection)
         GLES30.glUniform1f(uAlphaLoc, mat.alpha)
         GLES30.glUniform1i(uUnlitLoc, if (mat.unlit) 1 else 0)
         GLES30.glUniform1i(uHolePunchLoc, if (mat.isHolePunch) 1 else 0)
@@ -531,7 +536,7 @@ internal class CharmeraGlController(
     val renderPass: Int,
   )
 
-  private companion object {
+  internal companion object {
     val VERTEX_SHADER = """
       #version 300 es
       layout(location = 0) in vec3 aPos;
@@ -568,6 +573,7 @@ internal class CharmeraGlController(
       uniform float uMetalness;
       uniform float uClearCoat;
       uniform float uFresnel;
+      uniform float uReflection;
       uniform float uAlpha;
       uniform int uUseTexture;
       uniform int uUnlit;
@@ -575,6 +581,17 @@ internal class CharmeraGlController(
       uniform sampler2D uTex;
 
       out vec4 fragColor;
+
+      // Photo-studio surroundings that metallic shells mirror: a bright ceiling, a dark floor and
+      // one long softbox. Rougher shells see them blurred.
+      vec3 studioReflection(vec3 dir, float rough) {
+        float blur = mix(0.03, 0.55, rough);
+        vec3 ceiling = mix(vec3(0.50, 0.53, 0.60), vec3(1.00, 1.01, 1.04), smoothstep(0.0, 0.75, dir.y));
+        vec3 ground = mix(vec3(0.42, 0.43, 0.47), vec3(0.13, 0.14, 0.17), smoothstep(0.0, 0.65, -dir.y));
+        vec3 room = mix(ground, ceiling, smoothstep(-blur, blur, dir.y));
+        float softbox = smoothstep(0.20 - blur, 0.24 + blur, dir.y) * (1.0 - smoothstep(0.46 - blur, 0.50 + blur, dir.y));
+        return room + vec3(0.55) * softbox;
+      }
 
       void main() {
         if (uHolePunch == 1) {
@@ -644,6 +661,14 @@ internal class CharmeraGlController(
         vec3 rimColor = mix(vec3(0.85, 0.90, 0.98), specTint, 0.35) * fresnel * 0.45;
 
         vec3 linearColor = albedo * diffuseLight * (1.0 - uMetalness * 0.55) + specular + clearCoatColor + rimColor;
+
+        if (uReflection > 0.0) {
+          // The faces are flat, so bend their normals a little: the reflection then rolls across
+          // the shell as the camera tilts instead of changing everywhere at once.
+          vec3 bentN = normalize(N + vec3(vWorldPos.x * 0.06, vWorldPos.y * 0.24, 0.0));
+          vec3 mirrored = studioReflection(reflect(-V, bentN), rough);
+          linearColor = mix(linearColor, albedo * mirrored + specular + clearCoatColor, uReflection);
+        }
 
         // Hue- & saturation-preserving highlight soft-clip (never lifts blacks or washes out primaries).
         // Leaves the knee with matching value and slope, then rises towards 1.0, so a surface that

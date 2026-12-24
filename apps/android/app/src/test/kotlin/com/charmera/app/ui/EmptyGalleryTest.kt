@@ -11,6 +11,7 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraSeries
 import com.charmera.core.model.MediaType
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -49,6 +50,21 @@ class EmptyGalleryTest {
     val other = BlindBoxEdition.entries[1]
     compose.onNodeWithContentDescription(other.displayName).performClick()
     assertEquals(other, pickedEdition)
+  }
+
+  @Test
+  fun seriesSwitchPicksThatSeriesAndReturnsToTheEarlierCamera() {
+    show(PhoneGalleryUiState(isLoadingGallery = false))
+    val earlier = CharmeraSeries.FLING_1987.editions[1]
+    compose.onNodeWithContentDescription(earlier.displayName).performClick()
+
+    compose.onNodeWithText("Millennium").performClick()
+    assertEquals(CharmeraSeries.MILLENNIUM.editions.first(), pickedEdition)
+    compose.onNodeWithContentDescription(CharmeraSeries.MILLENNIUM.editions[1].displayName).assertIsDisplayed()
+    compose.onNodeWithContentDescription(earlier.displayName).assertDoesNotExist()
+
+    compose.onNodeWithText("1987").performClick()
+    assertEquals(earlier, pickedEdition)
   }
 
   @Test
