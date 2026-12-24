@@ -37,7 +37,7 @@ class EarlierImportsTest {
   fun aPhotoFromAnEarlierInstallationIsFoundAlsoWhenItWasTurned() = runTest {
     val shot = cameraPhoto("PICT0000.jpg", Color.RED)
     val saved = MediaStorePhotoImporter(context).importPhoto(shot) {} as PhotoImportResult.Saved
-    assertEquals(RotationResult.Rotated, PhotoRotator(context).rotateClockwise(saved.savedUri))
+    assertEquals(RotationResult.Rotated, PhotoRotator(context, scanFile = {}).rotateClockwise(saved.savedUri))
     var recorded: PhotoImportResult.Saved? = null
 
     val importer = MediaStorePhotoImporter(context, earlier(phonePhoto(saved)))

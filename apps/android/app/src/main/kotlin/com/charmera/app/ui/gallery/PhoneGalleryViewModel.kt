@@ -305,8 +305,9 @@ class PhoneGalleryViewModel(
   fun rotatePhoto(item: PhoneMediaItem, onNeedsConsent: () -> Unit, onFailed: () -> Unit) {
     viewModelScope.launch {
       rotationLock.withLock {
-        when (photoRotator.rotateClockwise(item.contentUriString)) {
-          RotationResult.Rotated -> thumbnailLoader.reloadPhoto(item.contentUriString)
+        val uri = item.contentUriString
+        when (photoRotator.rotateClockwise(uri, onTurned = { thumbnailLoader.reloadPhoto(uri) })) {
+          RotationResult.Rotated -> Unit
           RotationResult.NeedsConsent -> onNeedsConsent()
           RotationResult.Failed -> onFailed()
         }
@@ -371,7 +372,8 @@ class PhoneGalleryViewModel(
   private fun observeGallery() {
     viewModelScope.launch {
       merge(galleryRefreshes, repository.observeMediaChanges(), syncLedger.history.map {})
-        .reloading(repository::loadFolderMedia)
+        // A photo that is being turned looks new for a moment, so wait until its time is back
+        .reloading { rotationLock.withLock { repository.loadFolderMedia() } }
         .collect { media -> _uiState.update { it.copy(isLoadingGallery = false, allMedia = media) } }
     }
   }

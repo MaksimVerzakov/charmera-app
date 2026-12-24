@@ -55,6 +55,7 @@ class FakeMediaStore : ContentProvider() {
           when (it) {
             MediaStore.MediaColumns._ID -> id
             MediaStore.MediaColumns.SIZE -> file(id).length()
+            MediaStore.MediaColumns.DATA -> file(id).path
             else -> row.get(it)
           }
         },
