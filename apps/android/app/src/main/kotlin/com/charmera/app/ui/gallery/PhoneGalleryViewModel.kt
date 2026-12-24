@@ -9,6 +9,7 @@ import com.charmera.app.data.media.PhoneGalleryRepository
 import com.charmera.app.data.media.PhoneMediaDateGroup
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
+import com.charmera.app.data.media.PhotoRotator
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.sync.CameraCleanupPlan
 import com.charmera.app.data.sync.CameraCleanupPlanner
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface CameraCleanupUiState {
   data object Idle : CameraCleanupUiState
@@ -97,6 +100,8 @@ class PhoneGalleryViewModel(
   private val usbSession = UsbMassStorageSessionManager.getInstance(application)
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
   private val phoneMedia = MediaStorePhoneMediaLookup(application)
+  private val photoRotator = PhotoRotator(application)
+  private val rotationLock = Mutex()
   val thumbnailLoader = ThumbnailLoader(application)
 
   private val _uiState = MutableStateFlow(PhoneGalleryUiState())
@@ -302,6 +307,19 @@ class PhoneGalleryViewModel(
       }
       if (result.needsSystemConsent.isNotEmpty()) {
         onNeedsSystemConsent(result.needsSystemConsent)
+      }
+    }
+  }
+
+  /** Turns a photo a quarter clockwise. Quick taps wait for each other, so none is lost. */
+  fun rotatePhoto(item: PhoneMediaItem, onFailed: () -> Unit) {
+    viewModelScope.launch {
+      rotationLock.withLock {
+        if (photoRotator.rotateClockwise(item.contentUriString)) {
+          thumbnailLoader.reloadPhoto(item.contentUriString)
+        } else {
+          onFailed()
+        }
       }
     }
   }

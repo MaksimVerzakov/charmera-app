@@ -3,18 +3,23 @@ package com.charmera.app.data.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.avi.AviDemuxer
 import com.charmera.core.avi.AviParseResult
+import com.charmera.core.exif.JpegOrientation
 import com.charmera.core.gallery.FocalPoint
 import com.charmera.core.gallery.SmartCropFocalPoint
 import java.io.File
+import java.io.InputStream
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,6 +35,7 @@ class ThumbnailLoader(
     override fun sizeOf(key: String, value: ImageBitmap): Int = imageKilobytes(value.width, value.height)
   }
   private val focalCache = LruCache<String, FocalPoint>(240)
+  private val revisions = mutableStateMapOf<String, Int>()
 
   fun getCached(uriString: String): ImageBitmap? = cache.get(uriString)
 
@@ -39,29 +45,39 @@ class ThumbnailLoader(
 
   suspend fun loadFullPhoto(
     uriString: String,
-    maxPx: Int = 1600,
+    maxPx: Int = FULL_PHOTO_PX,
   ): ImageBitmap? {
     val key = "full:$uriString"
     cache.get(key)?.let { return it }
 
+    val revision = revisionOf(uriString)
     return withContext(Dispatchers.IO) {
-      runCatching {
-        val uri = Uri.parse(uriString)
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-
-        val decodeOpts = BitmapFactory.Options().apply {
-          inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxPx)
-        }
-        val bitmap = openStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-          ?: return@runCatching null
-
-        val imageBitmap = bitmap.asImageBitmap()
-        cache.put(key, imageBitmap)
-        imageBitmap
-      }.getOrNull()
+      runCatching { decodePhoto(Uri.parse(uriString), maxPx) }.getOrNull()
+        ?.asImageBitmap()
+        ?.also { if (revisionOf(uriString) == revision) cache.put(key, it) }
     }
+  }
+
+  /** Goes up each time the photo is turned, so whatever shows it knows to take the new picture. */
+  fun revisionOf(uriString: String): Int = revisions[uriString] ?: 0
+
+  /** Reads a photo again after it was turned, for full screen and for its gallery tile. */
+  suspend fun reloadPhoto(uriString: String) {
+    val full = withContext(Dispatchers.IO) {
+      runCatching { decodePhoto(Uri.parse(uriString), FULL_PHOTO_PX) }.getOrNull()
+    }
+    // Android refreshes its own small version a little later, so the tile gets one made here
+    val small = full?.let { photo -> withContext(Dispatchers.Default) { photo.scaledTo(TILE_PHOTO_PX) } }
+    focalCache.remove(uriString)
+    if (full != null && small != null) {
+      cache.put("full:$uriString", full.asImageBitmap())
+      cache.put(uriString, small.asImageBitmap())
+      cacheFocalPoint(uriString, small)
+    } else {
+      cache.remove("full:$uriString")
+      cache.remove(uriString)
+    }
+    revisions[uriString] = revisionOf(uriString) + 1
   }
 
   suspend fun loadThumbnail(
@@ -85,17 +101,7 @@ class ThumbnailLoader(
           }
         }
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-
-        val decodeOpts = BitmapFactory.Options().apply {
-          inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, targetPx)
-        }
-        val bitmap = openStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-          ?: return@runCatching null
-
+        val bitmap = decodePhoto(uri, targetPx) ?: return@runCatching null
         cacheFocalPoint(uriString, bitmap)
         val imageBitmap = bitmap.asImageBitmap()
         cache.put(uriString, imageBitmap)
@@ -175,6 +181,20 @@ class ThumbnailLoader(
     }
   }
 
+  /** Decodes a JPEG the way it should be viewed. Android's decoder ignores the EXIF orientation. */
+  private fun decodePhoto(uri: Uri, targetPx: Int): Bitmap? {
+    val header = openStream(uri)?.use { it.readStart(JpegOrientation.HEADER_BYTES) } ?: return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    openStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    val decodeOpts = BitmapFactory.Options().apply {
+      inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, targetPx)
+    }
+    return openStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+      ?.upright(JpegOrientation.find(header)?.value ?: JpegOrientation.UPRIGHT)
+  }
+
   private fun cacheFocalPoint(uriString: String, bitmap: Bitmap) {
     if (focalCache.get(uriString) != null) return
     runCatching {
@@ -210,6 +230,45 @@ class ThumbnailLoader(
   }
 }
 
+/** Applies an EXIF orientation: first the turn, then the mirroring. */
+internal fun Bitmap.upright(orientation: Int): Bitmap {
+  val degrees = when (orientation) {
+    3, 4 -> 180f
+    5, 6 -> 90f
+    7, 8 -> 270f
+    else -> 0f
+  }
+  val isMirrored = orientation in setOf(2, 4, 5, 7)
+  if (degrees == 0f && !isMirrored) return this
+  val matrix = Matrix().apply {
+    setRotate(degrees)
+    if (isMirrored) postScale(-1f, 1f)
+  }
+  return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
+}
+
+private fun Bitmap.scaledTo(longestSide: Int): Bitmap {
+  val scale = longestSide.toFloat() / maxOf(width, height)
+  if (scale >= 1f) return this
+  return Bitmap.createScaledBitmap(
+    this,
+    (width * scale).roundToInt().coerceAtLeast(1),
+    (height * scale).roundToInt().coerceAtLeast(1),
+    true,
+  )
+}
+
+private fun InputStream.readStart(maxBytes: Int): ByteArray {
+  val buffer = ByteArray(maxBytes)
+  var filled = 0
+  while (filled < maxBytes) {
+    val count = read(buffer, filled, maxBytes - filled)
+    if (count <= 0) break
+    filled += count
+  }
+  return buffer.copyOf(filled)
+}
+
 /** A quarter of the memory Android gives the app. */
 internal fun imageCacheKilobytes(maxMemoryBytes: Long): Int =
   (maxMemoryBytes / 4 / 1024).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
@@ -218,3 +277,5 @@ internal fun imageKilobytes(width: Int, height: Int): Int =
   (width.toLong() * height * BYTES_PER_PIXEL / 1024).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 
 private const val BYTES_PER_PIXEL = 4
+private const val FULL_PHOTO_PX = 1600
+private const val TILE_PHOTO_PX = 720

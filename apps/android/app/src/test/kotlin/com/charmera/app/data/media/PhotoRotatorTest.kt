@@ -1,0 +1,103 @@
+package com.charmera.app.data.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.charmera.core.exif.JpegOrientation
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaSourceKind
+import com.charmera.core.model.MediaType
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PhotoRotatorTest {
+
+  private val context: Context = RuntimeEnvironment.getApplication()
+  private val rotator = PhotoRotator(context)
+  private lateinit var store: FakeMediaStore
+
+  @Before
+  fun installMediaStore() {
+    store = FakeMediaStore.install()
+  }
+
+  @Test
+  fun aTurnChangesOneByteAndFourTurnsRestoreTheFile() = runTest {
+    val (uri, file) = importPhoto()
+    val original = file.readBytes()
+
+    assertTrue(rotator.rotateClockwise(uri))
+    val turned = file.readBytes()
+    assertEquals(original.size, turned.size)
+    assertEquals(1, original.indices.count { original[it] != turned[it] })
+    assertEquals(6, JpegOrientation.find(turned)?.value)
+
+    repeat(3) { assertTrue(rotator.rotateClockwise(uri)) }
+    assertArrayEquals(original, file.readBytes())
+  }
+
+  @Test
+  fun aTurnedPhotoIsShownTurned() = runTest {
+    val (uri, _) = importPhoto()
+    val loader = ThumbnailLoader(context)
+    val before = loader.loadFullPhoto(uri)!!.asAndroidBitmap()
+    assertEquals(400 to 300, before.width to before.height)
+    assertTrue(Color.red(before.getPixel(20, 150)) > 200)
+
+    rotator.rotateClockwise(uri)
+    loader.reloadPhoto(uri)
+
+    assertEquals(1, loader.revisionOf(uri))
+    // The red left edge is now at the top, also in a loader that starts fresh
+    for (photo in listOf(loader.getCachedFullPhoto(uri), loader.getCached(uri), ThumbnailLoader(context).loadFullPhoto(uri))) {
+      val bitmap = photo!!.asAndroidBitmap()
+      assertEquals(300 to 400, bitmap.width to bitmap.height)
+      assertTrue(Color.red(bitmap.getPixel(150, 20)) > 200)
+      assertTrue(Color.red(bitmap.getPixel(150, 380)) < 60)
+    }
+  }
+
+  @Test
+  fun aPhotoWithoutOrientationOrWithoutAFileIsLeftAlone() = runTest {
+    val (uri, file) = importPhoto()
+    val plain = "not a photo".encodeToByteArray()
+    file.writeBytes(plain)
+
+    assertFalse(rotator.rotateClockwise(uri))
+    assertArrayEquals(plain, file.readBytes())
+    assertFalse(rotator.rotateClockwise("content://missing.provider/1"))
+  }
+
+  /** Red on the left, blue elsewhere. */
+  private suspend fun importPhoto(): Pair<String, File> {
+    val bitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+    for (x in 0 until 400) for (y in 0 until 300) bitmap.setPixel(x, y, if (x < 100) Color.RED else Color.BLUE)
+    val source = File(context.cacheDir, "PICT0000.jpg")
+    source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    val item = CameraMediaItem(
+      id = "1",
+      displayName = source.name,
+      relativePath = "DCIM/${source.name}",
+      uriString = "file://${source.path}",
+      type = MediaType.Photo,
+      sizeBytes = source.length(),
+      lastModifiedEpochMs = 0L,
+      sourceKind = MediaSourceKind.UsbMassStorage,
+    )
+    val saved = MediaStorePhotoImporter(context).importPhoto(item) as PhotoImportResult.Saved
+    return saved.savedUri to store.file(store.rows.keys.single())
+  }
+}
