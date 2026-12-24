@@ -58,7 +58,6 @@ data class PhoneGalleryUiState(
   val allMedia: List<PhoneMediaItem> = emptyList(),
   val selectedIds: Set<String> = emptySet(),
   val cleanupState: CameraCleanupUiState = CameraCleanupUiState.Idle,
-  val statusBannerMessage: String? = null,
   val errorMessage: String? = null,
 ) {
   val isSelectionMode: Boolean
@@ -138,18 +137,11 @@ class PhoneGalleryViewModel(
       } else {
         usbMonitor.requestPermission(usb.device)
       }
-    } else {
-      _uiState.update {
-        it.copy(
-          statusBannerMessage = "Plug in Charmera over USB-C.",
-          errorMessage = null,
-        )
-      }
     }
   }
 
   fun dismissBanner() {
-    _uiState.update { it.copy(statusBannerMessage = null, errorMessage = null) }
+    _uiState.update { it.copy(errorMessage = null) }
   }
 
   fun toggleSelection(itemId: String) {
@@ -459,7 +451,6 @@ class PhoneGalleryViewModel(
         it.copy(
           isMountingCamera = true,
           errorMessage = null,
-          statusBannerMessage = null,
         )
       }
       val result = usbSession.mountAndScanReadOnly(device)
