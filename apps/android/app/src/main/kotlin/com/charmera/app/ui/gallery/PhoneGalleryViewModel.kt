@@ -1,7 +1,6 @@
 package com.charmera.app.ui.gallery
 
 import android.app.Application
-import android.hardware.usb.UsbDevice
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.db.SyncLedgerDatabase
@@ -16,6 +15,7 @@ import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
 import com.charmera.app.data.sync.hasCopyOf
 import com.charmera.app.data.usb.CharmeraUsbMonitor
+import com.charmera.app.data.usb.PluggedInCamera
 import com.charmera.app.data.usb.UsbConnectionState
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.app.data.worker.CharmeraAutoSyncWorker
@@ -96,7 +96,7 @@ class PhoneGalleryViewModel(
 
   private val repository = PhoneGalleryRepository(application)
   private val usbMonitor = CharmeraUsbMonitor(application)
-  private val usbSession = UsbMassStorageSessionManager.getInstance(application)
+  private val usbSession = UsbMassStorageSessionManager.getInstance()
   private val syncLedger = SyncLedgerDatabase.getInstance(application)
   private val phoneMedia = MediaStorePhoneMediaLookup(application)
   private val photoRotator = PhotoRotator(application)
@@ -445,7 +445,7 @@ class PhoneGalleryViewModel(
     }
   }
 
-  private fun mountAndAutoSync(device: UsbDevice) {
+  private fun mountAndAutoSync(device: PluggedInCamera) {
     viewModelScope.launch {
       _uiState.update {
         it.copy(

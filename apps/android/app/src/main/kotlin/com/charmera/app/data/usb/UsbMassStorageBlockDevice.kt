@@ -310,12 +310,19 @@ class UsbMassStorageBlockDevice internal constructor(
         error("Unable to claim USB Mass Storage interface.")
       }
 
-      val link = AndroidUsbBulkLink(connection, usbInterface, bulkIn, bulkOut)
+      open(
+        link = AndroidUsbBulkLink(connection, usbInterface, bulkIn, bulkOut),
+        productName = device.productName ?: "Charmera",
+      )
+    }
+
+    /** Waits until the camera behind [link] is ready and reads the size of its card. */
+    internal fun open(link: UsbBulkLink, productName: String): UsbMassStorageBlockDevice {
       val temp = UsbMassStorageBlockDevice(
         link = link,
         blockSizeBytes = 512,
         blockCount = 1L,
-        inquiryLabel = device.productName ?: "Charmera",
+        inquiryLabel = productName,
       )
 
       try {
@@ -328,7 +335,7 @@ class UsbMassStorageBlockDevice internal constructor(
             val ch = inquiryBuf[i].toInt() and 0xFF
             if (ch in 0x20..0x7E) append(ch.toChar())
           }
-        }.trim().ifBlank { device.productName ?: "Charmera" }
+        }.trim().ifBlank { productName }
 
         // 2. TEST UNIT READY loop (handles initial UNIT ATTENTION on Generalplus Charmera bridges)
         val turCdb = ByteArray(6).apply { this[0] = SCSI_OP_TEST_UNIT_READY.toByte() }
@@ -363,7 +370,7 @@ class UsbMassStorageBlockDevice internal constructor(
           error("Unexpected USB storage geometry (lastLba=$lastLba, blockSize=$blockSize).")
         }
 
-        UsbMassStorageBlockDevice(
+        return UsbMassStorageBlockDevice(
           link = link,
           blockSizeBytes = blockSize,
           blockCount = lastLba + 1L,

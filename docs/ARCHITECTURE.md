@@ -48,7 +48,7 @@ apps/android/app/src/main/kotlin/com/charmera/app/
     └── worker/         # WorkManager foreground sync worker
 ```
 
-> **Testability Principle:** Everything in `charmera-core` is pure Kotlin and tested on the JVM, including against damaged files. The sync engine takes its Android parts through the interfaces in `SyncDependencies.kt`, so it is tested without a phone.
+> **Testability Principle:** Everything in `charmera-core` is pure Kotlin and tested on the JVM, including against damaged files. The sync engine takes its Android parts through the interfaces in `SyncDependencies.kt`, so it is tested without a phone. The app looks for the camera through `CameraPort`. Debug builds add a simulated camera there (`src/debug`), for emulators.
 
 ---
 

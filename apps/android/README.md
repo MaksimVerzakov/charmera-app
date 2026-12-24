@@ -14,6 +14,24 @@ cd apps/android
 ./gradlew assembleDebug       # Build debug APK
 ```
 
+## Simulated Camera (debug builds only)
+
+An emulator has no USB port, so debug builds contain a simulated Charmera with a 32 GB FAT32 card. The app reads it through its own USB storage protocol, file system, sync and clean up. Only Android's USB calls and its USB permission dialog are left out, so test those with a real camera. Release builds don't contain it.
+
+```bash
+sim() { adb -s emulator-5554 shell am broadcast -n com.xamvz.photosync/com.charmera.app.simulated.SimulatedCameraReceiver -a "$@"; }
+sim PLUG                                     # first time: a card with 8 photos and 2 videos
+sim UNPLUG
+sim SHOOT --ei photos 2 --ei videos 1        # adds shots to the card
+sim NEW_CARD --ei photos 5 --ei damaged 1    # swaps the card; no extras means an empty card
+sim UNREADABLE_CARD
+sim PLUG --ei unplug_after_kb 2000           # the cable comes out during the sync
+sim PLUG --ei kb_per_second 500              # slow enough to watch the progress
+sim PLUG --ez needs_permission true          # then: sim ALLOW
+```
+
+Commands that change the card also unplug the camera. Each one logs `<command> done` under the tag `SimulatedCamera`.
+
 ## References
 - [`../../DESIGN.md`](../../DESIGN.md)
 - [`../../SECURITY.md`](../../SECURITY.md)
