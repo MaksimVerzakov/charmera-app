@@ -4,20 +4,34 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import com.charmera.app.data.media.PhoneMediaItem
+import com.charmera.app.data.media.SharedItemsProvider
 import com.charmera.core.model.MediaType
 
 /** Opens Android's own share sheet, which shows a preview of everything in [items]. */
 internal fun shareMedia(context: Context, items: List<PhoneMediaItem>) {
   if (items.isEmpty()) return
   try {
-    context.startActivity(Intent.createChooser(shareIntent(items), null))
+    context.startActivity(chooserIntent(context, items))
   } catch (_: RuntimeException) {
     // Android limits how much one intent can carry, which a very large selection can exceed
     val message = if (items.size > 1) "Couldn't share. Try fewer items." else "Couldn't share this item"
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
   }
+}
+
+internal fun chooserIntent(context: Context, items: List<PhoneMediaItem>): Intent {
+  val chooser = Intent.createChooser(shareIntent(items), null)
+  if (items.size > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+    // Adds a check mark to every preview, so items can still be left out
+    val sharedItems = SharedItemsProvider.uri(context)
+    chooser.putExtra(Intent.EXTRA_CHOOSER_ADDITIONAL_CONTENT_URI, sharedItems)
+    // A copy, because the receiving app must not get access to the list
+    chooser.clipData = ClipData(chooser.clipData).apply { addItem(ClipData.Item(sharedItems)) }
+  }
+  return chooser
 }
 
 internal fun shareIntent(items: List<PhoneMediaItem>): Intent {

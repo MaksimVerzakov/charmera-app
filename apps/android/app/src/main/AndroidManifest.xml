@@ -41,6 +41,13 @@
                 android:resource="@xml/usb_device_filter" />
         </activity>
 
+        <!-- Read only by Android's share sheet, which gets permission for each share. -->
+        <provider
+            android:name=".data.media.SharedItemsProvider"
+            android:authorities="${applicationId}.shareditems"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
