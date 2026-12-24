@@ -1,11 +1,11 @@
 package com.charmera.app.ui.gallery
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -60,9 +60,11 @@ fun DeleteMediaDialog(
           .fillMaxWidth()
           .defaultMinSize(minHeight = CharmeraSpacing.Xl * 2)
           .clip(CharmeraShapes.Input)
-          .clickable(role = Role.Checkbox) {
-            alsoDeleteFromCharmera = !alsoDeleteFromCharmera
-          }
+          .toggleable(
+            value = alsoDeleteFromCharmera,
+            role = Role.Checkbox,
+            onValueChange = { alsoDeleteFromCharmera = it },
+          )
           .padding(vertical = CharmeraSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),

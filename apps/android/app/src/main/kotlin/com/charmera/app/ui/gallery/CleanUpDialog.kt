@@ -1,12 +1,12 @@
 package com.charmera.app.ui.gallery
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -22,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.charmera.app.data.sync.CameraCleanupPlan
+import com.charmera.app.data.sync.countLabel
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.core.model.CameraMediaItem
+import com.charmera.core.model.MediaType
 
 /** Asks before anything is deleted from the camera. Files without a phone copy stay unless the user opts in. */
 @Composable
@@ -50,10 +53,11 @@ fun CleanUpDialog(
       Column(verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md)) {
         val message = when {
           deleteAll && plan.unsyncedCount > 0 -> {
-            "Deletes all ${plan.allItems.size} photos and videos ($targetSizeLabel) from Charmera, including ${plan.unsyncedCount} that aren't on your phone."
+            val missing = if (plan.unsyncedCount == 1) "1 that isn't" else "${plan.unsyncedCount} that aren't"
+            "Deletes ${countOf(plan.allItems)} ($targetSizeLabel) from Charmera, including $missing on your phone."
           }
           deleteAll -> {
-            "Deletes all ${plan.allItems.size} photos and videos ($targetSizeLabel) from Charmera. Phone copies aren't affected."
+            "Deletes ${countOf(plan.allItems)} ($targetSizeLabel) from Charmera. Phone copies aren't affected."
           }
           plan.syncedItems.isNotEmpty() -> {
             val kept = when (plan.unsyncedCount) {
@@ -61,7 +65,8 @@ fun CleanUpDialog(
               1 -> "The other one stays on Charmera because it isn't on your phone."
               else -> "The other ${plan.unsyncedCount} stay on Charmera because they aren't on your phone."
             }
-            "Deletes ${plan.syncedItems.size} photos and videos ($targetSizeLabel) that are also on your phone. $kept"
+            val verb = if (plan.syncedItems.size == 1) "is" else "are"
+            "Deletes ${countOf(plan.syncedItems)} ($targetSizeLabel) that $verb also on your phone. $kept"
           }
           else -> {
             "Nothing on Charmera is also on your phone, so nothing is deleted by default. Check below to delete all files on Charmera."
@@ -78,9 +83,7 @@ fun CleanUpDialog(
             .fillMaxWidth()
             .defaultMinSize(minHeight = CharmeraSpacing.Xl * 2)
             .clip(CharmeraShapes.Input)
-            .clickable(role = Role.Checkbox) {
-              deleteAll = !deleteAll
-            }
+            .toggleable(value = deleteAll, role = Role.Checkbox, onValueChange = { deleteAll = it })
             .padding(vertical = CharmeraSpacing.Xs),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
@@ -125,4 +128,9 @@ fun CleanUpDialog(
       }
     },
   )
+}
+
+private fun countOf(items: List<CameraMediaItem>): String {
+  val photos = items.count { it.type == MediaType.Photo }
+  return countLabel(photos = photos, videos = items.size - photos)
 }

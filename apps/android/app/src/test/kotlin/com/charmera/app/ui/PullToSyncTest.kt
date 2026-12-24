@@ -28,6 +28,7 @@ import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.core.model.MediaType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,6 +121,20 @@ class PullToSyncTest {
     compose.onNodeWithText("Sync now").performClick()
     settle()
     assertEquals(1, connects)
+  }
+
+  @Test
+  fun theLastResultStaysAwayAfterAnUnreadableCard() {
+    sync = SyncUiState(summary = "8 photos added", showResult = true)
+    show(connected.copy(isCameraMounted = false, cameraProblem = "Charmera's card can't be read."))
+    assertFalse(sync.showResult)
+  }
+
+  @Test
+  fun aProblemWithSavingIsStillShownAfterAnUnreadableCard() {
+    sync = SyncUiState(problem = "2 photos weren't saved.", showResult = true)
+    show(connected.copy(isCameraMounted = false, cameraProblem = "Charmera's card can't be read."))
+    assertTrue(sync.showResult)
   }
 
   @Test

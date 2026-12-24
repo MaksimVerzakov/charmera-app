@@ -72,12 +72,13 @@ data class SyncRunReport(
     } else {
       "${countLabel(importedPhotos, importedVideos)} added"
     }
-
-  private fun countLabel(photos: Int, videos: Int): String =
-    listOf(photos to "photo", videos to "video")
-      .filter { (count, _) -> count > 0 }
-      .joinToString(" and ") { (count, noun) -> if (count == 1) "1 $noun" else "$count ${noun}s" }
 }
+
+/** For example "3 photos and 1 video". */
+internal fun countLabel(photos: Int, videos: Int): String =
+  listOf(photos to "photo", videos to "video")
+    .filter { (count, _) -> count > 0 }
+    .joinToString(" and ") { (count, noun) -> if (count == 1) "1 $noun" else "$count ${noun}s" }
 
 /**
  * Strict One-Way Non-Destructive Sync Engine (Camera -> Phone).
