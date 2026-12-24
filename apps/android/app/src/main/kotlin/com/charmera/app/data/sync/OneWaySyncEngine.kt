@@ -16,13 +16,30 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+enum class SyncPhase { Checking, Importing }
+
 data class SyncRunProgress(
-  val phase: String,
+  val phase: SyncPhase,
   val completed: Int,
   val total: Int,
-  val currentFileName: String? = null,
   val itemPercent: Int? = null,
-)
+) {
+  /** Checking files has no share of its own, so the bar fills once, during the import. */
+  val fraction: Float?
+    get() = if (phase == SyncPhase.Checking || total <= 0) {
+      null
+    } else {
+      ((completed + (itemPercent ?: 0) / 100f) / total).coerceIn(0f, 1f)
+    }
+
+  val label: String
+    get() = if (phase == SyncPhase.Checking || total <= 0) {
+      "Checking for new items"
+    } else {
+      val left = (total - completed).coerceAtLeast(1)
+      if (left == 1) "1 item left" else "$left items left"
+    }
+}
 
 data class SyncRunReport(
   val importedPhotos: Int,
@@ -34,15 +51,26 @@ data class SyncRunReport(
   /** What to tell the user when shots were not saved, or null when everything was. */
   val problem: String?
     get() {
-      val failed = listOf(failedPhotos to "photo", failedVideos to "video")
-        .filter { (count, _) -> count > 0 }
-        .joinToString(" and ") { (count, noun) -> if (count == 1) "1 $noun" else "$count ${noun}s" }
+      val failed = countLabel(failedPhotos, failedVideos)
       return when (failedPhotos + failedVideos) {
         0 -> null
         1 -> "$failed wasn't saved."
         else -> "$failed weren't saved."
       }
     }
+
+  /** What to tell the user after a sync that saved everything. */
+  val summary: String
+    get() = if (importedPhotos + importedVideos == 0) {
+      "No new photos or videos"
+    } else {
+      "${countLabel(importedPhotos, importedVideos)} added"
+    }
+
+  private fun countLabel(photos: Int, videos: Int): String =
+    listOf(photos to "photo", videos to "video")
+      .filter { (count, _) -> count > 0 }
+      .joinToString(" and ") { (count, noun) -> if (count == 1) "1 $noun" else "$count ${noun}s" }
 }
 
 /**
@@ -76,7 +104,7 @@ class OneWaySyncEngine(
       return@withContext SyncRunReport(0, 0, 0, 0, 0)
     }
 
-    onProgress(SyncRunProgress(phase = "Fingerprinting", completed = 0, total = cameraItems.size))
+    onProgress(SyncRunProgress(phase = SyncPhase.Checking, completed = 0, total = cameraItems.size))
 
     var failedPhotos = 0
     var failedVideos = 0
@@ -85,7 +113,7 @@ class OneWaySyncEngine(
     }
 
     val fingerprinted = ArrayList<FingerprintedCameraItem>(cameraItems.size)
-    cameraItems.forEachIndexed { idx, item ->
+    cameraItems.forEach { item ->
       currentCoroutineContext().ensureActive()
       val fp = fingerprinter.fingerprint(item)
       if (fp != null) {
@@ -93,14 +121,6 @@ class OneWaySyncEngine(
       } else {
         countFailure(item.type) // unreadable, usually because the camera was unplugged
       }
-      onProgress(
-        SyncRunProgress(
-          phase = "Fingerprinting",
-          completed = idx + 1,
-          total = cameraItems.size,
-          currentFileName = item.displayName,
-        ),
-      )
     }
 
     val ledgerMap = ledger.getSyncedLedgerMap()
@@ -122,10 +142,9 @@ class OneWaySyncEngine(
 
       onProgress(
         SyncRunProgress(
-          phase = if (item.type == MediaType.Video) "Transcoding" else "Importing",
+          phase = SyncPhase.Importing,
           completed = idx,
           total = plan.toImport.size,
-          currentFileName = item.displayName,
           itemPercent = if (item.type == MediaType.Video) 0 else null,
         ),
       )
@@ -135,10 +154,9 @@ class OneWaySyncEngine(
           val res = videoImporter.importVideo(item) { frac ->
             onProgress(
               SyncRunProgress(
-                phase = "Transcoding",
+                phase = SyncPhase.Importing,
                 completed = idx,
                 total = plan.toImport.size,
-                currentFileName = item.displayName,
                 itemPercent = (frac * 100f).toInt().coerceIn(0, 100),
               ),
             )

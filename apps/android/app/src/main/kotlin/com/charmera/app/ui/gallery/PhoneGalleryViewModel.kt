@@ -41,6 +41,10 @@ sealed interface CameraCleanupUiState {
   data class Error(val message: String) : CameraCleanupUiState
 }
 
+/** True while clean up reads or changes the camera, when a sync has to wait. */
+val CameraCleanupUiState.isBusy: Boolean
+  get() = this is CameraCleanupUiState.Scanning || this is CameraCleanupUiState.Cleaning
+
 data class PhoneGalleryUiState(
   val usbState: UsbConnectionState = UsbConnectionState.Disconnected,
   val isCameraMounted: Boolean = false,
@@ -59,6 +63,11 @@ data class PhoneGalleryUiState(
 
   val selectedItems: List<PhoneMediaItem>
     get() = if (selectedIds.isEmpty()) emptyList() else allMedia.filter { it.id in selectedIds }
+
+  /** Nothing to show on either tab, so the main screen offers the camera picker and connection instead. */
+  val isGalleryEmpty: Boolean
+    get() = allMedia.isEmpty() && !isLoadingGallery
+
   val isDeviceConnected: Boolean
     get() = isCameraMounted || usbState is UsbConnectionState.Attached
 
@@ -440,6 +449,8 @@ class PhoneGalleryViewModel(
         onSuccess = { (label, _) ->
           drainPendingCameraDeletesInternal()
           val storageStats = usbSession.readStorageStats()
+          // Automatically sync new photos and videos into Pictures/Charmera & Movies/Charmera on connect.
+          CharmeraAutoSyncWorker.enqueue(getApplication())
           _uiState.update {
             it.copy(
               isMountingCamera = false,
@@ -447,8 +458,6 @@ class PhoneGalleryViewModel(
               cameraStorageStats = storageStats,
             )
           }
-          // Automatically sync new photos and videos into Pictures/Charmera & Movies/Charmera on connect.
-          CharmeraAutoSyncWorker.enqueue(getApplication())
         },
         onFailure = { err ->
           _uiState.update {

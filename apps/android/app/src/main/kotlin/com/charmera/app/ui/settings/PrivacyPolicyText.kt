@@ -32,7 +32,7 @@ internal object PrivacyPolicyText {
       title = "Deleting photos and videos",
       paragraphs = listOf(
         "Importing never deletes anything from your camera. Files are only deleted when you confirm it.",
-        "Clean up space deletes files from the camera that are also saved on your phone. If you also choose to delete all photos and videos, it deletes files that are not on your phone too.",
+        "Clean up Charmera deletes files from the camera that are also saved on your phone. If you also choose to delete all photos and videos, it deletes files that are not on your phone too.",
         "When you delete an item from your phone in the app, you can choose to delete it from the camera as well. If the camera isn't connected, this happens the next time you connect it.",
       ),
     ),

@@ -71,11 +71,11 @@ class EmptyGalleryTest {
   fun emptyGalleryShowsSyncProgressOnce() {
     show(
       PhoneGalleryUiState(isLoadingGallery = false, isCameraMounted = true),
-      SyncUiState(isRunning = true, progressText = "Importing 1/8", progressFraction = 0.1f),
+      SyncUiState(isRunning = true, progressText = "8 items left", progressFraction = 0.1f),
     )
 
-    compose.onNodeWithText("Importing 1/8").assertIsDisplayed()
-    compose.onNodeWithText("Cancel sync").assertIsDisplayed()
+    compose.onNodeWithText("8 items left").assertIsDisplayed()
+    compose.onNodeWithContentDescription("Cancel sync").assertIsDisplayed()
   }
 
   @Test
