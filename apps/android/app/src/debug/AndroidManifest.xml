@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <application android:name=".simulated.SimulatedCameraApplication">
+    <application
+        android:name=".simulated.SimulatedCameraApplication"
+        tools:replace="android:name">
         <!-- Lets adb plug in a simulated camera. Other apps can't have the DUMP permission. -->
         <receiver
             android:name=".simulated.SimulatedCameraReceiver"

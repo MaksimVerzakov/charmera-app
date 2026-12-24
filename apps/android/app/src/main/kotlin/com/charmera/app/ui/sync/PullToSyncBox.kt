@@ -196,6 +196,11 @@ fun PullToSyncBox(
     indicator = {},
   ) {
     val hasResult = syncState.showResult && (syncState.summary != null || syncState.problem != null)
+    val hasOldSuccess = hasResult && syncState.problem == null && galleryState.cameraProblem != null
+    LaunchedEffect(hasOldSuccess) {
+      // It would come back after the unreadable camera is unplugged, as if that one had synced
+      if (hasOldSuccess) onDismissSyncResult()
+    }
     val message = when {
       isBusy || galleryState.allMedia.isEmpty() -> null
       isMissingCamera -> StatusContent.Message(SyncStatusKind.NotConnected, "Plug in over USB-C to sync.")
