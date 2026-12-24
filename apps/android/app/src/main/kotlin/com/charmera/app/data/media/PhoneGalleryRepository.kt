@@ -81,8 +81,8 @@ object PhoneMediaGrouper {
  * `Movies/Charmera`, `Pictures/Charmera`, and legacy `DCIM/Charmera` via Android `MediaStore`,
  * observing external changes (including deletions from Google Photos or the Files app).
  *
- * The app holds no photo permission, so `MediaStore` returns only what this installation saved. After
- * a reinstall, earlier imports stay in the phone's gallery but no longer show here.
+ * Without [PhotoAccess], `MediaStore` returns only what this installation saved. Imports from before a
+ * reinstall then stay in the phone's gallery but don't show here.
  */
 class PhoneGalleryRepository(
   private val context: Context,

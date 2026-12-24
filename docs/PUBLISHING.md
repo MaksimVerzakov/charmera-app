@@ -108,6 +108,8 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
   - Does your app collect or share any of the required user data types? → **No**.
 - **Foreground Service Permission (`FOREGROUND_SERVICE_DATA_SYNC`):**
   - Justification: *"Used strictly while transferring and transcoding user-initiated or USB-triggered camera photos/videos from local USB OTG / microSD storage to local MediaStore so Android does not terminate active MP4 transcoding when the user switches apps."*
+- **Photo and Video Permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`):** Play Console asks for a declaration, and Google decides whether the use qualifies.
+  - Justification: *"The app is a gallery for photos and videos imported from a Kodak Charmera camera. It needs lasting access to its album folders to show shots from an earlier installation and to avoid importing them twice. The photo picker can't do this: the app has to compare every shot on the camera with the whole album at each sync, and the user can't know which items to pick."*
 - **Ads:** No ads.
 - **Content Rating (IARC):** Utility / Photography — Everyone / PEGI 3.
 - **Play Account Closed Testing Requirement:** New personal Google Play Developer accounts (created after Nov 2023) require a **Closed Testing track with at least 12 opted-in testers for 14 consecutive days** before Production access is unlocked. Use the Internal Testing track first on your own device (`TES-23`), then promote to Closed Testing.

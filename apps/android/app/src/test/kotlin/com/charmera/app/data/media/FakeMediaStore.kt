@@ -16,6 +16,9 @@ class FakeMediaStore : ContentProvider() {
   val rows = linkedMapOf<Long, ContentValues>()
   var storeBytes = true
 
+  /** As for files that the app sees but doesn't own. */
+  var refuseWrites = false
+
   /** Names that Android has numbered up to "(31)" already, so it accepts no more of them. */
   val fullNames = mutableSetOf<String>()
   private var nextId = 1L
@@ -60,6 +63,7 @@ class FakeMediaStore : ContentProvider() {
   }
 
   override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+    if (refuseWrites && mode.contains("w")) throw SecurityException("Not the owner")
     val real = file(ContentUris.parseId(uri))
     // Simulates storage that accepts the write but keeps nothing.
     val target = if (mode.contains("w") && !storeBytes) File(real.path + "-lost") else real

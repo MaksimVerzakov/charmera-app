@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import com.charmera.app.ui.components.CharmeraEditionCard
+import com.charmera.app.ui.components.CharmeraPhotoAccessCard
 import com.charmera.app.ui.components.CharmeraStorageCard
 import com.charmera.app.ui.components.CharmeraSyncCard
 import com.charmera.app.ui.components.CharmeraTopBar
@@ -49,7 +50,8 @@ import com.charmera.core.fat32.Fat32StorageStats
  * 1. Select your Charmera (interactive 3D tilt render + bottom visual previews)
  * 2. Camera storage with a subtle Clean up Charmera action (only while Charmera is connected)
  * 3. Connection and sync state
- * 4. Privacy policy link and app version footer
+ * 4. Photo access, only while it is missing
+ * 5. Privacy policy link and app version footer
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +72,8 @@ fun CharmeraSettingsSheet(
   onSyncNow: () -> Unit,
   onCleanUpCharmera: () -> Unit,
   onClose: () -> Unit,
+  hasPhotoAccess: Boolean = true,
+  onAllowPhotoAccess: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
@@ -149,10 +153,15 @@ fun CharmeraSettingsSheet(
               onSyncNow = onSyncNow,
             )
 
+            // 4. Photo access, only while it is missing
+            if (!hasPhotoAccess) {
+              CharmeraPhotoAccessCard(onAllow = onAllowPhotoAccess)
+            }
+
             Spacer(modifier = Modifier.weight(1f))
           }
 
-          // 4. Privacy policy, app version & unofficial companion disclaimer
+          // 5. Privacy policy, app version & unofficial companion disclaimer
           Column(
             modifier = Modifier
               .fillMaxWidth()
