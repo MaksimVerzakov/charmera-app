@@ -8,21 +8,17 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -55,10 +51,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -91,12 +89,18 @@ import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraColors
+import com.charmera.app.ui.theme.CharmeraMotion
+import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.app.ui.viewer.MediaTilePositions
 import com.charmera.app.ui.viewer.MediaViewerOverlay
+import com.charmera.app.ui.viewer.ViewerTransition
 import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaType
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun CharmeraApp(
@@ -268,7 +272,25 @@ fun CharmeraAppShell(
   val isErrorNotice = galleryState.errorMessage != null
 
   LaunchedEffect(selectedTab, galleryState.isSelectionMode) {
-    topAppBarState.heightOffset = 0f
+    animate(topAppBarState.heightOffset, 0f, animationSpec = CharmeraMotion.spatial(1f)) { offset, _ ->
+      topAppBarState.heightOffset = offset
+    }
+  }
+
+  // The viewer stays on screen until its closing animation has put the picture back in the grid
+  val tilePositions = remember { MediaTilePositions() }
+  val viewerTransition = remember { ViewerTransition(startsOpen = viewedItem != null) }
+  var lastViewedItem by remember { mutableStateOf(viewedItem) }
+  if (viewedItem != null) {
+    lastViewedItem = viewedItem
+  }
+  LaunchedEffect(viewedItem != null) {
+    if (viewedItem != null) {
+      viewerTransition.open()
+    } else if (lastViewedItem != null) {
+      viewerTransition.close()
+      lastViewedItem = null
+    }
   }
 
   LaunchedEffect(noticeMessage) {
@@ -282,12 +304,22 @@ fun CharmeraAppShell(
     }
   }
 
-  BackHandler(enabled = viewedItem != null || showSettings || galleryState.isSelectionMode) {
-    when {
-      viewedItem != null -> onCloseViewer()
-      showSettings -> showSettings = false
-      galleryState.isSelectionMode -> onClearSelection()
+  BackHandler(enabled = galleryState.isSelectionMode, onBack = onClearSelection)
+
+  // Settings shrinks a little under Android's back gesture, to show it is about to close
+  val settingsBackProgress = remember { Animatable(0f) }
+  val scope = rememberCoroutineScope()
+  PredictiveBackHandler(enabled = showSettings) { events ->
+    try {
+      events.collect { event -> settingsBackProgress.snapTo(event.progress) }
+      showSettings = false
+    } catch (cancelled: CancellationException) {
+      scope.launch { settingsBackProgress.animateTo(0f, CharmeraMotion.spatial()) }
+      throw cancelled
     }
+  }
+  LaunchedEffect(showSettings) {
+    if (showSettings) settingsBackProgress.snapTo(0f)
   }
 
   CharmeraTheme(edition = activeEdition) {
@@ -366,44 +398,23 @@ fun CharmeraAppShell(
             .fillMaxSize()
             .padding(innerPadding),
         ) {
-          AnimatedContent(
-            targetState = selectedTab,
-            transitionSpec = {
-              val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-              val enter = slideInHorizontally(
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                initialOffsetX = { width -> direction * (width / 10) },
-              ) + fadeIn(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-              ) + scaleIn(
-                initialScale = 0.985f,
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-              )
-              val exit = slideOutHorizontally(
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                targetOffsetX = { width -> -direction * (width / 12) },
-              ) + fadeOut(
-                animationSpec = tween(durationMillis = 160),
-              )
-              (enter togetherWith exit).using(SizeTransform(clip = false))
-            },
-            label = "galleryModeContent",
-          ) { activeTab ->
-            PhoneGalleryScreen(
-              uiState = galleryState,
-              syncState = syncState,
-              activeTab = activeTab,
-              thumbnailLoader = thumbnailLoader,
-              onConnectCamera = onConnectCamera,
-              onCancelSync = onCancelSync,
-              onSyncNow = onSyncNow,
-              onDismissSyncProblem = onDismissSyncProblem,
-              onItemClick = onItemClick,
-              selectedEdition = activeEdition,
-              onSelectEdition = selectEdition,
-              onToggleSelection = onToggleSelection,
-            )
-          }
+          PhoneGalleryScreen(
+            uiState = galleryState,
+            syncState = syncState,
+            activeTab = selectedTab,
+            thumbnailLoader = thumbnailLoader,
+            onConnectCamera = onConnectCamera,
+            onCancelSync = onCancelSync,
+            onSyncNow = onSyncNow,
+            onDismissSyncProblem = onDismissSyncProblem,
+            onItemClick = onItemClick,
+            selectedEdition = activeEdition,
+            onSelectEdition = selectEdition,
+            onToggleSelection = onToggleSelection,
+            tilePositions = tilePositions,
+            viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
+            isViewerOpen = viewerTransition.isOpen,
+          )
 
           AnimatedVisibility(
             visible = showBottomBar,
@@ -426,6 +437,13 @@ fun CharmeraAppShell(
         visible = showSettings,
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 },
+        modifier = Modifier.graphicsLayer {
+          val pulled = CharmeraMotion.BackGesture.transform(settingsBackProgress.value)
+          scaleX = 1f - pulled * CharmeraMotion.BACK_GESTURE_SHRINK
+          scaleY = scaleX
+          shape = CharmeraShapes.Panel
+          clip = pulled > 0f
+        },
       ) {
         CharmeraSettingsSheet(
           selectedEdition = activeEdition,
@@ -446,37 +464,29 @@ fun CharmeraAppShell(
         )
       }
 
-      var lastViewedItem by remember { mutableStateOf(viewedItem) }
-      if (viewedItem != null) {
-        lastViewedItem = viewedItem
-      }
-      AnimatedVisibility(
-        visible = viewedItem != null,
-        enter = fadeIn() + scaleIn(initialScale = 0.96f),
-        exit = fadeOut() + scaleOut(targetScale = 0.96f),
-      ) {
-        val activeViewerItem = lastViewedItem
-        if (activeViewerItem != null) {
-          val viewerItems = remember(galleryState.allMedia, activeViewerItem) {
-            val list = if (activeViewerItem.type == MediaType.Photo) {
-              galleryState.photos
-            } else {
-              galleryState.videos
-            }
-            if (list.any { it.id == activeViewerItem.id }) list else listOf(activeViewerItem)
+      lastViewedItem?.let { activeViewerItem ->
+        val viewerItems = remember(galleryState.allMedia, activeViewerItem) {
+          val list = if (activeViewerItem.type == MediaType.Photo) {
+            galleryState.photos
+          } else {
+            galleryState.videos
           }
-          val startIndex = remember(viewerItems, activeViewerItem.id) {
-            viewerItems.indexOfFirst { it.id == activeViewerItem.id }.coerceAtLeast(0)
-          }
-          MediaViewerOverlay(
-            items = viewerItems,
-            initialIndex = startIndex,
-            thumbnailLoader = thumbnailLoader,
-            onBack = onCloseViewer,
-            onShare = onShareItem,
-            onDelete = onDeleteItem,
-          )
+          if (list.any { it.id == activeViewerItem.id }) list else listOf(activeViewerItem)
         }
+        val startIndex = remember(viewerItems, activeViewerItem.id) {
+          viewerItems.indexOfFirst { it.id == activeViewerItem.id }.coerceAtLeast(0)
+        }
+        MediaViewerOverlay(
+          items = viewerItems,
+          initialIndex = startIndex,
+          thumbnailLoader = thumbnailLoader,
+          onBack = onCloseViewer,
+          onShare = onShareItem,
+          onDelete = onDeleteItem,
+          transition = viewerTransition,
+          tilePositions = tilePositions,
+          isClosing = viewedItem == null,
+        )
       }
     }
   }

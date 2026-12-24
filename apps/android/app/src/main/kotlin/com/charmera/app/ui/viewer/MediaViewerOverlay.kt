@@ -1,19 +1,26 @@
 package com.charmera.app.ui.viewer
 
+import android.graphics.Bitmap
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import android.widget.VideoView
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,30 +55,47 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
@@ -80,26 +104,43 @@ import com.charmera.app.data.media.spokenDescription
 import com.charmera.app.data.player.CharmeraAviPlayer
 import com.charmera.app.ui.components.CharmeraStatusBadge
 import com.charmera.app.ui.components.StatusBadgeTone
+import com.charmera.app.ui.theme.CharmeraMotion
+import com.charmera.app.ui.theme.CharmeraRadii
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import com.charmera.core.gallery.FocalPoint
+import com.charmera.core.gallery.SmartCropFocalPoint
 import com.charmera.core.model.MediaType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val ViewerDateFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
 private val ViewerTimeFormatter: DateTimeFormatter =
   DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
+private const val ZOOMED_THRESHOLD = 1.05f
+private const val DOUBLE_TAP_ZOOM = 2.2f
+private const val MAX_ZOOM = 4f
+private const val POSITION_UPDATE_MS = 40L
+private const val SLOW_LOADING_MS = 500L
+private const val COPY_TIMEOUT_MS = 100L
+
 /**
  * Swipeable full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
  * with tap-to-toggle immersive chrome, animated & clamped pinch-to-zoom, unified Compose video
- * transport controls, and Share/Delete actions.
+ * transport controls, and Share/Delete actions. It grows out of the tapped gallery tile and shrinks
+ * back into the tile of the item on screen, also when pulled down or closed with Android's back gesture.
  */
 @Composable
 fun MediaViewerOverlay(
@@ -110,6 +151,9 @@ fun MediaViewerOverlay(
   onShare: (PhoneMediaItem) -> Unit,
   onDelete: (PhoneMediaItem) -> Unit,
   modifier: Modifier = Modifier,
+  transition: ViewerTransition = remember { ViewerTransition(startsOpen = true) },
+  tilePositions: MediaTilePositions = remember { MediaTilePositions() },
+  isClosing: Boolean = false,
 ) {
   if (items.isEmpty()) {
     LaunchedEffect(Unit) { onBack() }
@@ -122,15 +166,46 @@ fun MediaViewerOverlay(
     initialPage = safeInitialPage,
     pageCount = { items.size },
   )
-  var isCurrentPageZoomed by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val currentOnBack by rememberUpdatedState(onBack)
+  val isZoomed by remember(transition) {
+    derivedStateOf { (transition.stage?.zoom ?: 1f) > ZOOMED_THRESHOLD }
+  }
   var showChrome by remember { mutableStateOf(true) }
-
-  LaunchedEffect(pagerState.settledPage) {
-    isCurrentPageZoomed = false
+  // Players and neighbouring pages wait for the opening to finish, so they can't make it stutter
+  var hasOpened by remember { mutableStateOf(transition.isOpen) }
+  LaunchedEffect(transition.isOpen) {
+    if (transition.isOpen) hasOpened = true
   }
 
   val activePage = pagerState.currentPage.coerceIn(0, items.lastIndex)
   val currentItem = items[activePage]
+  SideEffect { transition.itemId = currentItem.id }
+
+  PredictiveBackHandler(enabled = !isClosing) { events ->
+    var hasStarted = false
+    try {
+      events.collect { event ->
+        if (!hasStarted) {
+          hasStarted = true
+          transition.startGesture(scope)
+        }
+        transition.backGestureTo(event.progress)
+      }
+      currentOnBack()
+    } catch (cancelled: CancellationException) {
+      scope.launch { transition.cancelGesture() }
+      throw cancelled
+    }
+  }
+
+  val cachedPicture = remember(currentItem.contentUriString) {
+    thumbnailLoader?.getCachedFullPhoto(currentItem.contentUriString)
+      ?: thumbnailLoader?.getCached(currentItem.contentUriString)
+  }
+  val flyingPicture = transition.picture ?: cachedPicture
+  val isFlying = !transition.isOpen && flyingPicture != null
+  val pageAlpha = { if (isFlying) 0f else transition.progress }
   val (formattedDate, formattedTime) = remember(currentItem.capturedEpochMs) {
     val zoned = Instant.ofEpochMilli(currentItem.capturedEpochMs.coerceAtLeast(0L))
       .atZone(ZoneId.systemDefault())
@@ -138,24 +213,38 @@ fun MediaViewerOverlay(
   }
 
   Surface(
-    modifier = modifier.fillMaxSize(),
-    color = colors.surfaceTicker,
+    modifier = modifier
+      .fillMaxSize()
+      .drawBehind { drawRect(colors.surfaceTicker, alpha = transition.scrimAlpha) },
+    color = Color.Transparent,
   ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
+        .pointerInput(transition) {
+          detectPullToClose(
+            transition = transition,
+            isEnabled = { transition.isOpen && !isZoomed && !pagerState.isScrollInProgress },
+            onClose = { currentOnBack() },
+          )
+        }
         .statusBarsPadding()
         .navigationBarsPadding(),
     ) {
       // Horizontally swipeable full-screen stage
       HorizontalPager(
         state = pagerState,
-        userScrollEnabled = !isCurrentPageZoomed,
+        userScrollEnabled = !isZoomed && transition.isOpen,
+        beyondViewportPageCount = if (hasOpened) 1 else 0,
         key = { idx -> items[idx].id },
         modifier = Modifier.fillMaxSize(),
       ) { page ->
         val pageItem = items[page]
         val isActivePage = page == pagerState.settledPage
+        val stage = remember(pageItem.id) { ViewerStage() }
+        if (page == pagerState.currentPage) {
+          SideEffect { transition.stage = stage }
+        }
         Box(
           modifier = Modifier.fillMaxSize(),
           contentAlignment = Alignment.Center,
@@ -164,26 +253,43 @@ fun MediaViewerOverlay(
             pageItem.type == MediaType.Photo -> FullScreenPhotoStage(
               item = pageItem,
               thumbnailLoader = thumbnailLoader,
+              stage = stage,
+              pageAlpha = pageAlpha,
               isActivePage = isActivePage,
               onToggleChrome = { showChrome = !showChrome },
-              onZoomStateChanged = { zoomed ->
-                if (page == pagerState.currentPage) {
-                  isCurrentPageZoomed = zoomed
-                }
-              },
             )
             pageItem.isAvi -> FullScreenAviStage(
               item = pageItem,
-              isActivePage = isActivePage,
+              thumbnailLoader = thumbnailLoader,
+              stage = stage,
+              pageAlpha = pageAlpha,
+              chromeAlpha = { transition.chromeAlpha },
+              canPlay = isActivePage && hasOpened,
+              isHeld = !transition.isOpen,
               showChrome = showChrome,
             )
             else -> FullScreenVideoStage(
               item = pageItem,
-              isActivePage = isActivePage,
+              thumbnailLoader = thumbnailLoader,
+              stage = stage,
+              pageAlpha = pageAlpha,
+              chromeAlpha = { transition.chromeAlpha },
+              canPlay = isActivePage && hasOpened,
+              isHeld = !transition.isOpen,
               showChrome = showChrome,
             )
           }
         }
+      }
+
+      if (isFlying) {
+        FlyingPicture(
+          picture = flyingPicture,
+          transition = transition,
+          tileBounds = { tilePositions.boundsOf(currentItem.id) },
+          focalPoint = thumbnailLoader?.getCachedFocalPoint(currentItem.contentUriString)
+            ?: SmartCropFocalPoint.Center,
+        )
       }
 
       // Top navigation and centered two-row date/time bar
@@ -191,7 +297,9 @@ fun MediaViewerOverlay(
         visible = showChrome,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = Modifier.align(Alignment.TopCenter),
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .graphicsLayer { alpha = transition.chromeAlpha },
       ) {
         Box(
           modifier = Modifier
@@ -239,7 +347,9 @@ fun MediaViewerOverlay(
         visible = showChrome,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .graphicsLayer { alpha = transition.chromeAlpha },
       ) {
         Row(
           modifier = Modifier
@@ -269,9 +379,10 @@ fun MediaViewerOverlay(
 private fun FullScreenPhotoStage(
   item: PhoneMediaItem,
   thumbnailLoader: ThumbnailLoader?,
+  stage: ViewerStage,
+  pageAlpha: () -> Float,
   isActivePage: Boolean,
   onToggleChrome: () -> Unit,
-  onZoomStateChanged: (Boolean) -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   val scope = rememberCoroutineScope()
@@ -281,24 +392,41 @@ private fun FullScreenPhotoStage(
         ?: thumbnailLoader?.getCached(item.contentUriString),
     )
   }
-  val scaleAnim = remember(item.contentUriString) { Animatable(1f) }
-  var offset by remember(item.contentUriString) { mutableStateOf(Offset.Zero) }
-  var containerSize by remember { mutableStateOf(IntSize.Zero) }
+  SideEffect { stage.copyPicture = { fullBitmap } }
+  var zoomJob by remember { mutableStateOf<Job?>(null) }
 
-  fun clampOffset(raw: Offset, currentScale: Float): Offset {
-    if (currentScale <= 1.05f || containerSize == IntSize.Zero) return Offset.Zero
-    val maxX = ((containerSize.width * (currentScale - 1f)) / 2f).coerceAtLeast(0f)
-    val maxY = ((containerSize.height * (currentScale - 1f)) / 2f).coerceAtLeast(0f)
-    return Offset(
-      x = raw.x.coerceIn(-maxX, maxX),
-      y = raw.y.coerceIn(-maxY, maxY),
-    )
+  fun clampPan(raw: Offset, zoom: Float): Offset {
+    val picture = fullBitmap ?: return Offset.Zero
+    if (stage.area.isEmpty) return Offset.Zero
+    val fitted = fitInside(stage.area, Size(picture.width.toFloat(), picture.height.toFloat()))
+    val maxX = ((fitted.width * zoom - stage.area.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((fitted.height * zoom - stage.area.height) / 2f).coerceAtLeast(0f)
+    return Offset(raw.x.coerceIn(-maxX, maxX), raw.y.coerceIn(-maxY, maxY))
+  }
+
+  // Keeps the spot under the fingers in place while the zoom changes
+  fun panAround(point: Offset, zoom: Float): Offset {
+    val fromCenter = point - Offset(stage.area.width / 2f, stage.area.height / 2f)
+    return clampPan(fromCenter - (fromCenter - stage.pan) * (zoom / stage.zoom), zoom)
+  }
+
+  fun animateZoom(targetZoom: Float, targetPan: Offset) {
+    val fromZoom = stage.zoom
+    val fromPan = stage.pan
+    zoomJob?.cancel()
+    zoomJob = scope.launch {
+      animate(0f, 1f, animationSpec = CharmeraMotion.spatial(0.001f)) { done, _ ->
+        stage.zoom = lerp(fromZoom, targetZoom, done)
+        stage.pan = lerp(fromPan, targetPan, done)
+      }
+    }
   }
 
   LaunchedEffect(isActivePage) {
-    if (!isActivePage && scaleAnim.value > 1f) {
-      scaleAnim.snapTo(1f)
-      offset = Offset.Zero
+    if (!isActivePage) {
+      zoomJob?.cancel()
+      stage.zoom = 1f
+      stage.pan = Offset.Zero
     }
   }
 
@@ -313,19 +441,15 @@ private fun FullScreenPhotoStage(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .onSizeChanged { containerSize = it }
+      .onGloballyPositioned { stage.area = it.areaInRoot() }
       .pointerInput(item.contentUriString) {
         detectTapGestures(
           onTap = { onToggleChrome() },
-          onDoubleTap = {
-            val nextScale = if (scaleAnim.value > 1.1f) 1f else 2.2f
-            onZoomStateChanged(nextScale > 1.05f)
-            if (nextScale <= 1.05f) offset = Offset.Zero
-            scope.launch {
-              scaleAnim.animateTo(
-                targetValue = nextScale,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-              )
+          onDoubleTap = { point ->
+            if (stage.zoom > ZOOMED_THRESHOLD) {
+              animateZoom(1f, Offset.Zero)
+            } else {
+              animateZoom(DOUBLE_TAP_ZOOM, panAround(point, DOUBLE_TAP_ZOOM))
             }
           },
         )
@@ -335,23 +459,25 @@ private fun FullScreenPhotoStage(
         // horizontal swipes pass cleanly to HorizontalPager.
         awaitEachGesture {
           awaitFirstDown(requireUnconsumed = false)
+          var hasTransformed = false
           do {
             val event = awaitPointerEvent()
             val pointerCount = event.changes.count { it.pressed }
-            if (pointerCount >= 2 || scaleAnim.value > 1.05f) {
-              val zoom = event.calculateZoom()
-              val pan = event.calculatePan()
-              val nextScale = (scaleAnim.value * zoom).coerceIn(1f, 4f)
-              scope.launch { scaleAnim.snapTo(nextScale) }
-              offset = clampOffset(Offset(offset.x + pan.x, offset.y + pan.y), nextScale)
-              onZoomStateChanged(nextScale > 1.05f)
-              if (pointerCount >= 2 || nextScale > 1.05f) {
-                event.changes.forEach { change ->
-                  if (change.positionChanged()) change.consume()
-                }
+            val isMoving = event.changes.any { it.positionChanged() }
+            if (isMoving && (pointerCount >= 2 || stage.zoom > ZOOMED_THRESHOLD)) {
+              zoomJob?.cancel()
+              hasTransformed = true
+              val nextZoom = (stage.zoom * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
+              val centroid = event.calculateCentroid(useCurrent = false)
+              val around = if (centroid.isSpecified) panAround(centroid, nextZoom) else stage.pan
+              stage.pan = clampPan(around + event.calculatePan(), nextZoom)
+              stage.zoom = nextZoom
+              event.changes.forEach { change ->
+                if (change.positionChanged()) change.consume()
               }
             }
           } while (event.changes.any { it.pressed })
+          if (hasTransformed && stage.zoom <= ZOOMED_THRESHOLD) animateZoom(1f, Offset.Zero)
         }
       },
     contentAlignment = Alignment.Center,
@@ -364,12 +490,13 @@ private fun FullScreenPhotoStage(
           contentScale = ContentScale.Fit,
           modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer(
-              scaleX = scaleAnim.value,
-              scaleY = scaleAnim.value,
-              translationX = offset.x,
-              translationY = offset.y,
-            ),
+            .graphicsLayer {
+              alpha = pageAlpha()
+              scaleX = stage.zoom
+              scaleY = stage.zoom
+              translationX = stage.pan.x
+              translationY = stage.pan.y
+            },
         )
       }
       LocalInspectionMode.current -> {
@@ -399,7 +526,12 @@ private fun FullScreenPhotoStage(
 @Composable
 private fun FullScreenAviStage(
   item: PhoneMediaItem,
-  isActivePage: Boolean,
+  thumbnailLoader: ThumbnailLoader?,
+  stage: ViewerStage,
+  pageAlpha: () -> Float,
+  chromeAlpha: () -> Float,
+  canPlay: Boolean,
+  isHeld: Boolean,
   showChrome: Boolean,
 ) {
   val colors = CharmeraTheme.colors
@@ -457,21 +589,29 @@ private fun FullScreenAviStage(
   }
 
   val context = LocalContext.current
-  val player = remember(item.contentUriString) { CharmeraAviPlayer(context.applicationContext) }
+  val player = remember(item.contentUriString, canPlay) { CharmeraAviPlayer(context.applicationContext) }
   val state by player.state.collectAsState()
+  val poster = rememberPoster(item, thumbnailLoader)
 
-  DisposableEffect(item.contentUriString) {
-    player.load(item.contentUriString, autoPlay = isActivePage)
+  DisposableEffect(player) {
+    if (canPlay) player.load(item.contentUriString, autoPlay = true)
     onDispose {
       player.release()
     }
   }
 
-  LaunchedEffect(isActivePage) {
-    if (!isActivePage) {
+  var resumesAfterHold by remember(player) { mutableStateOf(false) }
+  LaunchedEffect(player, isHeld) {
+    if (isHeld) {
+      resumesAfterHold = player.state.value.isPlaying
       player.pause()
+    } else if (resumesAfterHold) {
+      resumesAfterHold = false
+      player.togglePlayPause()
     }
   }
+  val shownFrame = state.currentFrame ?: poster
+  SideEffect { stage.copyPicture = { shownFrame } }
 
   Column(
     modifier = Modifier
@@ -483,13 +623,14 @@ private fun FullScreenAviStage(
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth()
+        .onGloballyPositioned { stage.area = it.areaInRoot() }
+        .graphicsLayer { alpha = pageAlpha() }
         .clickable(enabled = state.index != null) { player.togglePlayPause() },
       contentAlignment = Alignment.Center,
     ) {
-      val frame = state.currentFrame
-      if (frame != null) {
+      if (shownFrame != null) {
         Image(
-          bitmap = frame,
+          bitmap = shownFrame,
           contentDescription = item.spokenDescription(),
           contentScale = ContentScale.Fit,
           modifier = Modifier.fillMaxSize(),
@@ -497,9 +638,7 @@ private fun FullScreenAviStage(
       }
 
       when {
-        state.isLoading -> {
-          CircularProgressIndicator(color = colors.brandYellow)
-        }
+        state.isLoading -> if (canPlay) SlowLoadingIndicator()
         state.errorMessage != null -> {
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -514,27 +653,22 @@ private fun FullScreenAviStage(
             )
           }
         }
-        !state.isPlaying -> {
-          Icon(
-            imageVector = Icons.Outlined.PlayCircleOutline,
-            contentDescription = "Play video",
-            tint = colors.brandYellow,
-            modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
-          )
-        }
       }
+      PausedIcon(isVisible = state.index != null && !state.isPlaying && !isHeld)
     }
 
-    if (state.index != null && showChrome) {
+    if (state.errorMessage == null && showChrome) {
       VideoTransportControls(
         isPlaying = state.isPlaying,
         isMuted = state.isMuted,
         positionMs = state.currentPositionMs,
-        durationMs = state.durationMs,
+        durationMs = if (state.index != null) state.durationMs else item.durationMs ?: 0L,
         onTogglePlay = player::togglePlayPause,
         onSeekTo = player::seekTo,
         onToggleMute = player::toggleMute,
-        modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg),
+        modifier = Modifier
+          .graphicsLayer { alpha = chromeAlpha() }
+          .padding(horizontal = CharmeraSpacing.Lg),
       )
     }
   }
@@ -543,7 +677,12 @@ private fun FullScreenAviStage(
 @Composable
 private fun FullScreenVideoStage(
   item: PhoneMediaItem,
-  isActivePage: Boolean,
+  thumbnailLoader: ThumbnailLoader?,
+  stage: ViewerStage,
+  pageAlpha: () -> Float,
+  chromeAlpha: () -> Float,
+  canPlay: Boolean,
+  isHeld: Boolean,
   showChrome: Boolean,
 ) {
   val colors = CharmeraTheme.colors
@@ -607,24 +746,37 @@ private fun FullScreenVideoStage(
   var positionMs by remember(item.contentUriString) { mutableLongStateOf(0L) }
   var durationMs by remember(item.contentUriString) { mutableLongStateOf(item.durationMs ?: 0L) }
 
+  // The poster covers the player until its first frame is drawn, so the screen never flashes black
+  val poster = rememberPoster(item, thumbnailLoader)
+  var hasFirstFrame by remember(item.contentUriString, canPlay) { mutableStateOf(false) }
+  SideEffect {
+    stage.copyPicture = { videoViewRef?.takeIf { hasFirstFrame }?.copyPicture() ?: poster }
+  }
+
   LaunchedEffect(videoViewRef, isPlaying) {
     while (isPlaying) {
       val view = videoViewRef
       if (view != null) {
         positionMs = view.currentPosition.toLong().coerceAtLeast(0L)
         if (view.duration > 0) durationMs = view.duration.toLong()
+        if (positionMs > 0L) hasFirstFrame = true
         if (!view.isPlaying) isPlaying = false
       }
-      delay(200L)
+      delay(POSITION_UPDATE_MS)
     }
   }
 
-  LaunchedEffect(isActivePage) {
-    if (!isActivePage) {
-      videoViewRef?.let { view ->
-        if (view.isPlaying) view.pause()
-      }
+  var resumesAfterHold by remember(item.contentUriString) { mutableStateOf(false) }
+  LaunchedEffect(isHeld) {
+    val view = videoViewRef ?: return@LaunchedEffect
+    if (isHeld) {
+      resumesAfterHold = view.isPlaying
+      if (view.isPlaying) view.pause()
       isPlaying = false
+    } else if (resumesAfterHold) {
+      resumesAfterHold = false
+      view.start()
+      isPlaying = true
     }
   }
 
@@ -656,60 +808,56 @@ private fun FullScreenVideoStage(
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth()
+        .onGloballyPositioned { stage.area = it.areaInRoot() }
+        .graphicsLayer { alpha = pageAlpha() }
         .clickable { togglePlay() },
       contentAlignment = Alignment.Center,
     ) {
-      AndroidView(
-        factory = { ctx ->
-          VideoView(ctx).apply {
-            setVideoURI(Uri.parse(item.contentUriString))
-            setOnPreparedListener { player ->
-              mediaPlayerRef = player
-              player.isLooping = false
-              val vol = if (isMuted) 0f else 1f
-              player.setVolume(vol, vol)
-              if (player.duration > 0) durationMs = player.duration.toLong()
-              if (isActivePage) {
+      if (canPlay) {
+        AndroidView(
+          factory = { ctx ->
+            VideoView(ctx).apply {
+              setOnPreparedListener { player ->
+                mediaPlayerRef = player
+                player.isLooping = false
+                val vol = if (isMuted) 0f else 1f
+                player.setVolume(vol, vol)
+                if (player.duration > 0) durationMs = player.duration.toLong()
                 start()
                 isPlaying = true
               }
-            }
-            setOnCompletionListener {
-              isPlaying = false
-              positionMs = durationMs
-            }
-          }.also { videoViewRef = it }
-        },
-        update = { view ->
-          videoViewRef = view
-          if (view.tag != item.contentUriString) {
-            view.tag = item.contentUriString
-            view.setVideoURI(Uri.parse(item.contentUriString))
-            if (isActivePage) {
-              view.start()
-              isPlaying = true
-            }
-          } else if (!isActivePage && view.isPlaying) {
-            view.pause()
+              setOnInfoListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) hasFirstFrame = true
+                false
+              }
+              setOnCompletionListener {
+                isPlaying = false
+                positionMs = durationMs
+              }
+              setVideoURI(Uri.parse(item.contentUriString))
+            }.also { videoViewRef = it }
+          },
+          onRelease = { view ->
+            runCatching { view.stopPlayback() }
+            mediaPlayerRef = null
+            videoViewRef = null
             isPlaying = false
-          }
-        },
-        onRelease = { view ->
-          runCatching { view.stopPlayback() }
-          mediaPlayerRef = null
-          videoViewRef = null
-        },
-        modifier = Modifier.fillMaxSize(),
-      )
-
-      if (!isPlaying) {
-        Icon(
-          imageVector = Icons.Outlined.PlayCircleOutline,
-          contentDescription = "Play video",
-          tint = colors.brandYellow,
-          modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
+            positionMs = 0L
+          },
+          modifier = Modifier.fillMaxSize(),
         )
       }
+
+      if (!hasFirstFrame && poster != null) {
+        Image(
+          bitmap = poster,
+          contentDescription = item.spokenDescription(),
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+      if (canPlay && !hasFirstFrame) SlowLoadingIndicator()
+      PausedIcon(isVisible = hasFirstFrame && !isPlaying && !isHeld)
     }
 
     if (showChrome) {
@@ -724,8 +872,99 @@ private fun FullScreenVideoStage(
           runCatching { videoViewRef?.seekTo(targetMs.toInt()) }
         },
         onToggleMute = ::toggleMute,
-        modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg),
+        modifier = Modifier
+          .graphicsLayer { alpha = chromeAlpha() }
+          .padding(horizontal = CharmeraSpacing.Lg),
       )
+    }
+  }
+}
+
+/** The gallery thumbnail, shown at full size until the player has a frame of its own. */
+@Composable
+private fun rememberPoster(item: PhoneMediaItem, thumbnailLoader: ThumbnailLoader?): ImageBitmap? {
+  var poster by remember(item.contentUriString) {
+    mutableStateOf(thumbnailLoader?.getCached(item.contentUriString))
+  }
+  LaunchedEffect(item.contentUriString) {
+    if (poster == null) {
+      poster = thumbnailLoader?.loadVideoThumbnail(item.contentUriString, targetPx = 720, isAvi = item.isAvi)
+    }
+  }
+  return poster
+}
+
+/** A spinner that stays away when loading is quick, so it doesn't flash. */
+@Composable
+private fun SlowLoadingIndicator() {
+  var isSlow by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    delay(SLOW_LOADING_MS)
+    isSlow = true
+  }
+  if (isSlow) CircularProgressIndicator(color = CharmeraTheme.colors.brandYellow)
+}
+
+@Composable
+private fun PausedIcon(isVisible: Boolean) {
+  AnimatedVisibility(
+    visible = isVisible,
+    enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.8f),
+    exit = fadeOut(CharmeraMotion.fade()) + scaleOut(CharmeraMotion.spatial(), targetScale = 0.8f),
+  ) {
+    Icon(
+      imageVector = Icons.Outlined.PlayCircleOutline,
+      contentDescription = "Play video",
+      tint = CharmeraTheme.colors.brandYellow,
+      modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
+    )
+  }
+}
+
+/** The picture on its way between a gallery tile and full screen. */
+@Composable
+private fun FlyingPicture(
+  picture: ImageBitmap,
+  transition: ViewerTransition,
+  tileBounds: () -> Rect?,
+  focalPoint: FocalPoint,
+) {
+  val clip = remember { Path() }
+  var origin by remember { mutableStateOf(Offset.Zero) }
+  Canvas(
+    modifier = Modifier
+      .fillMaxSize()
+      .onGloballyPositioned { origin = it.positionInRoot() },
+  ) {
+    val open = transition.openBounds(Size(picture.width.toFloat(), picture.height.toFloat())) ?: return@Canvas
+    val progress = transition.progress
+    val tile = tileBounds()
+    // Without a tile on screen the picture shrinks slightly and fades instead
+    val closed = tile ?: Rect(open.center - open.size.center * 0.9f, open.size * 0.9f)
+    val frame = lerp(closed, open, progress).translate(-origin)
+    val corner = CornerRadius(CharmeraRadii.Xs.toPx() * (1f - progress))
+    clip.rewind()
+    clip.addRoundRect(RoundRect(frame, corner))
+    drawPictureInFrame(picture, frame, focalPoint, clip, alpha = if (tile == null) progress else 1f)
+  }
+}
+
+private fun LayoutCoordinates.areaInRoot() = Rect(positionInRoot(), size.toSize())
+
+/** Copies the frame the video player shows. Its surface is separate from the app's own drawing. */
+private suspend fun VideoView.copyPicture(): ImageBitmap? {
+  if (width <= 0 || height <= 0 || !holder.surface.isValid) return null
+  return withTimeoutOrNull(COPY_TIMEOUT_MS) {
+    suspendCancellableCoroutine { continuation ->
+      val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+      runCatching {
+        PixelCopy.request(
+          this@copyPicture,
+          bitmap,
+          { result -> continuation.resume(bitmap.takeIf { result == PixelCopy.SUCCESS }?.asImageBitmap()) },
+          Handler(Looper.getMainLooper()),
+        )
+      }.onFailure { continuation.resume(null) }
     }
   }
 }
