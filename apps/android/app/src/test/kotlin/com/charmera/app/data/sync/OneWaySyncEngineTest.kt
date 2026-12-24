@@ -72,12 +72,24 @@ class OneWaySyncEngineTest {
   }
 
   @Test
+  fun savedShotsThatCannotBeReadAgainAreNotCalledUnsaved() = runTest {
+    val items = listOf(photo("PICT0000.jpg"), photo("PICT0001.jpg"))
+    engine.syncItemsOneWay(items)
+    unreadable += "PICT0000.jpg"
+    photoResults["PICT0002.jpg"] = { PhotoImportResult.Failed("Read 512 of 1200 bytes") }
+
+    val report = engine.syncItemsOneWay(items + photo("PICT0002.jpg"))
+
+    assertEquals("1 photo wasn't saved. 1 photo couldn't be checked.", report.problem)
+  }
+
+  @Test
   fun unpluggingBeforeAnythingIsReadIsNotReportedAsUpToDate() = runTest {
     unreadable += listOf("PICT0000.jpg", "PICT0001.jpg")
 
     val report = engine.syncItemsOneWay(listOf(photo("PICT0000.jpg"), photo("PICT0001.jpg")))
 
-    assertEquals("2 photos weren't saved.", report.problem)
+    assertEquals("2 photos couldn't be checked.", report.problem)
     assertTrue(ledger.entries.isEmpty())
   }
 
