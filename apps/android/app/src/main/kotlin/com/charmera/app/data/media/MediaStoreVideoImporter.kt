@@ -77,14 +77,16 @@ class MediaStoreVideoImporter(
       ensureActive()
 
       val commitResult = withContext(NonCancellable) {
-        writeToMediaStore(
-          displayName = outputDisplayName,
-          tempMp4 = tempMp4,
-          shotEpochMs = shotEpochMs,
-          shotEpochSec = shotEpochSec,
-          resolvedDate = resolvedDate,
-          durationMs = transcoded.durationMs,
-        ).also { if (it is VideoImportResult.Saved) onSaved(it) }
+        saveWithFreeName(outputDisplayName) { freeName ->
+          writeToMediaStore(
+            displayName = freeName,
+            tempMp4 = tempMp4,
+            shotEpochMs = shotEpochMs,
+            shotEpochSec = shotEpochSec,
+            resolvedDate = resolvedDate,
+            durationMs = transcoded.durationMs,
+          )
+        }.also { if (it is VideoImportResult.Saved) onSaved(it) }
       }
 
       onProgress(1.0f)
@@ -140,6 +142,7 @@ class MediaStoreVideoImporter(
     } catch (t: Throwable) {
       // SECURITY.md §5: Delete unfinished pending MediaStore row on error or disconnect.
       runCatching { resolver.delete(insertedUri, null, null) }
+      if (t.isNameClash()) throw t
       VideoImportResult.Failed(t.message ?: "Interrupted while saving '$displayName'.")
     }
   }

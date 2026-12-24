@@ -73,6 +73,20 @@ class MediaStoreImporterTest {
   }
 
   @Test
+  fun aPhotoAndAVideoAreSavedWhenThePhoneHasNoFreeNameLeft() = runTest {
+    store.fullNames += listOf("PICT0000.jpg", "MOVI0001.mp4")
+
+    val photo = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) {}
+    val video = videoImporter { it.writeBytes(ByteArray(5000)); null }.importVideo(aviFile(), {}) {}
+
+    assertTrue("$photo", photo is PhotoImportResult.Saved)
+    assertTrue("$video", video is VideoImportResult.Saved)
+    val names = store.rows.values.map { it.getAsString(MediaStore.MediaColumns.DISPLAY_NAME) }
+    assertTrue("$names", names[0].matches(Regex("""PICT0000_\d{8}_\d{6}_\d{3}\.jpg""")))
+    assertTrue("$names", names[1].matches(Regex("""MOVI0001_\d{8}_\d{6}_\d{3}\.mp4""")))
+  }
+
+  @Test
   fun aConvertedVideoIsPublishedAndTheTemporaryFileRemoved() = runTest {
     val result = videoImporter { it.writeBytes(ByteArray(5000)); null }.importVideo(aviFile(), {}) {}
 

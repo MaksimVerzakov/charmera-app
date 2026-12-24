@@ -75,13 +75,15 @@ class MediaStorePhotoImporter(
     val shotEpochSec = (shotEpochMs / 1000L).coerceAtLeast(0L)
 
     withContext(NonCancellable) {
-      writeToMediaStore(
-        displayName = safeName,
-        jpegBytes = repaired.repairedBytes,
-        shotEpochMs = shotEpochMs,
-        shotEpochSec = shotEpochSec,
-        inspection = repaired.inspection,
-      ).also { if (it is PhotoImportResult.Saved) onSaved(it) }
+      saveWithFreeName(safeName) { freeName ->
+        writeToMediaStore(
+          displayName = freeName,
+          jpegBytes = repaired.repairedBytes,
+          shotEpochMs = shotEpochMs,
+          shotEpochSec = shotEpochSec,
+          inspection = repaired.inspection,
+        )
+      }.also { if (it is PhotoImportResult.Saved) onSaved(it) }
     }
   }
 
@@ -125,6 +127,7 @@ class MediaStorePhotoImporter(
     } catch (t: Throwable) {
       // SECURITY.md §5: Always remove unfinished pending MediaStore row on failure or cancellation.
       runCatching { resolver.delete(insertedUri, null, null) }
+      if (t.isNameClash()) throw t
       PhotoImportResult.Failed(t.message ?: "Interrupted while saving '$displayName'.")
     }
   }
