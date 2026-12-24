@@ -23,6 +23,7 @@ import com.charmera.app.ui.theme.CharmeraSeries
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,11 +47,7 @@ class BlindBoxScreenTest {
   }
 
   private fun openBox(series: CharmeraSeries) {
-    val box = "${series.displayName} blind box"
-    compose.onNodeWithContentDescription(box).performClick()
-    compose.waitForIdle()
-    compose.onNodeWithText("Tap to open").assertIsDisplayed()
-    compose.onNodeWithContentDescription(box).performClick()
+    compose.onNodeWithContentDescription("${series.displayName} blind box").performClick()
     compose.waitForIdle()
   }
 
@@ -150,8 +147,6 @@ class BlindBoxScreenTest {
         scene = { _, _, frame -> latest = frame() },
       )
     }
-    compose.onNodeWithContentDescription("1987 blind box").performClick()
-    compose.waitForIdle()
     compose.mainClock.autoAdvance = false
     compose.onNodeWithContentDescription("1987 blind box").performClick()
     compose.mainClock.advanceTimeByFrame()
@@ -163,13 +158,45 @@ class BlindBoxScreenTest {
   fun secretCamerasAreRareAndEveryOtherOneIsEquallyLikely() {
     val random = Random(1987)
     for (series in CharmeraSeries.entries) {
-      val draws = List(48_000) { drawBlindBox(series, random) }.groupingBy { it }.eachCount()
+      val draws = List(48_000) { drawBlindBox(series, null, random) }.groupingBy { it }.eachCount()
       assertEquals(series.editions.toSet(), draws.keys)
       draws.forEach { (edition, count) ->
         val expected = if (edition.isSecret) 1_000 else 47_000 / 6
         assertEquals("$edition", expected.toDouble(), count.toDouble(), expected * 0.12)
       }
     }
+  }
+
+  @Test
+  fun aBoxNeverBringsTheCurrentCamera() {
+    val random = Random(2000)
+    for (current in BlindBoxEdition.entries) {
+      val draws = List(2_000) { drawBlindBox(current.series, current, random) }.toSet()
+      assertFalse("$current", current in draws)
+      assertTrue("every other standard camera can still come", draws.containsAll(current.series.editions.filter { it != current && !it.isSecret }))
+    }
+  }
+
+  @Test
+  fun tryAgainBringsAnotherCameraEveryTimeInNoFixedOrder() {
+    fun play(): List<BlindBoxEdition> {
+      val cameras = mutableListOf<BlindBoxEdition>()
+      repeat(12) {
+        openBox(CharmeraSeries.MILLENNIUM)
+        cameras += opened!!
+        compose.onNodeWithText("Try again").performClick()
+        compose.waitForIdle()
+      }
+      return cameras
+    }
+    compose.setContent {
+      BlindBoxScreen(onOpened = { opened = it }, onDone = {}, onChooseAnother = {}, scene = { _, _, _ -> })
+    }
+    val first = play()
+    val second = play()
+    (first + second).zipWithNext().forEach { (one, next) -> assertNotEquals(one, next) }
+    // Two equal runs of 12 draws have a chance of about one in 5^11
+    assertNotEquals(first, second)
   }
 
   @Test

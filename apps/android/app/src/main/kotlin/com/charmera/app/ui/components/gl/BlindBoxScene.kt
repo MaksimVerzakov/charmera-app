@@ -120,16 +120,12 @@ internal object BlindBoxScene {
     val idle = frame.idleSeconds
     val bob = sin(idle * 1.7f + index * 1.9f) * 0.07f
     val sway = sin(idle * 1.1f + index * 2.3f) * 3f
-    // Once picked, the box gives a small impatient wiggle every few seconds
-    val wiggle = (idle % 2.6f).let { if (it < 0.5f) sin(it * 44f) * (1f - it / 0.5f) else 0f } *
-      (if (isPicked) frame.pick else 0f)
 
     val box = matrix(
       x = if (isPicked) mix(side * 1.78f, 0f, frame.pick) else side * mix(1.78f, 8f, frame.pick),
       y = bob,
       pitch = frame.pitchDeg * 0.5f,
       yaw = mix(-side * 13f, -16f, if (isPicked) frame.pick else 0f) + sway + frame.yawDeg * 0.6f,
-      roll = wiggle * 2.6f,
       scale = mix(0.78f, BOX_SCALE, if (isPicked) frame.pick else 0f),
     )
     add(BlindBoxDraw(BlindBoxObject.BASE, index, box))
