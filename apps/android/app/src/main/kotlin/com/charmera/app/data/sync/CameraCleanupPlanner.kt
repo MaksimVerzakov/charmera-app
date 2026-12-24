@@ -4,7 +4,7 @@ import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.sync.SyncedLedgerRecord
 
 /**
- * What "Clean up space" may delete. [syncedItems] were synced AND their phone copy was found;
+ * What "Clean up Charmera" may delete. [syncedItems] were synced AND their phone copy was found;
  * everything else on the camera is in [unsyncedItems] and only goes with "Delete all".
  */
 data class CameraCleanupPlan(

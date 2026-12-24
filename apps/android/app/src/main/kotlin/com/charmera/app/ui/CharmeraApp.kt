@@ -80,15 +80,16 @@ import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.components.SpecRow
 import com.charmera.app.ui.components.StatusBadgeTone
 import com.charmera.app.ui.gallery.CameraCleanupUiState
+import com.charmera.app.ui.gallery.CleanUpDialog
 import com.charmera.app.ui.gallery.DeleteMediaDialog
 import com.charmera.app.ui.gallery.PhoneGalleryScreen
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.gallery.PhoneGalleryViewModel
 import com.charmera.app.ui.settings.CharmeraSettingsSheet
+import com.charmera.app.ui.sync.PullToSyncBox
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
-import com.charmera.app.ui.theme.CharmeraColors
 import com.charmera.app.ui.theme.CharmeraMotion
 import com.charmera.app.ui.theme.CharmeraShapes
 import com.charmera.app.ui.theme.CharmeraSpacing
@@ -160,7 +161,7 @@ fun CharmeraApp(
     onConnectCamera = galleryViewModel::connectCamera,
     onSyncNow = syncViewModel::startSyncNow,
     onCancelSync = syncViewModel::cancelSync,
-    onDismissSyncProblem = syncViewModel::dismissSyncProblem,
+    onDismissSyncResult = syncViewModel::dismissSyncResult,
     onCleanUpCharmera = galleryViewModel::prepareCleanup,
     onConfirmCleanUp = galleryViewModel::confirmCleanup,
     onDismissCleanUp = galleryViewModel::dismissCleanup,
@@ -241,7 +242,7 @@ fun CharmeraAppShell(
   onConnectCamera: () -> Unit = {},
   onSyncNow: () -> Unit = {},
   onCancelSync: () -> Unit = {},
-  onDismissSyncProblem: () -> Unit = {},
+  onDismissSyncResult: () -> Unit = {},
   onCleanUpCharmera: () -> Unit = {},
   onConfirmCleanUp: (Boolean) -> Unit = {},
   onDismissCleanUp: () -> Unit = {},
@@ -398,23 +399,31 @@ fun CharmeraAppShell(
             .fillMaxSize()
             .padding(innerPadding),
         ) {
-          PhoneGalleryScreen(
-            uiState = galleryState,
+          PullToSyncBox(
+            galleryState = galleryState,
             syncState = syncState,
-            activeTab = selectedTab,
-            thumbnailLoader = thumbnailLoader,
-            onConnectCamera = onConnectCamera,
-            onCancelSync = onCancelSync,
             onSyncNow = onSyncNow,
-            onDismissSyncProblem = onDismissSyncProblem,
-            onItemClick = onItemClick,
-            selectedEdition = activeEdition,
-            onSelectEdition = selectEdition,
-            onToggleSelection = onToggleSelection,
-            tilePositions = tilePositions,
-            viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
-            isViewerOpen = viewerTransition.isOpen,
-          )
+            onConnectCamera = onConnectCamera,
+            onDismissSyncResult = onDismissSyncResult,
+          ) {
+            PhoneGalleryScreen(
+              uiState = galleryState,
+              syncState = syncState,
+              activeTab = selectedTab,
+              thumbnailLoader = thumbnailLoader,
+              onConnectCamera = onConnectCamera,
+              onCancelSync = onCancelSync,
+              onSyncNow = onSyncNow,
+              onCleanUpCharmera = onCleanUpCharmera,
+              onItemClick = onItemClick,
+              selectedEdition = activeEdition,
+              onSelectEdition = selectEdition,
+              onToggleSelection = onToggleSelection,
+              tilePositions = tilePositions,
+              viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
+              isViewerOpen = viewerTransition.isOpen,
+            )
+          }
 
           AnimatedVisibility(
             visible = showBottomBar,
@@ -455,12 +464,19 @@ fun CharmeraAppShell(
           onSelectEdition = selectEdition,
           onConnectCamera = onConnectCamera,
           isUsbAttached = galleryState.isUsbAttachedOnly,
+          isConnecting = galleryState.isMountingCamera,
           onCancelSync = onCancelSync,
           onSyncNow = onSyncNow,
           onCleanUpCharmera = onCleanUpCharmera,
-          onConfirmCleanUp = onConfirmCleanUp,
-          onDismissCleanUp = onDismissCleanUp,
           onClose = { showSettings = false },
+        )
+      }
+
+      (galleryState.cleanupState as? CameraCleanupUiState.ConfirmReady)?.let { ready ->
+        CleanUpDialog(
+          plan = ready.plan,
+          onConfirm = onConfirmCleanUp,
+          onDismiss = onDismissCleanUp,
         )
       }
 
@@ -617,7 +633,22 @@ fun PhotosSyncProblemPreview() {
         PhoneMediaItem("img:$idx", idx.toLong(), "", "PICT00%02d.jpg".format(idx + 1), MediaType.Photo, 420_000, 1797970000000L)
       },
     ),
-    syncState = SyncUiState(problem = "2 photos and 1 video weren't saved."),
+    syncState = SyncUiState(problem = "2 photos and 1 video weren't saved.", showResult = true),
+  )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PhotosSyncCompletePreview() {
+  CharmeraAppShell(
+    galleryState = PhoneGalleryUiState(
+      isLoadingGallery = false,
+      isCameraMounted = true,
+      allMedia = List(12) { idx ->
+        PhoneMediaItem("img:$idx", idx.toLong(), "", "PICT00%02d.jpg".format(idx + 1), MediaType.Photo, 420_000, 1797970000000L)
+      },
+    ),
+    syncState = SyncUiState(summary = "8 photos and 1 video added", showResult = true),
   )
 }
 
@@ -634,7 +665,7 @@ fun SettingsSyncProblemPreview() {
         freeBytes = 27_520_000_000L,
       ),
     ),
-    syncState = SyncUiState(problem = "2 photos and 1 video weren't saved."),
+    syncState = SyncUiState(problem = "2 photos and 1 video weren't saved.", showResult = true),
     appVersionName = "0.12.0",
     initialShowSettings = true,
   )

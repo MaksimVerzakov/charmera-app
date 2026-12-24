@@ -141,11 +141,13 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 | `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of visual camera preview thumbnails, 7 for the selected series (no variant text labels, TalkBack accessible) |
 | `CharmeraSeriesSwitch` | Material 3 segmented control, `1987` / `Millennium`, in the active accent. Switching picks a camera of that series right away |
 | `CharmeraEditionCard` | `Select your Charmera` card with the `CharmeraSeriesSwitch` and `Charmera3dTurntablePicker`, shared by Settings and the empty gallery |
-| `CharmeraConnectionCard` | Connect, storage, sync progress and sync actions in one card, shared by Settings and the empty gallery (`Clean up space` only in Settings) |
+| `CharmeraStorageCard` | Space used on the camera with a flat bar and a subtle right-aligned `Clean up Charmera` text button. Only while connected, shared by Settings and the empty gallery |
+| `CharmeraSyncCard` | One-row `Sync Charmera` state, shared by Settings and the empty gallery: Material 3 wavy ring with `3 items left` and a cancel icon while syncing, green check with `Sync complete`, or a `Sync now` / `Connect` button on the right |
+| `CharmeraSyncResult` | `Sync complete` or `Sync incomplete` headline with one card, above the gallery after a sync. Scrolling clears a complete result; a problem stays until dismissed or synced again |
 | `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
 | `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
 | `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
-| `CharmeraEmptyState` | Centered `#F4F4F4` `24dp` panel with bold `Barlow` headline, optional badge, helper copy, and primary pill CTA. Used when only photos or only videos are missing; a fully empty gallery shows `CharmeraEditionCard` and `CharmeraConnectionCard` |
+| `CharmeraEmptyState` | Centered `#F4F4F4` `24dp` panel with bold `Barlow` headline, optional badge, helper copy, and primary pill CTA. Used when only photos or only videos are missing; a fully empty gallery shows `CharmeraEditionCard`, `CharmeraStorageCard` and `CharmeraSyncCard` |
 
 ---
 
@@ -174,7 +176,7 @@ Every visible string, subtitle, badge, and banner competes with the user's photo
 | **Post-delete feedback** | Remove the item immediately from the grid/viewer (no banner) | Showing a persistent dismissible banner `"Deleted from phone · Queued to delete..."` |
 | **Settings card** | `"Remove synced files from Charmera."` | `"Delete photos and videos from your Charmera that are already synced to this phone."` |
 | **Viewer header** | Centered two-row date & time (`Tue, 22 Dec 2026` / `12:35`) | Adding raw camera filenames (`PICT0003.jpg`), item counters, or format tags |
-| **Sync progress** | `"Preparing sync..."`, `"Scanning Charmera..."` | `"Preparing one-way sync..."`, `"Scanning Charmera read-only..."` |
+| **Sync progress** | Main screen: only the pull-to-sync indicator, then the result. Settings: `"3 items left"` | `"Fingerprinting 3/8"`, `"Transcoding 3/8 · PICT0003.avi (40%)"` |
 
 ---
 

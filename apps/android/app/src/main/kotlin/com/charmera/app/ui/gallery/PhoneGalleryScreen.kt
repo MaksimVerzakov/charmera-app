@@ -37,16 +37,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,11 +60,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,10 +75,10 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.media.spokenDescription
-import com.charmera.app.ui.components.CharmeraCard
-import com.charmera.app.ui.components.CharmeraConnectionCard
 import com.charmera.app.ui.components.CharmeraEditionCard
 import com.charmera.app.ui.components.CharmeraEmptyState
+import com.charmera.app.ui.components.CharmeraStorageCard
+import com.charmera.app.ui.components.CharmeraSyncCard
 import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.sync.SyncUiState
 import com.charmera.app.ui.theme.BlindBoxEdition
@@ -118,7 +112,7 @@ fun PhoneGalleryScreen(
   onConnectCamera: () -> Unit,
   onCancelSync: () -> Unit,
   onSyncNow: () -> Unit,
-  onDismissSyncProblem: () -> Unit,
+  onCleanUpCharmera: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
   selectedEdition: BlindBoxEdition,
   onSelectEdition: (BlindBoxEdition) -> Unit,
@@ -131,34 +125,12 @@ fun PhoneGalleryScreen(
   val colors = CharmeraTheme.colors
   // Kept here so each mode comes back where it was left
   val listStates = GalleryTab.entries.associateWith { rememberLazyListState() }
-  val isGalleryEmpty = uiState.allMedia.isEmpty() && !uiState.isLoadingGallery
 
   Column(
     modifier = modifier
       .fillMaxSize()
       .background(colors.surfaceCanvas),
   ) {
-    // The empty gallery's connection card shows sync progress itself
-    if (uiState.isMountingCamera || (syncState.isRunning && !isGalleryEmpty)) {
-      ActiveSyncTopBanner(
-        statusText = if (uiState.isMountingCamera) {
-          "Connecting to Charmera..."
-        } else {
-          syncState.progressText ?: "Syncing from Charmera..."
-        },
-        progressFraction = if (uiState.isMountingCamera) null else syncState.progressFraction,
-        canCancel = syncState.isRunning,
-        onCancelSync = onCancelSync,
-      )
-    } else if (!syncState.isRunning && syncState.problem != null) {
-      SyncProblemBanner(
-        problem = syncState.problem,
-        canRetry = uiState.isCameraMounted,
-        onRetry = onSyncNow,
-        onDismiss = onDismissSyncProblem,
-      )
-    }
-
     // Both modes slide with the switch below, so nothing fades through anything else
     AnimatedContent(
       targetState = activeTab,
@@ -184,6 +156,7 @@ fun PhoneGalleryScreen(
         onConnectCamera = onConnectCamera,
         onCancelSync = onCancelSync,
         onSyncNow = onSyncNow,
+        onCleanUpCharmera = onCleanUpCharmera,
         onItemClick = onItemClick,
         selectedEdition = selectedEdition,
         onSelectEdition = onSelectEdition,
@@ -207,6 +180,7 @@ private fun GalleryModeContent(
   onConnectCamera: () -> Unit,
   onCancelSync: () -> Unit,
   onSyncNow: () -> Unit,
+  onCleanUpCharmera: () -> Unit,
   onItemClick: (PhoneMediaItem) -> Unit,
   selectedEdition: BlindBoxEdition,
   onSelectEdition: (BlindBoxEdition) -> Unit,
@@ -222,7 +196,6 @@ private fun GalleryModeContent(
   }
   val hasItems = tabItems.isNotEmpty()
   val isSyncingNow = syncState.isRunning || uiState.isMountingCamera
-  val isGalleryEmpty = uiState.allMedia.isEmpty() && !uiState.isLoadingGallery
 
   when {
     uiState.isLoadingGallery && !hasItems -> {
@@ -234,7 +207,7 @@ private fun GalleryModeContent(
       }
     }
 
-    isGalleryEmpty -> {
+    uiState.isGalleryEmpty -> {
       Column(
         modifier = Modifier
           .fillMaxSize()
@@ -246,12 +219,19 @@ private fun GalleryModeContent(
           selectedEdition = selectedEdition,
           onSelectEdition = onSelectEdition,
         )
-        CharmeraConnectionCard(
-          // The banner above already shows a sync problem
-          syncState = syncState.copy(problem = null),
+        CharmeraStorageCard(
+          isDeviceConnected = uiState.isCameraMounted,
+          cameraStorageStats = uiState.cameraStorageStats,
+          cleanupState = uiState.cleanupState,
+          canCleanUp = !isSyncingNow,
+          onCleanUpCharmera = onCleanUpCharmera,
+        )
+        CharmeraSyncCard(
+          syncState = syncState,
+          isConnecting = uiState.isMountingCamera,
           isDeviceConnected = uiState.isCameraMounted,
           isUsbAttached = uiState.isUsbAttachedOnly,
-          cameraStorageStats = uiState.cameraStorageStats,
+          canSync = !uiState.cleanupState.isBusy,
           onConnectCamera = onConnectCamera,
           onCancelSync = onCancelSync,
           onSyncNow = onSyncNow,
@@ -263,18 +243,15 @@ private fun GalleryModeContent(
       Box(
         modifier = Modifier
           .fillMaxSize()
+          // Scrollable so that pull to sync works here too
+          .verticalScroll(rememberScrollState())
           .padding(horizontal = CharmeraSpacing.Lg)
           .padding(bottom = CharmeraSpacing.Xxl * 3),
         contentAlignment = Alignment.Center,
       ) {
         CharmeraEmptyState(
-          headline = when {
-            isSyncingNow -> "Syncing..."
-            tab == GalleryTab.Videos -> "No videos yet"
-            else -> "No photos yet"
-          },
+          headline = if (tab == GalleryTab.Videos) "No videos yet" else "No photos yet",
           body = when {
-            isSyncingNow -> "Importing from Charmera."
             uiState.isDeviceConnected -> "Shoot and plug in anytime to sync."
             else -> "Plug in over USB-C to sync."
           },
@@ -471,110 +448,6 @@ private fun BentoBlockGrid(
         val x = cell.col * (cellSize + gapPx)
         val y = cell.row * (cellSize + gapPx)
         placeable.placeRelative(x, y)
-      }
-    }
-  }
-}
-
-@Composable
-private fun ActiveSyncTopBanner(
-  statusText: String,
-  progressFraction: Float?,
-  canCancel: Boolean,
-  onCancelSync: () -> Unit,
-) {
-  val colors = CharmeraTheme.colors
-  CharmeraCard(
-    modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
-  ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Md),
-      verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = statusText,
-          style = CharmeraTheme.type.monoMeta,
-          color = colors.inkPrimary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
-        if (canCancel) {
-          IconButton(onClick = onCancelSync) {
-            Icon(
-              imageVector = Icons.Outlined.Close,
-              contentDescription = "Cancel sync",
-              tint = colors.inkSecondary,
-            )
-          }
-        }
-      }
-      if (progressFraction != null) {
-        LinearProgressIndicator(
-          progress = { progressFraction.coerceIn(0f, 1f) },
-          modifier = Modifier.fillMaxWidth(),
-          color = colors.accent,
-          trackColor = colors.borderHairline,
-        )
-      } else {
-        LinearProgressIndicator(
-          modifier = Modifier.fillMaxWidth(),
-          color = colors.accent,
-          trackColor = colors.borderHairline,
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun SyncProblemBanner(
-  problem: String,
-  canRetry: Boolean,
-  onRetry: () -> Unit,
-  onDismiss: () -> Unit,
-) {
-  val colors = CharmeraTheme.colors
-  CharmeraCard(
-    modifier = Modifier.padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(start = CharmeraSpacing.Lg, end = CharmeraSpacing.Xs)
-        .padding(vertical = CharmeraSpacing.Xs),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = if (canRetry) problem else "$problem Reconnect Charmera to try again.",
-        style = CharmeraTheme.type.body,
-        color = colors.inkPrimary,
-        modifier = Modifier
-          .weight(1f)
-          .semantics { liveRegion = LiveRegionMode.Polite },
-      )
-      if (canRetry) {
-        TextButton(onClick = onRetry) {
-          Text(
-            text = "Try again",
-            style = CharmeraTheme.type.label,
-            color = colors.inkPrimary,
-          )
-        }
-      }
-      IconButton(onClick = onDismiss) {
-        Icon(
-          imageVector = Icons.Outlined.Close,
-          contentDescription = "Dismiss",
-          tint = colors.inkSecondary,
-        )
       }
     }
   }

@@ -18,6 +18,10 @@ data class SyncUiState(
   val progressFraction: Float? = null,
   /** Why the last sync did not save everything. Null while a sync is running. */
   val problem: String? = null,
+  /** What the last complete sync saved. Null while a sync is running. */
+  val summary: String? = null,
+  /** Whether the main screen still shows the result of the last sync. */
+  val showResult: Boolean = false,
 )
 
 class SyncViewModel(
@@ -40,16 +44,16 @@ class SyncViewModel(
         val running = active != null
 
         val progressText = active?.progress?.getString(CharmeraAutoSyncWorker.KEY_PROGRESS_TEXT)
-          ?: if (running) "Preparing sync..." else null
-        val done = active?.progress?.getInt(CharmeraAutoSyncWorker.KEY_PROGRESS_DONE, 0) ?: 0
-        val total = active?.progress?.getInt(CharmeraAutoSyncWorker.KEY_PROGRESS_TOTAL, 0) ?: 0
-        val fraction = if (running && total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+          ?: if (running) "Checking for new items" else null
+        val fraction = active?.progress?.keyValueMap?.get(CharmeraAutoSyncWorker.KEY_PROGRESS_FRACTION) as? Float
 
         SyncUiState(
           isRunning = running,
           progressText = progressText,
           progressFraction = fraction,
           problem = settings.syncProblem.takeIf { !running },
+          summary = settings.syncSummary.takeIf { !running },
+          showResult = settings.showResult && !running,
         )
       }.collect { state ->
         _uiState.value = state
@@ -66,7 +70,7 @@ class SyncViewModel(
     prefs.setSyncProblem("Sync stopped.")
   }
 
-  fun dismissSyncProblem() {
-    prefs.setSyncProblem(null)
+  fun dismissSyncResult() {
+    prefs.dismissResult()
   }
 }

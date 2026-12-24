@@ -51,6 +51,8 @@ class OneWaySyncEngineTest {
     assertEquals(1, first.importedVideos)
     assertEquals(setOf("fp-PICT0000.jpg", "fp-MOVI0001.avi"), ledger.entries.keys)
     assertEquals(2, second.skippedAlreadySynced)
+    assertEquals("1 photo and 1 video added", first.summary)
+    assertEquals("No new photos or videos", second.summary)
     assertEquals(listOf("PICT0000.jpg", "MOVI0001.avi"), importedNames)
   }
 
@@ -75,6 +77,16 @@ class OneWaySyncEngineTest {
 
     assertEquals("2 photos weren't saved.", report.problem)
     assertTrue(ledger.entries.isEmpty())
+  }
+
+  @Test
+  fun progressFillsOnceWithoutFileNames() = runTest {
+    val updates = mutableListOf<SyncRunProgress>()
+    engine.syncItemsOneWay(listOf(photo("PICT0000.jpg"), photo("PICT0001.jpg"))) { updates += it }
+
+    assertEquals(listOf("Checking for new items", "2 items left", "1 item left"), updates.map { it.label })
+    assertEquals(listOf(null, 0f, 0.5f), updates.map { it.fraction })
+    assertEquals(0.75f, SyncRunProgress(SyncPhase.Importing, completed = 1, total = 2, itemPercent = 50).fraction)
   }
 
   @Test

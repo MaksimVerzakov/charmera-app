@@ -17,6 +17,7 @@ import androidx.work.workDataOf
 import com.charmera.app.R
 import com.charmera.app.data.sync.OneWaySyncEngine
 import com.charmera.app.data.sync.SyncPreferences
+import com.charmera.app.data.sync.SyncRunReport
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
 import com.charmera.core.usb.CharmeraUsb
 import kotlinx.coroutines.CancellationException
@@ -33,9 +34,19 @@ class CharmeraAutoSyncWorker(
   private val prefs = SyncPreferences.getInstance(appContext)
 
   override suspend fun doWork(): Result = try {
-    val problem = sync()
-    prefs.setSyncProblem(problem)
-    if (problem == null) Result.success() else Result.failure()
+    prefs.startSync()
+    val report = sync()
+    val problem = report.problem
+    if (problem == null) {
+      prefs.setSyncComplete(report.summary)
+      Result.success()
+    } else {
+      prefs.setSyncProblem(problem)
+      Result.failure()
+    }
+  } catch (unavailable: CameraUnavailableException) {
+    prefs.setSyncProblem(unavailable.message)
+    Result.failure()
   } catch (cancelled: CancellationException) {
     throw cancelled
   } catch (_: Exception) {
@@ -43,10 +54,9 @@ class CharmeraAutoSyncWorker(
     Result.failure()
   }
 
-  /** Runs one sync and returns what to tell the user when something was not saved, or null. */
-  private suspend fun sync(): String? {
+  private suspend fun sync(): SyncRunReport {
     ensureNotificationChannel()
-    runCatching { setForeground(buildForegroundInfo("Scanning Charmera...", 0, 0)) }
+    runCatching { setForeground(buildForegroundInfo("Scanning Charmera...", null)) }
 
     val session = UsbMassStorageSessionManager.getInstance(applicationContext)
     val items = if (session.hasActiveSession) {
@@ -55,32 +65,26 @@ class CharmeraAutoSyncWorker(
       val usbManager = applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager
       val device = usbManager?.deviceList?.values?.firstOrNull { dev ->
         CharmeraUsb.isCharmera(dev.vendorId, dev.productId) && usbManager.hasPermission(dev)
-      } ?: return "Connect your Charmera over USB-C first."
+      } ?: throw CameraUnavailableException("Connect your Charmera over USB-C first.")
 
       session.mountAndScanReadOnly(device).getOrElse { err ->
-        return err.message ?: "Unable to read Charmera over USB."
+        throw CameraUnavailableException(err.message ?: "Unable to read Charmera over USB.")
       }.second
     }
 
     val engine = OneWaySyncEngine(applicationContext)
-    val report = engine.syncItemsOneWay(items) { prog ->
-      val text = buildString {
-        append("${prog.phase} ${prog.completed}/${prog.total}")
-        prog.currentFileName?.let { append(" · $it") }
-        prog.itemPercent?.let { append(" ($it%)") }
-      }
+    return engine.syncItemsOneWay(items) { prog ->
       setProgressAsync(
         workDataOf(
-          KEY_PROGRESS_TEXT to text,
-          KEY_PROGRESS_DONE to prog.completed,
-          KEY_PROGRESS_TOTAL to prog.total,
+          KEY_PROGRESS_TEXT to prog.label,
+          KEY_PROGRESS_FRACTION to prog.fraction,
         ),
       )
-      runCatching { setForegroundAsync(buildForegroundInfo(text, prog.completed, prog.total)) }
+      runCatching { setForegroundAsync(buildForegroundInfo(prog.label, prog.fraction)) }
     }
-
-    return report.problem
   }
+
+  private class CameraUnavailableException(override val message: String) : Exception(message)
 
   private fun ensureNotificationChannel() {
     val mgr = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -94,14 +98,14 @@ class CharmeraAutoSyncWorker(
     mgr.createNotificationChannel(channel)
   }
 
-  private fun buildForegroundInfo(text: String, done: Int, total: Int): ForegroundInfo {
+  private fun buildForegroundInfo(text: String, fraction: Float?): ForegroundInfo {
     val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentTitle("Charmera Sync")
       .setContentText(text)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .setProgress(total.coerceAtLeast(1), done.coerceAtLeast(0), total <= 0)
+      .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)
       .build()
 
     return ForegroundInfo(
@@ -117,8 +121,7 @@ class CharmeraAutoSyncWorker(
     private const val NOTIFICATION_ID = 1987
 
     const val KEY_PROGRESS_TEXT = "progress_text"
-    const val KEY_PROGRESS_DONE = "progress_done"
-    const val KEY_PROGRESS_TOTAL = "progress_total"
+    const val KEY_PROGRESS_FRACTION = "progress_fraction"
 
     fun enqueue(context: Context) {
       val request = OneTimeWorkRequestBuilder<CharmeraAutoSyncWorker>()
