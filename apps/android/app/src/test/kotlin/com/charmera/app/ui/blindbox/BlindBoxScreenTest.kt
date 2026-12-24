@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.charmera.app.data.prefs.AppPreferences
@@ -75,6 +76,43 @@ class BlindBoxScreenTest {
     compose.onNodeWithText("Choose another").performClick()
     compose.waitForIdle()
     compose.onNodeWithText("Settings").assertIsDisplayed()
+  }
+
+  @Test
+  fun tryAgainStartsOverWithNewBoxes() {
+    var openedCount = 0
+    compose.setContent {
+      BlindBoxScreen(onOpened = { openedCount++ }, onDone = {}, onChooseAnother = {}, scene = { _, _, _ -> })
+    }
+    openBox(CharmeraSeries.MILLENNIUM)
+    compose.onNodeWithText("Try again").performClick()
+    compose.waitForIdle()
+    compose.onNodeWithText("Pick a blind box").assertIsDisplayed()
+    openBox(CharmeraSeries.FLING_1987)
+    assertEquals(2, openedCount)
+    compose.onNodeWithText("Try again").assertIsDisplayed()
+  }
+
+  @Test
+  fun thePickerInSettingsLeadsToTheBlindBoxAndBack() {
+    compose.setContent {
+      CharmeraAppShell(initialShowSettings = true, onSelectEdition = { opened = it })
+    }
+    compose.onAllNodesWithText("Blind box").onLast().performClick()
+    compose.waitForIdle()
+    compose.onAllNodesWithText("Settings").assertCountEquals(0)
+    compose.onNodeWithText("Choose myself").performClick()
+    compose.waitForIdle()
+    compose.onNodeWithText("Settings").assertIsDisplayed()
+
+    compose.onAllNodesWithText("Blind box").onLast().performClick()
+    compose.waitForIdle()
+    openBox(CharmeraSeries.MILLENNIUM)
+    assertEquals(CharmeraSeries.MILLENNIUM, opened?.series)
+    compose.onNodeWithText("Start").performClick()
+    compose.waitForIdle()
+    compose.onAllNodesWithText("Settings").assertCountEquals(0)
+    compose.onNodeWithText("Charmera Gallery").assertIsDisplayed()
   }
 
   @Test

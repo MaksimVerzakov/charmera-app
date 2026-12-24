@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -272,6 +274,16 @@ fun CharmeraAppShell(
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
   var showSettings by rememberSaveable { mutableStateOf(initialShowSettings) }
   var showBlindBox by rememberSaveable { mutableStateOf(startWithBlindBox) }
+  var isFirstBlindBox by rememberSaveable { mutableStateOf(startWithBlindBox) }
+  val blindBoxVisibility = remember { MutableTransitionState(showBlindBox) }
+  blindBoxVisibility.targetState = showBlindBox
+  // Nobody sees the screens under the blind box, so their own 3D cameras don't run there
+  val isCovered = blindBoxVisibility.currentState && blindBoxVisibility.targetState
+  val coveredScreens = rememberSaveableStateHolder()
+  val openBlindBox = {
+    isFirstBlindBox = false
+    showBlindBox = true
+  }
   var previewEdition by rememberSaveable { mutableStateOf(BlindBoxEdition.FLING_1987) }
   val activeEdition = selectedEdition ?: previewEdition
   val selectEdition: (BlindBoxEdition) -> Unit = { edition ->
@@ -423,25 +435,27 @@ fun CharmeraAppShell(
             onConnectCamera = onConnectCamera,
             onDismissSyncResult = onDismissSyncResult,
           ) {
-            // Nobody sees the gallery under the blind box, so its own 3D camera doesn't run there
-            if (!showBlindBox) {
-              PhoneGalleryScreen(
-                uiState = galleryState,
-                syncState = syncState,
-                activeTab = selectedTab,
-                thumbnailLoader = thumbnailLoader,
-                onConnectCamera = onConnectCamera,
-                onCancelSync = onCancelSync,
-                onSyncNow = onSyncNow,
-                onCleanUpCharmera = onCleanUpCharmera,
-                onItemClick = onItemClick,
-                selectedEdition = activeEdition,
-                onSelectEdition = selectEdition,
-                onToggleSelection = onToggleSelection,
-                tilePositions = tilePositions,
-                viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
-                isViewerOpen = viewerTransition.isOpen,
-              )
+            if (!isCovered) {
+              coveredScreens.SaveableStateProvider("gallery") {
+                PhoneGalleryScreen(
+                  uiState = galleryState,
+                  syncState = syncState,
+                  activeTab = selectedTab,
+                  thumbnailLoader = thumbnailLoader,
+                  onConnectCamera = onConnectCamera,
+                  onCancelSync = onCancelSync,
+                  onSyncNow = onSyncNow,
+                  onCleanUpCharmera = onCleanUpCharmera,
+                  onItemClick = onItemClick,
+                  selectedEdition = activeEdition,
+                  onSelectEdition = selectEdition,
+                  onOpenBlindBox = openBlindBox,
+                  onToggleSelection = onToggleSelection,
+                  tilePositions = tilePositions,
+                  viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
+                  isViewerOpen = viewerTransition.isOpen,
+                )
+              }
             }
           }
 
@@ -474,22 +488,27 @@ fun CharmeraAppShell(
           clip = pulled > 0f
         },
       ) {
-        CharmeraSettingsSheet(
-          selectedEdition = activeEdition,
-          syncState = syncState,
-          isDeviceConnected = galleryState.isCameraMounted,
-          appVersionName = appVersionName,
-          cleanupState = galleryState.cleanupState,
-          cameraStorageStats = galleryState.cameraStorageStats,
-          onSelectEdition = selectEdition,
-          onConnectCamera = onConnectCamera,
-          isUsbAttached = galleryState.isUsbAttachedOnly,
-          isConnecting = galleryState.isMountingCamera,
-          onCancelSync = onCancelSync,
-          onSyncNow = onSyncNow,
-          onCleanUpCharmera = onCleanUpCharmera,
-          onClose = { showSettings = false },
-        )
+        if (!isCovered) {
+          coveredScreens.SaveableStateProvider("settings") {
+            CharmeraSettingsSheet(
+              selectedEdition = activeEdition,
+              syncState = syncState,
+              isDeviceConnected = galleryState.isCameraMounted,
+              appVersionName = appVersionName,
+              cleanupState = galleryState.cleanupState,
+              cameraStorageStats = galleryState.cameraStorageStats,
+              onSelectEdition = selectEdition,
+              onOpenBlindBox = openBlindBox,
+              onConnectCamera = onConnectCamera,
+              isUsbAttached = galleryState.isUsbAttachedOnly,
+              isConnecting = galleryState.isMountingCamera,
+              onCancelSync = onCancelSync,
+              onSyncNow = onSyncNow,
+              onCleanUpCharmera = onCleanUpCharmera,
+              onClose = { showSettings = false },
+            )
+          }
+        }
       }
 
       (galleryState.cleanupState as? CameraCleanupUiState.ConfirmReady)?.let { ready ->
@@ -526,10 +545,17 @@ fun CharmeraAppShell(
         )
       }
 
-      AnimatedVisibility(visible = showBlindBox, exit = fadeOut(CharmeraMotion.fade())) {
+      AnimatedVisibility(
+        visibleState = blindBoxVisibility,
+        enter = fadeIn(CharmeraMotion.fade()),
+        exit = fadeOut(CharmeraMotion.fade()),
+      ) {
         BlindBoxScreen(
+          isFirstLaunch = isFirstBlindBox,
           onOpened = { edition ->
             selectEdition(edition)
+            // From here on, "Start" goes to the gallery, also when the box was opened from Settings
+            showSettings = false
             onBlindBoxDone()
           },
           onDone = {
