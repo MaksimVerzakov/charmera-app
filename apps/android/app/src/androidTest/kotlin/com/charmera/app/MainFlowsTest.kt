@@ -13,6 +13,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.charmera.app.simulated.SimulatedCamera
 import com.charmera.app.simulated.SimulatedFaults
+import java.io.ByteArrayOutputStream
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -137,14 +138,19 @@ class MainFlowsTest {
 
   private fun find(selector: BySelector): UiObject2 {
     val found = device.wait(Until.findObject(selector), TIMEOUT_MS)
-    assertNotNull("Not on the screen: $selector", found)
+    assertNotNull("Not on the screen: $selector. On the screen: ${textsOnScreen()}", found)
     return found
   }
 
   private fun waitForCount(selector: BySelector, count: Int) {
     val deadline = System.currentTimeMillis() + TIMEOUT_MS
     while (device.findObjects(selector).size != count && System.currentTimeMillis() < deadline) Thread.sleep(250)
-    assertEquals("$selector", count, device.findObjects(selector).size)
+    assertEquals("$selector. On the screen: ${textsOnScreen()}", count, device.findObjects(selector).size)
+  }
+
+  private fun textsOnScreen(): String {
+    val hierarchy = ByteArrayOutputStream().also(device::dumpWindowHierarchy).toString()
+    return Regex("""(?:text|content-desc)="([^"]+)"""").findAll(hierarchy).joinToString(" | ") { it.groupValues[1] }
   }
 
   private companion object {

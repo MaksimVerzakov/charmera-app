@@ -60,6 +60,12 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew :app:e2ePhoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 
+      - name: Print the Failed Tests
+        if: failure()
+        run: |
+          find apps/android/app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec \
+            grep -hE -A 3 '<testcase|<failure' {} + || true
+
       - name: Upload Test Report
         if: failure()
         uses: actions/upload-artifact@v7
