@@ -340,6 +340,8 @@ object CharmeraShapes {
   val Input = RoundedCornerShape(CharmeraRadii.Input)
   val Card = RoundedCornerShape(CharmeraRadii.Card)
   val Panel = RoundedCornerShape(CharmeraRadii.Panel)
+  /** A sheet that sits against the bottom edge of the screen. */
+  val PanelTop = RoundedCornerShape(topStart = CharmeraRadii.Panel, topEnd = CharmeraRadii.Panel)
   val Pill = RoundedCornerShape(CharmeraRadii.Pill)
   val Full = RoundedCornerShape(CharmeraRadii.Full)
 }

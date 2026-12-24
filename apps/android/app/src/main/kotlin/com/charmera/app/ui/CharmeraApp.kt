@@ -2,7 +2,6 @@ package com.charmera.app.ui
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -17,6 +16,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.charmera.app.data.media.PhoneMediaItem
@@ -77,6 +77,7 @@ import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraDeviceIcon
 import com.charmera.app.ui.components.CharmeraPillButton
+import com.charmera.app.ui.components.CharmeraSelectionBar
 import com.charmera.app.ui.components.CharmeraSpecCard
 import com.charmera.app.ui.components.CharmeraStatusBadge
 import com.charmera.app.ui.components.CharmeraTopBar
@@ -96,6 +97,7 @@ import com.charmera.app.ui.sync.SyncViewModel
 import com.charmera.app.ui.theme.BlindBoxEdition
 import com.charmera.app.ui.theme.CharmeraMotion
 import com.charmera.app.ui.theme.CharmeraShapes
+import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.app.ui.viewer.MediaTilePositions
@@ -176,6 +178,7 @@ fun CharmeraApp(
     onToggleSelection = galleryViewModel::toggleSelection,
     onSelectAllForTab = galleryViewModel::selectAllForTab,
     onClearSelection = galleryViewModel::clearSelection,
+    onShareSelected = { shareMedia(context, galleryState.selectedItems) },
     onDeleteSelected = {
       val chosen = galleryState.selectedItems
       if (chosen.isNotEmpty()) {
@@ -183,7 +186,7 @@ fun CharmeraApp(
       }
     },
     onCloseViewer = { viewerItem = null },
-    onShareItem = { item -> shareMediaItem(context, item) },
+    onShareItem = { item -> shareMedia(context, listOf(item)) },
     onRotateItem = { item ->
       galleryViewModel.rotatePhoto(item) {
         Toast.makeText(context, "Couldn't rotate this photo", Toast.LENGTH_SHORT).show()
@@ -264,6 +267,7 @@ fun CharmeraAppShell(
   onToggleSelection: (String) -> Unit = {},
   onSelectAllForTab: (GalleryTab) -> Unit = {},
   onClearSelection: () -> Unit = {},
+  onShareSelected: () -> Unit = {},
   onDeleteSelected: () -> Unit = {},
   onCloseViewer: () -> Unit = {},
   onShareItem: (PhoneMediaItem) -> Unit = {},
@@ -377,10 +381,10 @@ fun CharmeraAppShell(
             modifier = Modifier
               .navigationBarsPadding()
               .padding(
-                bottom = if (showBottomBar) {
-                  CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Lg
-                } else {
-                  CharmeraSpacing.Lg
+                bottom = when {
+                  galleryState.isSelectionMode -> CharmeraSizes.BottomBarClearance
+                  showBottomBar -> CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Lg
+                  else -> CharmeraSpacing.Lg
                 },
               ),
           ) { data ->
@@ -403,7 +407,6 @@ fun CharmeraAppShell(
                 selectedCount = galleryState.selectedIds.size,
                 onClearSelection = onClearSelection,
                 onSelectAll = { onSelectAllForTab(selectedTab) },
-                onDeleteSelected = onDeleteSelected,
               )
             } else {
               CharmeraTopBar(
@@ -472,6 +475,19 @@ fun CharmeraAppShell(
             )
           }
         }
+      }
+
+      // Outside the scaffold's padding, so the sheet reaches down behind the navigation bar
+      AnimatedVisibility(
+        visible = galleryState.isSelectionMode,
+        enter = slideInVertically(CharmeraMotion.spatial(IntOffset.VisibilityThreshold)) { it },
+        exit = slideOutVertically(CharmeraMotion.spatial(IntOffset.VisibilityThreshold)) { it },
+        modifier = Modifier.align(Alignment.BottomCenter),
+      ) {
+        CharmeraSelectionBar(
+          onShare = onShareSelected,
+          onDelete = onDeleteSelected,
+        )
       }
 
       AnimatedVisibility(
@@ -577,7 +593,6 @@ private fun SelectionTopBar(
   selectedCount: Int,
   onClearSelection: () -> Unit,
   onSelectAll: () -> Unit,
-  onDeleteSelected: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   CharmeraTopBar(
@@ -599,33 +614,8 @@ private fun SelectionTopBar(
           tint = colors.headerContent,
         )
       }
-      IconButton(onClick = onDeleteSelected) {
-        Icon(
-          imageVector = Icons.Outlined.DeleteOutline,
-          contentDescription = "Delete selected",
-          tint = colors.headerContent,
-        )
-      }
     },
   )
-}
-
-private fun shareMediaItem(
-  context: Context,
-  item: PhoneMediaItem,
-) {
-  val uri = Uri.parse(item.contentUriString)
-  val mimeType = item.mimeType.ifBlank {
-    if (item.type == MediaType.Video) "video/mp4" else "image/jpeg"
-  }
-  val shareIntent = Intent(Intent.ACTION_SEND).apply {
-    type = mimeType
-    putExtra(Intent.EXTRA_STREAM, uri)
-    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  }
-  runCatching {
-    context.startActivity(Intent.createChooser(shareIntent, "Share ${item.displayName}"))
-  }
 }
 
 private fun resolveAppVersionName(context: Context): String = runCatching {
