@@ -6,9 +6,11 @@ import android.provider.Settings
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -77,8 +79,10 @@ import com.charmera.app.ui.theme.CharmeraSeries
 import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
+import java.security.SecureRandom
 import kotlin.math.exp
 import kotlin.random.Random
+import kotlin.random.asKotlinRandom
 import kotlinx.coroutines.launch
 
 private const val SECRET_ODDS = 48
@@ -92,19 +96,30 @@ private val StageEdition = BlindBoxEdition.BLACK_RAINBOW
 /** Room the 3D scene leaves for the title above it and the buttons below it, in pixels. */
 internal data class BlindBoxInsets(val top: Int, val bottom: Int)
 
-/** What comes out of a box of [series], with the odds of the real boxes. */
-internal fun drawBlindBox(series: CharmeraSeries, random: Random): BlindBoxEdition {
-  val (secret, standard) = series.editions.partition { it.isSecret }
-  return if (random.nextInt(SECRET_ODDS) == 0) secret.first() else standard.random(random)
+/**
+ * Kotlin's default random generator can repeat the same draws after every app start on some Android
+ * versions, because apps start as copies of one process. The system's secure generator never does.
+ */
+private val SystemRandom: Random = SecureRandom().asKotlinRandom()
+
+/**
+ * What comes out of a box of [series]. The secret camera has the odds of the real boxes, and the
+ * others are equally likely. Never the [current] camera, so every box brings a new one.
+ */
+internal fun drawBlindBox(series: CharmeraSeries, current: BlindBoxEdition?, random: Random): BlindBoxEdition {
+  val (secret, standard) = series.editions.filter { it != current }.partition { it.isSecret }
+  return secret.firstOrNull()?.takeIf { random.nextInt(SECRET_ODDS) == 0 } ?: standard.random(random)
 }
 
 /**
- * The blind-box game, shown on the first launch and opened again from the camera picker: pick a 1987 or Millennium blind box, tap it, and a random Charmera of that
- * series bursts out and becomes the app's camera and theme.
+ * The blind-box game, shown on the first launch and opened again from the camera picker: tap a 1987
+ * or Millennium blind box, and a random Charmera of that series bursts out and becomes the app's
+ * camera and theme.
  *
  * @param onOpened called with the camera as soon as a box is tapped, also after "Try again".
  * @param onDone leaves the game, whether a box was opened or not.
  * @param onChooseAnother leaves the game for the camera picker in Settings.
+ * @param currentEdition the app's camera, which won't come out of the next box.
  * @param isFirstLaunch offers to skip the game instead of going to the camera picker.
  * @param scene draws the 3D scene. Tests and recordings bring their own, because they have no GPU.
  */
@@ -114,8 +129,9 @@ internal fun BlindBoxScreen(
   onDone: () -> Unit,
   onChooseAnother: () -> Unit,
   modifier: Modifier = Modifier,
+  currentEdition: BlindBoxEdition? = null,
   isFirstLaunch: Boolean = true,
-  random: Random = Random.Default,
+  random: Random = SystemRandom,
   scene: @Composable (List<BlindBoxEdition>, BlindBoxInsets, () -> BlindBoxFrame) -> Unit = { contents, insets, frame ->
     BlindBoxLiveScene(contents, insets, frame)
   },
@@ -126,8 +142,8 @@ internal fun BlindBoxScreen(
   val isStill = remember(context) { areAnimationsOff(context) }
 
   // Drawn up front, so both cameras are ready before a box is tapped
-  fun fillBoxes() = CharmeraSeries.entries.map { drawBlindBox(it, random) }
-  var contents by rememberSaveable(stateSaver = EditionListSaver) { mutableStateOf(fillBoxes()) }
+  fun fillBoxes(current: BlindBoxEdition?) = CharmeraSeries.entries.map { drawBlindBox(it, current, random) }
+  var contents by rememberSaveable(stateSaver = EditionListSaver) { mutableStateOf(fillBoxes(currentEdition)) }
   var pickedIndex by rememberSaveable { mutableIntStateOf(NOT_PICKED) }
   var isOpened by rememberSaveable { mutableStateOf(false) }
   var hasCamera by rememberSaveable { mutableStateOf(!isFirstLaunch) }
@@ -150,47 +166,40 @@ internal fun BlindBoxScreen(
     while (true) withInfiniteAnimationFrameNanos { idleSeconds = (it - start) / 1e9f }
   }
   LaunchedEffect(isOpened, timeline) {
-    if (isOpened && openSeconds < timeline.end) playOpening(timeline, haptics, edition.isSecret) { openSeconds = it }
+    if (!isOpened || openSeconds >= timeline.end) return@LaunchedEffect
+    // The tapped box moves to the middle and starts shaking there
+    pick.animateTo(1f, CharmeraMotion.spatial())
+    playOpening(timeline, haptics, edition.isSecret) { openSeconds = it }
   }
 
-  fun pickBox(index: Int) {
+  fun openBox(index: Int) {
+    if (isOpened || dim.isRunning) return
     pickedIndex = index
-    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-    scope.launch { if (isStill) pick.snapTo(1f) else pick.animateTo(1f, CharmeraMotion.spatial()) }
-  }
-
-  fun openBox() {
-    if (isOpened) return
-    if (isStill) openSeconds = timeline.end
+    if (isStill) {
+      scope.launch { pick.snapTo(1f) }
+      openSeconds = BlindBoxTimeline(contents[index].isSecret).end
+    }
     isOpened = true
-    hasCamera = true
-    onOpened(edition)
+    onOpened(contents[index])
   }
 
   fun tryAgain() {
     if (dim.isRunning) return
     scope.launch {
       if (!isStill) dim.animateTo(1f, CharmeraMotion.fade())
-      contents = fillBoxes()
+      contents = fillBoxes(edition)
       pickedIndex = NOT_PICKED
       isOpened = false
+      hasCamera = true
       openSeconds = -1f
       pick.snapTo(0f)
       if (!isStill) dim.animateTo(0f, CharmeraMotion.fade())
     }
   }
 
-  BackHandler(enabled = pickedIndex != NOT_PICKED || hasCamera) {
-    when {
-      pickedIndex == NOT_PICKED -> onDone()
-      hasBurst -> onDone()
-      // Mid-opening there is nothing to go back to
-      isOpened -> Unit
-      else -> scope.launch {
-        if (isStill) pick.snapTo(0f) else pick.animateTo(0f, CharmeraMotion.spatial())
-        pickedIndex = NOT_PICKED
-      }
-    }
+  BackHandler(enabled = isOpened || hasCamera) {
+    // Mid-opening there is nothing to go back to
+    if (!isOpened || hasBurst) onDone()
   }
 
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -235,19 +244,16 @@ internal fun BlindBoxScreen(
 
     BlindBoxConfetti(timeline = timeline, openSeconds = { openSeconds }, edition = edition, insets = insets)
 
-    if (!isOpened) {
-      CharmeraTheme(edition = StageEdition) {
-        if (pickedIndex == NOT_PICKED) {
-          PickABox(
-            onPick = ::pickBox,
-            leaveText = if (hasCamera) "Choose myself" else "Skip",
-            onLeave = if (hasCamera) onChooseAnother else onDone,
-          )
-        } else {
-          ClosedBox(series = CharmeraSeries.entries[pickedIndex], onOpen = ::openBox)
-        }
+    CharmeraTheme(edition = StageEdition) {
+      AnimatedVisibility(visible = !isOpened, enter = EnterTransition.None, exit = fadeOut(CharmeraMotion.fade())) {
+        PickABox(
+          onPick = ::openBox,
+          leaveText = if (hasCamera) "Choose myself" else "Skip",
+          onLeave = if (hasCamera) onChooseAnother else onDone,
+        )
       }
-    } else {
+    }
+    if (isOpened) {
       CharmeraTheme(edition = edition) {
         AnimatedVisibility(
           visible = isNamed,
@@ -318,7 +324,7 @@ private fun PickABox(onPick: (Int) -> Unit, leaveText: String, onLeave: () -> Un
             .weight(1f)
             .fillMaxHeight()
             .semantics { contentDescription = "${series.displayName} blind box" }
-            .quietClickable(label = "Pick") { onPick(index) },
+            .quietClickable(label = "Open") { onPick(index) },
         )
       }
     }
@@ -331,25 +337,6 @@ private fun PickABox(onPick: (Int) -> Unit, leaveText: String, onLeave: () -> Un
     ) {
       Text(text = leaveText, style = CharmeraTheme.type.label, color = colors.inkSecondary)
     }
-  }
-}
-
-@Composable
-private fun ClosedBox(series: CharmeraSeries, onOpen: () -> Unit) {
-  Box(
-    modifier = Modifier
-      .fillMaxSize()
-      .semantics { contentDescription = "${series.displayName} blind box" }
-      .quietClickable(label = "Open", onClick = onOpen)
-      .windowInsetsPadding(WindowInsets.safeDrawing),
-    contentAlignment = Alignment.BottomCenter,
-  ) {
-    Text(
-      text = "Tap to open",
-      style = CharmeraTheme.type.headline,
-      color = CharmeraTheme.colors.inkPrimary,
-      modifier = Modifier.padding(bottom = CharmeraSpacing.Xxl * 2),
-    )
   }
 }
 

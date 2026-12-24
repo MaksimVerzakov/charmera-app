@@ -552,6 +552,7 @@ fun CharmeraAppShell(
       ) {
         BlindBoxScreen(
           isFirstLaunch = isFirstBlindBox,
+          currentEdition = activeEdition.takeUnless { isFirstBlindBox },
           onOpened = { edition ->
             selectEdition(edition)
             // From here on, "Start" goes to the gallery, also when the box was opened from Settings
