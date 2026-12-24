@@ -112,6 +112,7 @@ The second blind-box series, picked with `CharmeraSeriesSwitch`. Metallic shells
   - `radius.panel` = `24dp` (hero banners, `#F4F4F4` EXIF spec sheets, bottom sheets, empty states)
   - `radius.pill` = `60dp` (primary/secondary buttons, filter chips, status pills)
   - `radius.full` = `999dp` (circular play/close/hotspot buttons, status dots)
+- **Gallery Grid:** 3 columns, or 6 from `600dp` wide (phones in landscape). Both mix plain tiles with `2x2`, `3x2` and `2x3` ones, using the patterns in `BentoGridPlanner`, and a wide gallery of two or more items never ends in a gap. Turning the phone keeps the same photos on screen.
 - **Touch Targets:** Minimum `48dp × 48dp` for all interactive controls.
 
 ---

@@ -1,16 +1,5 @@
 package com.charmera.core.gallery
 
-enum class BentoBlockVariant {
-  Uniform3x3,
-  Hero2x3Left,
-  Hero2x3Right,
-  Hero3x2Top,
-  Hero3x2Bottom,
-  Hero2x2TopLeft,
-  Hero2x2BottomRight,
-  TrailingRow,
-}
-
 data class BentoCell(
   val itemIndex: Int,
   val col: Int,
@@ -20,184 +9,116 @@ data class BentoCell(
 )
 
 data class BentoBlock(
-  val variant: BentoBlockVariant,
+  /** The block drawn in letters, one letter per tile, with rows separated by `/`. */
+  val pattern: String,
+  val columns: Int,
   val rowCount: Int,
   val cells: List<BentoCell>,
 )
 
 /**
- * Deterministic Google Photos-style 3-column bento layout planner supporting all 7 3x3 block
- * variations plus clean trailing rows for remaining 1-3 items.
+ * Deterministic Google Photos-style bento layout planner. Every block mixes plain tiles with larger
+ * ones (`2x2`, `3x2`, `2x3`) and fills its rows without holes.
+ *
+ * Patterns read like the screen: each letter is one tile, `A` is the newest item, and a letter that
+ * repeats across columns or rows is a larger tile.
  */
 object BentoGridPlanner {
-  private val fullCycle = listOf(
-    BentoBlockVariant.Hero2x2TopLeft,
-    BentoBlockVariant.Hero3x2Top,
-    BentoBlockVariant.Uniform3x3,
-    BentoBlockVariant.Hero2x3Left,
-    BentoBlockVariant.Hero2x2BottomRight,
-    BentoBlockVariant.Hero3x2Bottom,
-    BentoBlockVariant.Hero2x3Right,
+  const val NARROW_COLUMNS = 3
+  const val WIDE_COLUMNS = 6
+
+  private val narrowCycle = templates(
+    "AAB/AAC/DEF",
+    "AAA/AAA/BCD",
+    "ABC/DEF/GHI",
+    "AAB/AAC/AAD",
+    "ABC/DFF/EFF",
+    "ABC/DDD/DDD",
+    "ADD/BDD/CDD",
+  )
+  private val narrowSixItems = templates("AAB/AAC/DEF", "ABC/DFF/EFF")
+  private val narrowFourItems = templates("AAA/AAA/BCD", "AAB/AAC/AAD", "ABC/DDD/DDD", "ADD/BDD/CDD")
+  private val narrowRows = templates("A..", "AB.", "ABC")
+
+  private val wideCycle = templates(
+    "AAABCD/AAAEFG",
+    "AABCDD/AAEFDD/GHIJDD",
+    "ABCCDE/FGCCHI",
+    "AABCCC/AADCCC/AAEFGH",
+    "ABCDEF",
+    "ABCDEE/FGHIEE",
+    "AAABCC/AAADCC/EFGHCC",
+    "AABCDD/AAEFDD/AAGHIJ",
+    "ABCDDD/EFGDDD",
   )
 
-  private val sixItemVariants = listOf(
-    BentoBlockVariant.Hero2x2TopLeft,
-    BentoBlockVariant.Hero2x2BottomRight,
-  )
-
-  private val fourItemVariants = listOf(
-    BentoBlockVariant.Hero3x2Top,
-    BentoBlockVariant.Hero2x3Left,
-    BentoBlockVariant.Hero3x2Bottom,
-    BentoBlockVariant.Hero2x3Right,
-  )
+  /** The last block, by how many items are left, so that a wide gallery never ends in a gap. */
+  private val wideEndings = templates(
+    "AAA.../AAA...",
+    "AAABBB/AAABBB",
+    "AABBCC/AABBCC",
+    "AAABBC/AAABBD",
+    "AABBCC/AABBCC/AADECC",
+    "AABBCD/AABBEF",
+    "AAABCD/AAAEFG",
+    "AABCCC/AADCCC/AAEFGH",
+    "ABCCDE/FGCCHI",
+    "AABCDD/AAEFDD/GHIJDD",
+  ).associateBy { it.cells.size }
 
   fun partition(
     itemCount: Int,
     seed: Int = 0,
+    columns: Int = NARROW_COLUMNS,
   ): List<BentoBlock> {
-    if (itemCount <= 0) return emptyList()
+    require(columns == NARROW_COLUMNS || columns == WIDE_COLUMNS) { "No bento patterns for $columns columns" }
     val blocks = mutableListOf<BentoBlock>()
     var cursor = 0
-    var blockIndex = 0
     val safeSeed = seed and 0x7FFFFFFF
 
     while (cursor < itemCount) {
       val remaining = itemCount - cursor
-      val variant = when {
-        remaining >= 9 -> fullCycle[(safeSeed + blockIndex) % fullCycle.size]
-        remaining >= 6 -> sixItemVariants[(safeSeed + blockIndex) % sixItemVariants.size]
-        remaining >= 4 -> fourItemVariants[(safeSeed + blockIndex) % fourItemVariants.size]
-        else -> BentoBlockVariant.TrailingRow
-      }
-
-      val block = buildBlock(variant, cursor, remaining)
-      blocks += block
-      cursor += block.cells.size
-      blockIndex++
+      val turn = safeSeed + blocks.size
+      val template = if (columns == WIDE_COLUMNS) wideTemplate(remaining, turn) else narrowTemplate(remaining, turn)
+      blocks += template.copy(cells = template.cells.map { it.copy(itemIndex = cursor + it.itemIndex) })
+      cursor += template.cells.size
     }
 
     return blocks
   }
 
-  private fun buildBlock(
-    variant: BentoBlockVariant,
-    startIndex: Int,
-    remaining: Int,
-  ): BentoBlock = when (variant) {
-    BentoBlockVariant.Uniform3x3 -> {
-      val cells = List(9) { i ->
+  private fun narrowTemplate(remaining: Int, turn: Int): BentoBlock = when {
+    remaining >= 9 -> narrowCycle.atTurn(turn)
+    remaining >= 6 -> narrowSixItems.atTurn(turn)
+    remaining >= 4 -> narrowFourItems.atTurn(turn)
+    else -> narrowRows[remaining - 1]
+  }
+
+  private fun wideTemplate(remaining: Int, turn: Int): BentoBlock =
+    wideEndings[remaining]
+      // A single item left over is the only count that can't fill a block
+      ?: wideCycle.indices.map { wideCycle.atTurn(turn + it) }.first { remaining - it.cells.size > 1 }
+
+  private fun List<BentoBlock>.atTurn(turn: Int) = this[turn % size]
+
+  private fun templates(vararg patterns: String): List<BentoBlock> = patterns.map { pattern ->
+    val rows = pattern.split('/')
+    val letters = rows.joinToString("").filter { it != '.' }.toSet().sorted()
+    BentoBlock(
+      pattern = pattern,
+      columns = rows.first().length,
+      rowCount = rows.size,
+      cells = letters.mapIndexed { index, letter ->
+        val rowsWithLetter = rows.indices.filter { letter in rows[it] }
+        val line = rows[rowsWithLetter.first()]
         BentoCell(
-          itemIndex = startIndex + i,
-          col = i % 3,
-          row = i / 3,
-          colSpan = 1,
-          rowSpan = 1,
+          itemIndex = index,
+          col = line.indexOf(letter),
+          row = rowsWithLetter.first(),
+          colSpan = line.count { it == letter },
+          rowSpan = rowsWithLetter.size,
         )
-      }
-      BentoBlock(variant = variant, rowCount = 3, cells = cells)
-    }
-
-    BentoBlockVariant.Hero2x3Left -> {
-      // One 2x3 vertical hero on left + three 1x1 squares stacked on right
-      BentoBlock(
-        variant = variant,
-        rowCount = 3,
-        cells = listOf(
-          BentoCell(startIndex, col = 0, row = 0, colSpan = 2, rowSpan = 3),
-          BentoCell(startIndex + 1, col = 2, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 2, col = 2, row = 1, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 3, col = 2, row = 2, colSpan = 1, rowSpan = 1),
-        ),
-      )
-    }
-
-    BentoBlockVariant.Hero2x3Right -> {
-      // Three 1x1 squares stacked on left + one 2x3 vertical hero on right
-      BentoBlock(
-        variant = variant,
-        rowCount = 3,
-        cells = listOf(
-          BentoCell(startIndex, col = 0, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 1, col = 0, row = 1, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 2, col = 0, row = 2, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 3, col = 1, row = 0, colSpan = 2, rowSpan = 3),
-        ),
-      )
-    }
-
-    BentoBlockVariant.Hero3x2Top -> {
-      // One 3x2 wide hero on top + three 1x1 squares along bottom
-      BentoBlock(
-        variant = variant,
-        rowCount = 3,
-        cells = listOf(
-          BentoCell(startIndex, col = 0, row = 0, colSpan = 3, rowSpan = 2),
-          BentoCell(startIndex + 1, col = 0, row = 2, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 2, col = 1, row = 2, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 3, col = 2, row = 2, colSpan = 1, rowSpan = 1),
-        ),
-      )
-    }
-
-    BentoBlockVariant.Hero3x2Bottom -> {
-      // Three 1x1 squares along top + one 3x2 wide hero on bottom
-      BentoBlock(
-        variant = variant,
-        rowCount = 3,
-        cells = listOf(
-          BentoCell(startIndex, col = 0, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 1, col = 1, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 2, col = 2, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 3, col = 0, row = 1, colSpan = 3, rowSpan = 2),
-        ),
-      )
-    }
-
-    BentoBlockVariant.Hero2x2TopLeft -> {
-      // One 2x2 square at top-left + 5 regular squares on right and bottom
-      BentoBlock(
-        variant = variant,
-        rowCount = 3,
-        cells = listOf(
-          BentoCell(startIndex, col = 0, row = 0, colSpan = 2, rowSpan = 2),
-          BentoCell(startIndex + 1, col = 2, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 2, col = 2, row = 1, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 3, col = 0, row = 2, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 4, col = 1, row = 2, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 5, col = 2, row = 2, colSpan = 1, rowSpan = 1),
-        ),
-      )
-    }
-
-    BentoBlockVariant.Hero2x2BottomRight -> {
-      // 5 regular squares on top and left + one 2x2 square at bottom-right
-      BentoBlock(
-        variant = variant,
-        rowCount = 3,
-        cells = listOf(
-          BentoCell(startIndex, col = 0, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 1, col = 1, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 2, col = 2, row = 0, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 3, col = 0, row = 1, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 4, col = 0, row = 2, colSpan = 1, rowSpan = 1),
-          BentoCell(startIndex + 5, col = 1, row = 1, colSpan = 2, rowSpan = 2),
-        ),
-      )
-    }
-
-    BentoBlockVariant.TrailingRow -> {
-      val count = remaining.coerceIn(1, 3)
-      val cells = List(count) { i ->
-        BentoCell(
-          itemIndex = startIndex + i,
-          col = i,
-          row = 0,
-          colSpan = 1,
-          rowSpan = 1,
-        )
-      }
-      BentoBlock(variant = variant, rowCount = 1, cells = cells)
-    }
+      },
+    )
   }
 }

@@ -358,6 +358,8 @@ object CharmeraElevation {
 
 object CharmeraSizes {
   val GridGap = 2.dp
+  /** From this width on, the gallery shows six columns instead of three. */
+  val WideGridMinWidth = 600.dp
   val IconMd = 20.dp
   val IconLg = 24.dp
   val DeviceBadge = 40.dp

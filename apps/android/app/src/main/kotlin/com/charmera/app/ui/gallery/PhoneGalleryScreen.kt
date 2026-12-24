@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,11 +47,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -60,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -100,8 +106,8 @@ private const val DATE_LINGER_MS = 1_000L
 
 /**
  * Main gallery screen always displaying photos or videos from the phone's Charmera folders
- * as a continuous edge-to-edge Google Photos-style 3x3 bento stream with a floating date pill
- * and deterministic smart focal-point cropping.
+ * as a continuous edge-to-edge Google Photos-style bento stream, three columns wide or six on a wide
+ * screen, with a floating date pill and deterministic smart focal-point cropping.
  */
 @Composable
 fun PhoneGalleryScreen(
@@ -126,12 +132,21 @@ fun PhoneGalleryScreen(
   val colors = CharmeraTheme.colors
   // Kept here so each mode comes back where it was left
   val listStates = GalleryTab.entries.associateWith { rememberLazyListState() }
+  val anchors = GalleryTab.entries.associateWith {
+    rememberSaveable(saver = GalleryAnchor.Saver) { GalleryAnchor() }
+  }
 
-  Column(
+  BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
       .background(colors.surfaceCanvas),
   ) {
+    val columns = if (maxWidth >= CharmeraSizes.WideGridMinWidth) {
+      BentoGridPlanner.WIDE_COLUMNS
+    } else {
+      BentoGridPlanner.NARROW_COLUMNS
+    }
+    val gridWidthPx = constraints.maxWidth
     // Both modes slide with the switch below, so nothing fades through anything else
     AnimatedContent(
       targetState = activeTab,
@@ -143,9 +158,7 @@ fun PhoneGalleryScreen(
           )
       },
       label = "galleryModeContent",
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth(),
+      modifier = Modifier.fillMaxSize(),
     ) { tab ->
       GalleryModeContent(
         uiState = uiState,
@@ -153,6 +166,9 @@ fun PhoneGalleryScreen(
         tab = tab,
         isCurrentTab = tab == activeTab,
         listState = listStates.getValue(tab),
+        anchor = anchors.getValue(tab),
+        columns = columns,
+        gridWidthPx = gridWidthPx,
         thumbnailLoader = thumbnailLoader,
         onConnectCamera = onConnectCamera,
         onCancelSync = onCancelSync,
@@ -171,6 +187,19 @@ fun PhoneGalleryScreen(
   }
 }
 
+/**
+ * The item at the top of the grid and the column count it was seen in. Turning the phone rearranges
+ * every block, so the scroll position alone would land on other photos.
+ */
+private class GalleryAnchor(var itemIndex: Int = 0, var columns: Int = 0) {
+  companion object {
+    val Saver = listSaver<GalleryAnchor, Int>(
+      save = { listOf(it.itemIndex, it.columns) },
+      restore = { (itemIndex, columns) -> GalleryAnchor(itemIndex, columns) },
+    )
+  }
+}
+
 @Composable
 private fun GalleryModeContent(
   uiState: PhoneGalleryUiState,
@@ -178,6 +207,9 @@ private fun GalleryModeContent(
   tab: GalleryTab,
   isCurrentTab: Boolean,
   listState: LazyListState,
+  anchor: GalleryAnchor,
+  columns: Int,
+  gridWidthPx: Int,
   thumbnailLoader: ThumbnailLoader?,
   onConnectCamera: () -> Unit,
   onCancelSync: () -> Unit,
@@ -271,19 +303,43 @@ private fun GalleryModeContent(
 
     else -> {
       val tileGap = CharmeraSizes.GridGap
-      val blocks = remember(tabItems.size, tab) {
-        BentoGridPlanner.partition(tabItems.size, seed = tab.ordinal)
+      val blocks = remember(tabItems.size, tab, columns) {
+        BentoGridPlanner.partition(tabItems.size, seed = tab.ordinal, columns = columns)
       }
+      val rowPx = with(LocalDensity.current) {
+        val gapPx = tileGap.roundToPx()
+        bentoCellSize(gridWidthPx, gapPx, columns) + gapPx
+      }
+      val topItemIndex by remember(blocks, rowPx) {
+        derivedStateOf {
+          val row = (listState.firstVisibleItemScrollOffset + rowPx / 2) / rowPx
+          val cells = blocks.getOrNull(listState.firstVisibleItemIndex)?.cells.orEmpty()
+          (cells.firstOrNull { row < it.row + it.rowSpan } ?: cells.lastOrNull())?.itemIndex ?: 0
+        }
+      }
+
+      // Runs before the new columns are laid out, so the old photos stay on screen
+      SideEffect {
+        if (anchor.columns != columns) {
+          val block = blocks.indexOfFirst { block -> block.cells.any { it.itemIndex == anchor.itemIndex } }
+          if (anchor.columns != 0 && block >= 0) {
+            val row = blocks[block].cells.first { it.itemIndex == anchor.itemIndex }.row
+            listState.requestScrollToItem(block, row * rowPx)
+          }
+          anchor.columns = columns
+        }
+      }
+      LaunchedEffect(blocks, rowPx) {
+        snapshotFlow { topItemIndex }.collect { anchor.itemIndex = it }
+      }
+
       val hasMoreThanOneScreen by remember(listState) {
         derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
       }
 
       val activeDateLabel by remember(tabItems, blocks) {
         derivedStateOf {
-          val visibleBlockIdx = listState.firstVisibleItemIndex
-            .coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
-          val firstItemIdx = blocks.getOrNull(visibleBlockIdx)?.cells?.firstOrNull()?.itemIndex ?: 0
-          val epochMs = tabItems.getOrNull(firstItemIdx)?.capturedEpochMs ?: return@derivedStateOf null
+          val epochMs = tabItems.getOrNull(topItemIndex)?.capturedEpochMs ?: return@derivedStateOf null
           RelativeDateFormatter.formatEpochMs(epochMs)
         }
       }
@@ -301,16 +357,18 @@ private fun GalleryModeContent(
 
       // Swiping in the viewer can reach an item whose tile is off screen. Bring the tile into view
       // while the viewer covers the gallery, so the picture has a place to return to.
-      LaunchedEffect(viewedItemId, isViewerOpen) {
+      LaunchedEffect(viewedItemId, isViewerOpen, columns) {
         if (viewedItemId == null || !isViewerOpen || !isCurrentTab) return@LaunchedEffect
-        val blockIdx = blocks.indexOfFirst { block ->
-          block.cells.any { tabItems[it.itemIndex].id == viewedItemId }
-        }
+        val itemIndex = tabItems.indexOfFirst { it.id == viewedItemId }
+        val blockIdx = blocks.indexOfFirst { block -> block.cells.any { it.itemIndex == itemIndex } }
+        if (blockIdx < 0) return@LaunchedEffect
+        val cell = blocks[blockIdx].cells.first { it.itemIndex == itemIndex }
         val layout = listState.layoutInfo
-        val visible = layout.visibleItemsInfo.firstOrNull { it.index == blockIdx }
-        val isFullyVisible = visible != null && visible.offset >= 0 &&
-          visible.offset + visible.size <= layout.viewportEndOffset - layout.afterContentPadding
-        if (blockIdx >= 0 && !isFullyVisible) listState.scrollToItem(blockIdx)
+        val blockTop = layout.visibleItemsInfo.firstOrNull { it.index == blockIdx }?.offset
+        // By tile, not by block: in landscape a block can be taller than the screen
+        val isFullyVisible = blockTop != null && blockTop + cell.row * rowPx >= 0 &&
+          blockTop + (cell.row + cell.rowSpan) * rowPx <= layout.viewportEndOffset - layout.afterContentPadding
+        if (!isFullyVisible) listState.scrollToItem(blockIdx, cell.row * rowPx)
       }
 
       Box(
@@ -327,7 +385,7 @@ private fun GalleryModeContent(
         ) {
           itemsIndexed(
             items = blocks,
-            key = { blockIdx, block -> "bento_${tab.name}_${blockIdx}_${block.variant.name}" },
+            key = { blockIdx, block -> "bento_${tab.name}_${blockIdx}_${block.pattern}" },
           ) { _, block ->
             BentoBlockGrid(
               block = block,
@@ -413,7 +471,7 @@ private fun FloatingDatePill(
 }
 
 /**
- * Pixel-exact 3-column bento block layout measuring each `BentoCell` (`1x1`, `2x2`, `2x3`, `3x2`)
+ * Pixel-exact bento block layout measuring each `BentoCell` (`1x1`, `2x2`, `2x3`, `3x2`)
  * across the full viewport width with a crisp 2dp micro-gap.
  */
 @Composable
@@ -433,13 +491,13 @@ private fun BentoBlockGrid(
   ) { measurables, constraints ->
     val gapPx = gap.roundToPx()
     val totalWidth = constraints.maxWidth
-    val cellSize = ((totalWidth - gapPx * 2) / 3).coerceAtLeast(1)
-    // Distribute any 1-2px remainder cleanly to the last column so right edge stays flush
-    val extraRightPx = (totalWidth - (cellSize * 3 + gapPx * 2)).coerceAtLeast(0)
+    val cellSize = bentoCellSize(totalWidth, gapPx, block.columns)
+    // Give any remainder of a few pixels to the last column so right edge stays flush
+    val extraRightPx = (totalWidth - (cellSize * block.columns + gapPx * (block.columns - 1))).coerceAtLeast(0)
 
     val placeables = measurables.mapIndexed { idx, measurable ->
       val cell = block.cells[idx]
-      val touchesRightEdge = (cell.col + cell.colSpan) == 3
+      val touchesRightEdge = (cell.col + cell.colSpan) == block.columns
       val w = cellSize * cell.colSpan + gapPx * (cell.colSpan - 1) + if (touchesRightEdge) extraRightPx else 0
       val h = cellSize * cell.rowSpan + gapPx * (cell.rowSpan - 1)
       measurable.measure(Constraints.fixed(w.coerceAtLeast(1), h.coerceAtLeast(1)))
@@ -456,6 +514,9 @@ private fun BentoBlockGrid(
     }
   }
 }
+
+private fun bentoCellSize(totalWidth: Int, gapPx: Int, columns: Int): Int =
+  ((totalWidth - gapPx * (columns - 1)) / columns).coerceAtLeast(1)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -481,14 +542,14 @@ private fun PhoneMediaTile(
 
   LaunchedEffect(item.contentUriString, revision, item.type, isHero) {
     if (thumbnailLoader != null && item.contentUriString.isNotBlank()) {
-      if (thumbnail == null) {
-        val targetPx = if (isHero) 720 else 360
-        thumbnail = if (item.type == MediaType.Photo) {
-          thumbnailLoader.loadThumbnail(item.contentUriString, targetPx = targetPx)
-        } else {
-          thumbnailLoader.loadVideoThumbnail(item.contentUriString, targetPx = targetPx, isAvi = item.isAvi)
-        }
+      // A tile that grew when the phone turned keeps its small picture until the sharper one is ready
+      val targetPx = if (isHero) 720 else 360
+      val loaded = if (item.type == MediaType.Photo) {
+        thumbnailLoader.loadThumbnail(item.contentUriString, targetPx = targetPx)
+      } else {
+        thumbnailLoader.loadVideoThumbnail(item.contentUriString, targetPx = targetPx, isAvi = item.isAvi)
       }
+      if (loaded != null) thumbnail = loaded
       thumbnailLoader.getCachedFocalPoint(item.contentUriString)?.let { cached ->
         focalPoint = cached
       }
