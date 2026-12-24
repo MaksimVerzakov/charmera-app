@@ -5,10 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -94,7 +96,40 @@ class PullToSyncTest {
     pull()
     assertEquals(0, syncs)
     assertEquals(1, connects)
+    compose.onNodeWithText("Charmera not connected").assertIsDisplayed()
+    progress().assertDoesNotExist()
+
+    swipeUp()
+    compose.onNodeWithText("Charmera not connected").assertDoesNotExist()
   }
+
+  @Test
+  fun connectButtonReportsAMissingCameraInTheSamePlace() {
+    show(connected.copy(isCameraMounted = false))
+    compose.onNodeWithContentDescription("Videos").performClick()
+    settle()
+    compose.onNodeWithText("Connect").performClick()
+    settle()
+    compose.onNodeWithText("Charmera not connected").assertIsDisplayed()
+  }
+
+  @Test
+  fun photosStayInPlaceWhenTheResultReplacesTheIndicator() {
+    sync = SyncUiState(isRunning = true)
+    show(connected)
+    val top = firstPhotoTop()
+
+    sync = SyncUiState(summary = "8 photos added", showResult = true)
+    repeat(120) {
+      compose.mainClock.advanceTimeByFrame()
+      assertEquals("frame $it", top, firstPhotoTop(), 0.5f)
+    }
+    compose.onNodeWithText("Sync complete").assertIsDisplayed()
+  }
+
+  private fun firstPhotoTop() =
+    compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Photo", substring = true))
+      .fetchSemanticsNodes().minOf { it.boundsInRoot.top }
 
   @Test
   fun pullingDownWaitsWhileFilesAreBeingDeleted() {

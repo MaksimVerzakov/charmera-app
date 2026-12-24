@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -295,8 +294,7 @@ fun CharmeraAppShell(
   val snackbarHostState = remember { SnackbarHostState() }
   val topAppBarState = rememberTopAppBarState()
   val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topAppBarState)
-  val noticeMessage = galleryState.errorMessage ?: galleryState.statusBannerMessage
-  val isErrorNotice = galleryState.errorMessage != null
+  val noticeMessage = galleryState.errorMessage
 
   LaunchedEffect(selectedTab, galleryState.isSelectionMode) {
     animate(topAppBarState.heightOffset, 0f, animationSpec = CharmeraMotion.spatial(1f)) { offset, _ ->
@@ -388,9 +386,9 @@ fun CharmeraAppShell(
           ) { data ->
             Snackbar(
               snackbarData = data,
-              containerColor = if (isErrorNotice) colors.statusError else MaterialTheme.colorScheme.inverseSurface,
-              contentColor = if (isErrorNotice) colors.inkInverse else MaterialTheme.colorScheme.inverseOnSurface,
-              actionColor = if (isErrorNotice) colors.inkInverse else colors.accent,
+              containerColor = colors.statusError,
+              contentColor = colors.inkInverse,
+              actionColor = colors.inkInverse,
             )
           }
         },
@@ -434,7 +432,7 @@ fun CharmeraAppShell(
             onSyncNow = onSyncNow,
             onConnectCamera = onConnectCamera,
             onDismissSyncResult = onDismissSyncResult,
-          ) {
+          ) { connectCamera ->
             if (!isCovered) {
               coveredScreens.SaveableStateProvider("gallery") {
                 PhoneGalleryScreen(
@@ -442,7 +440,7 @@ fun CharmeraAppShell(
                   syncState = syncState,
                   activeTab = selectedTab,
                   thumbnailLoader = thumbnailLoader,
-                  onConnectCamera = onConnectCamera,
+                  onConnectCamera = connectCamera,
                   onCancelSync = onCancelSync,
                   onSyncNow = onSyncNow,
                   onCleanUpCharmera = onCleanUpCharmera,

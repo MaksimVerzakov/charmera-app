@@ -146,7 +146,7 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 | `BlindBoxScreen` | Game on a dark stage, shown on first launch and from `Blind box` in `CharmeraEditionCard`: tap a `1987` or `Millennium` blind box in 3D, and a random Charmera of that series bursts out, never the current one (secret design 1 in 48) and sets the theme. `Start` goes to the gallery, `Try again` brings two new boxes, `Choose another` opens Settings. The way out before opening is `Skip` on first launch and `Choose myself` later |
 | `CharmeraStorageCard` | Space used on the camera with a flat bar and a subtle right-aligned `Clean up Charmera` text button. Only while connected, shared by Settings and the empty gallery |
 | `CharmeraSyncCard` | One-row `Sync Charmera` state, shared by Settings and the empty gallery: Material 3 wavy ring with `3 items left` and a cancel icon while syncing, green check with `Sync complete`, or a `Sync now` / `Connect` button on the right |
-| `CharmeraSyncResult` | `Sync complete` or `Sync incomplete` headline with one card, above the gallery after a sync, never together with the loading indicator. Swiping up hides it; Settings keeps showing a problem |
+| `CharmeraSyncStatus` | `Sync complete`, `Sync incomplete` or `Charmera not connected` headline with one card, above the gallery. The Material 3 loading indicator uses an area of the same size, so the photos stay put when one replaces the other, and only one shows at a time. Swiping up hides it; Settings keeps showing a problem |
 | `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
 | `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |
 | `CharmeraStatusBadge` | Compact pill chip (`Synced`, `AVI`, `Date Fixed`, `Clock Warning`) using semantic status tokens |
@@ -179,7 +179,7 @@ Every visible string, subtitle, badge, and banner competes with the user's photo
 | **Post-delete feedback** | Remove the item immediately from the grid/viewer (no banner) | Showing a persistent dismissible banner `"Deleted from phone · Queued to delete..."` |
 | **Settings card** | `"Remove synced files from Charmera."` | `"Delete photos and videos from your Charmera that are already synced to this phone."` |
 | **Viewer header** | Centered two-row date & time (`Tue, 22 Dec 2026` / `12:35`) | Adding raw camera filenames (`PICT0003.jpg`), item counters, or format tags |
-| **Sync progress** | Main screen: only the Material 3 loading indicator (no container, above the photos), then the result. Swiping up hides either. Settings: `"3 items left"` | `"Fingerprinting 3/8"`, `"Transcoding 3/8 · PICT0003.avi (40%)"` |
+| **Sync progress** | Main screen: only the Material 3 loading indicator (no container, above the photos), then the result in an area of the same size. Never a message at the bottom. Settings: `"3 items left"` | `"Fingerprinting 3/8"`, `"Transcoding 3/8 · PICT0003.avi (40%)"` |
 
 ---
 

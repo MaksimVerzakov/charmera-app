@@ -1,12 +1,6 @@
 package com.charmera.app.ui.sync
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -28,20 +22,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
-import com.charmera.app.ui.components.CharmeraSyncResult
+import androidx.compose.ui.unit.Constraints
+import com.charmera.app.ui.components.CharmeraSyncStatus
+import com.charmera.app.ui.components.SyncStatusKind
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.app.ui.gallery.isBusy
 import com.charmera.app.ui.theme.CharmeraMotion
-import com.charmera.app.ui.theme.CharmeraSizes
-import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -53,13 +49,24 @@ private const val START_TIMEOUT_MS = 1_500L
 /** Connecting hands over to syncing with a short gap, which shouldn't make the indicator blink. */
 private const val HANDOVER_MS = 400L
 
-/** Room that opens above the gallery for the indicator, so it never lies on top of photos. */
-private val IndicatorHeight = CharmeraSizes.TouchTargetMin + CharmeraSpacing.Xl
+/** What the status area above the gallery shows. */
+private sealed interface StatusContent {
+  data object Loader : StatusContent
+
+  data class Message(
+    val kind: SyncStatusKind,
+    val text: String,
+    val canRetry: Boolean = false,
+  ) : StatusContent
+}
 
 /**
  * Main screen sync: pull down to start, a Material 3 loading indicator while it runs without any status text,
- * and then the result in the same place. Only one of the two shows at a time, and swiping up hides either. A
- * hidden sync keeps running, and pulling down shows it again. An empty gallery shows all of this in its own sync card instead.
+ * and then the result in the same place. Pulling down without a camera shows that here too. The area keeps its
+ * size when the content changes, and only one thing shows at a time. Swiping up hides it. A hidden sync keeps
+ * running, and pulling down shows it again. An empty gallery shows all of this in its own sync card instead.
+ *
+ * [content] gets the action for connecting a camera, which reports a missing one in the same place.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -70,7 +77,7 @@ fun PullToSyncBox(
   onConnectCamera: () -> Unit,
   onDismissSyncResult: () -> Unit,
   modifier: Modifier = Modifier,
-  content: @Composable () -> Unit,
+  content: @Composable (onConnectCamera: () -> Unit) -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   val isActive = syncState.isRunning || galleryState.isMountingCamera
@@ -94,6 +101,16 @@ fun PullToSyncBox(
     if (!isBusy) isProgressHidden = false
   }
 
+  // Set by asking to sync without a camera, until one is plugged in
+  var isMissingCamera by remember { mutableStateOf(false) }
+  LaunchedEffect(galleryState.isDeviceConnected) {
+    if (galleryState.isDeviceConnected) isMissingCamera = false
+  }
+  val connectCamera = {
+    isMissingCamera = !galleryState.isDeviceConnected
+    onConnectCamera()
+  }
+
   val requestSync = {
     isProgressHidden = false
     if (isActive) {
@@ -102,7 +119,7 @@ fun PullToSyncBox(
       isRequested = true
       onSyncNow()
     } else {
-      onConnectCamera()
+      connectCamera()
     }
   }
 
@@ -129,20 +146,55 @@ fun PullToSyncBox(
     // Drawn above the gallery instead of on top of it
     indicator = {},
   ) {
-    val hasResult = syncState.showResult &&
-      (syncState.summary != null || syncState.problem != null) &&
-      galleryState.allMedia.isNotEmpty()
-    // The last result stays readable while it animates away
-    var shownState by remember { mutableStateOf(syncState) }
-    if (hasResult) shownState = syncState
+    val hasResult = syncState.showResult && (syncState.summary != null || syncState.problem != null)
+    val message = when {
+      isBusy || galleryState.allMedia.isEmpty() -> null
+      isMissingCamera -> StatusContent.Message(SyncStatusKind.NotConnected, "Plug in over USB-C to sync.")
+      !hasResult -> null
+      syncState.problem == null -> StatusContent.Message(SyncStatusKind.Complete, syncState.summary.orEmpty())
+      galleryState.isCameraMounted ->
+        StatusContent.Message(SyncStatusKind.Incomplete, syncState.problem, canRetry = true)
+      else ->
+        StatusContent.Message(SyncStatusKind.Incomplete, "${syncState.problem} Reconnect Charmera to try again.")
+    }
 
+    // After a sync the pull distance runs back to zero by itself, which isn't a new pull
     val isPulled by remember { derivedStateOf { pullState.distanceFraction > 0f } }
-    val resultVisibility = remember { MutableTransitionState(false) }
-    resultVisibility.targetState = hasResult && !isBusy && !isPulled
-    val isResultGone = resultVisibility.isIdle && !resultVisibility.currentState
+    var isSettling by remember { mutableStateOf(false) }
+    LaunchedEffect(isPulled) { if (!isPulled) isSettling = false }
+    LaunchedEffect(isRefreshing) { if (isRefreshing) isSettling = true }
+    val isPulling = isPulled && !isRefreshing && !isSettling
+
+    val target = when {
+      isRefreshing || isPulling -> StatusContent.Loader
+      else -> message
+    }
+    val isHeldOpen = isRefreshing || message != null
+
+    // How far the area is open without a finger pulling it. It stays open when a result replaces the indicator.
+    val openFraction = remember { Animatable(0f) }
+    LaunchedEffect(isHeldOpen) {
+      openFraction.animateTo(if (isHeldOpen) 1f else 0f, CharmeraMotion.spatial())
+    }
+    val currentOpenFraction = { maxOf(openFraction.value, pullState.distanceFraction).coerceIn(0f, 1f) }
+    val isClosed by remember { derivedStateOf { currentOpenFraction() == 0f } }
+
+    // One thing leaves before the next appears. The last one stays while the area closes.
+    var shown by remember { mutableStateOf<StatusContent?>(null) }
+    val contentAlpha = remember { Animatable(1f) }
+    LaunchedEffect(target, isClosed) {
+      if (target == null) {
+        if (isClosed) shown = null
+      } else {
+        if (shown != null && shown != target) contentAlpha.animateTo(0f, CharmeraMotion.fade())
+        shown = target
+        contentAlpha.animateTo(1f, CharmeraMotion.fade())
+      }
+    }
 
     val hideStatus by rememberUpdatedState {
       if (isBusy) isProgressHidden = true
+      isMissingCamera = false
       if (hasResult) onDismissSyncResult()
     }
 
@@ -156,41 +208,42 @@ fun PullToSyncBox(
           .fillMaxWidth()
           .clipToBounds()
           .layout { measurable, constraints ->
-            val fullHeight = IndicatorHeight.roundToPx()
-            val placeable = measurable.measure(constraints.copy(minHeight = fullHeight, maxHeight = fullHeight))
-            val height = if (isResultGone) (fullHeight * pullState.distanceFraction.coerceIn(0f, 1f)).roundToInt() else 0
-            layout(placeable.width, height) { placeable.place(0, height - fullHeight) }
+            val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+            val height = (placeable.height * currentOpenFraction()).roundToInt()
+            layout(placeable.width, height) { placeable.place(0, height - placeable.height) }
           },
-        contentAlignment = Alignment.Center,
       ) {
-        if (isResultGone) {
-          if (isRefreshing) {
-            LoadingIndicator(color = colors.accent)
-          } else if (isPulled) {
-            LoadingIndicator(progress = { pullState.distanceFraction.coerceIn(0f, 1f) }, color = colors.accent)
+        when (val status = shown) {
+          null -> Unit
+          StatusContent.Loader -> Box(
+            modifier = Modifier.graphicsLayer { alpha = contentAlpha.value },
+            contentAlignment = Alignment.Center,
+          ) {
+            // An invisible message gives the indicator exactly the room that a result needs
+            CharmeraSyncStatus(
+              kind = SyncStatusKind.Complete,
+              message = "",
+              modifier = Modifier
+                .alpha(0f)
+                .clearAndSetSemantics {},
+            )
+            if (isPulling) {
+              LoadingIndicator(progress = { pullState.distanceFraction.coerceIn(0f, 1f) }, color = colors.accent)
+            } else {
+              LoadingIndicator(color = colors.accent)
+            }
           }
+          is StatusContent.Message -> CharmeraSyncStatus(
+            kind = status.kind,
+            message = status.text,
+            onDismiss = { hideStatus() },
+            onSyncNow = requestSync.takeIf { status.canRetry && canPull },
+            modifier = Modifier.graphicsLayer { alpha = contentAlpha.value },
+          )
         }
       }
-      AnimatedVisibility(
-        visibleState = resultVisibility,
-        enter = expandVertically(CharmeraMotion.spatial(IntSize.VisibilityThreshold)) + fadeIn(CharmeraMotion.fade()),
-        exit = shrinkVertically(CharmeraMotion.spatial(IntSize.VisibilityThreshold)) + fadeOut(CharmeraMotion.fade()),
-      ) {
-        val problem = shownState.problem
-        val canRetry = galleryState.isCameraMounted
-        CharmeraSyncResult(
-          isComplete = problem == null,
-          message = when {
-            problem == null -> shownState.summary.orEmpty()
-            canRetry -> problem
-            else -> "$problem Reconnect Charmera to try again."
-          },
-          onDismiss = onDismissSyncResult,
-          onSyncNow = requestSync.takeIf { problem != null && canRetry && canPull },
-        )
-      }
       Box(modifier = Modifier.weight(1f)) {
-        content()
+        content(connectCamera)
       }
     }
   }

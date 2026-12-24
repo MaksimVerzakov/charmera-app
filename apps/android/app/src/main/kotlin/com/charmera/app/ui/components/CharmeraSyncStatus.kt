@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -24,13 +25,18 @@ import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 
-/** How the last sync ended, above the gallery. [onSyncNow] adds a button for a sync that can be tried again. */
+enum class SyncStatusKind { Complete, Incomplete, NotConnected }
+
+/**
+ * Sync status above the gallery: how the last sync ended, or that there is no camera to sync from. [onSyncNow]
+ * adds a button for a sync that can be tried again.
+ */
 @Composable
-fun CharmeraSyncResult(
-  isComplete: Boolean,
+fun CharmeraSyncStatus(
+  kind: SyncStatusKind,
   message: String,
-  onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
+  onDismiss: (() -> Unit)? = null,
   onSyncNow: (() -> Unit)? = null,
 ) {
   val colors = CharmeraTheme.colors
@@ -41,21 +47,30 @@ fun CharmeraSyncResult(
       .padding(top = CharmeraSpacing.Sm, bottom = CharmeraSpacing.Lg),
     verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      modifier = Modifier.defaultMinSize(minHeight = CharmeraSizes.TouchTargetMin),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       Text(
-        text = if (isComplete) "Sync complete" else "Sync incomplete",
+        text = when (kind) {
+          SyncStatusKind.Complete -> "Sync complete"
+          SyncStatusKind.Incomplete -> "Sync incomplete"
+          SyncStatusKind.NotConnected -> "Charmera not connected"
+        },
         style = CharmeraTheme.type.headline,
         color = colors.inkPrimary,
         modifier = Modifier
           .weight(1f)
           .semantics { liveRegion = LiveRegionMode.Polite },
       )
-      IconButton(onClick = onDismiss) {
-        Icon(
-          imageVector = Icons.Outlined.KeyboardArrowUp,
-          contentDescription = "Hide sync result",
-          tint = colors.inkPrimary,
-        )
+      if (onDismiss != null) {
+        IconButton(onClick = onDismiss) {
+          Icon(
+            imageVector = Icons.Outlined.KeyboardArrowUp,
+            contentDescription = "Hide sync status",
+            tint = colors.inkPrimary,
+          )
+        }
       }
     }
     CharmeraCard {
@@ -68,9 +83,17 @@ fun CharmeraSyncResult(
         horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
       ) {
         Icon(
-          imageVector = if (isComplete) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+          imageVector = when (kind) {
+            SyncStatusKind.Complete -> Icons.Outlined.CheckCircle
+            SyncStatusKind.Incomplete -> Icons.Outlined.ErrorOutline
+            SyncStatusKind.NotConnected -> Icons.Outlined.Usb
+          },
           contentDescription = null,
-          tint = if (isComplete) colors.statusSuccess else colors.statusError,
+          tint = when (kind) {
+            SyncStatusKind.Complete -> colors.statusSuccess
+            SyncStatusKind.Incomplete -> colors.statusError
+            SyncStatusKind.NotConnected -> colors.inkPrimary
+          },
           modifier = Modifier.size(CharmeraSizes.IconLg),
         )
         Text(
