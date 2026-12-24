@@ -118,6 +118,14 @@ internal object MillenniumArt {
     return left
   }
 
+  /** Width of [text] in cells of the small pixel lettering, for [drawPixelTitle]. */
+  fun pixelTextColumns(text: String): Int = text.sumOf { GLYPHS_SMALL.getValue(it).first().length + 1 } - 1
+
+  /** The small pixel lettering, also printed on the Millennium blind box. */
+  fun drawPixelTitle(canvas: Canvas, text: String, x: Float, y: Float, cellWidth: Float, cellHeight: Float, paint: Paint) {
+    drawPixelText(canvas, text, GLYPHS_SMALL, x, y, cellWidth, cellHeight, paint)
+  }
+
   fun drawFront(canvas: Canvas, edition: BlindBoxEdition) {
     when (edition) {
       BlindBoxEdition.PLATINUM_STRIPE -> drawPlatinumFront(canvas)

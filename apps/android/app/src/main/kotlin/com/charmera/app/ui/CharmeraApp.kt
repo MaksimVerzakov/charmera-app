@@ -62,6 +62,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,6 +70,7 @@ import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.prefs.AppPreferences
 import com.charmera.app.data.sync.CameraCleanupPlan
+import com.charmera.app.ui.blindbox.BlindBoxScreen
 import com.charmera.app.ui.components.CharmeraBottomBar
 import com.charmera.app.ui.components.CharmeraButtonVariant
 import com.charmera.app.ui.components.CharmeraDeviceIcon
@@ -156,6 +158,8 @@ fun CharmeraApp(
     thumbnailLoader = galleryViewModel.thumbnailLoader,
     appVersionName = appVersionName,
     selectedEdition = uiPrefs.selectedEdition,
+    startWithBlindBox = !uiPrefs.blindBoxDone,
+    onBlindBoxDone = appPrefs::setBlindBoxDone,
     viewedItem = viewerItem,
     onSelectEdition = appPrefs::setEdition,
     onConnectCamera = galleryViewModel::connectCamera,
@@ -236,6 +240,8 @@ fun CharmeraAppShell(
   appVersionName: String = "0.11.0",
   initialTab: GalleryTab = GalleryTab.Photos,
   initialShowSettings: Boolean = false,
+  startWithBlindBox: Boolean = false,
+  onBlindBoxDone: () -> Unit = {},
   viewedItem: PhoneMediaItem? = null,
   selectedEdition: BlindBoxEdition? = null,
   onSelectEdition: ((BlindBoxEdition) -> Unit)? = null,
@@ -258,6 +264,7 @@ fun CharmeraAppShell(
 ) {
   var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
   var showSettings by rememberSaveable { mutableStateOf(initialShowSettings) }
+  var showBlindBox by rememberSaveable { mutableStateOf(startWithBlindBox) }
   var previewEdition by rememberSaveable { mutableStateOf(BlindBoxEdition.FLING_1987) }
   val activeEdition = selectedEdition ?: previewEdition
   val selectEdition: (BlindBoxEdition) -> Unit = { edition ->
@@ -325,7 +332,8 @@ fun CharmeraAppShell(
 
   CharmeraTheme(edition = activeEdition) {
     val colors = CharmeraTheme.colors
-    if (!LocalInspectionMode.current) {
+    // The blind box covers everything and sets its own system bar icons
+    if (!LocalInspectionMode.current && !showBlindBox) {
       val view = LocalView.current
       val useLightStatusBars = viewedItem == null && colors.headerContent.luminance() < 0.5f
       val useLightNavBars = viewedItem == null && !colors.isDark
@@ -338,7 +346,9 @@ fun CharmeraAppShell(
     }
     Box(modifier = Modifier.fillMaxSize()) {
       Scaffold(
-        modifier = if (galleryState.isSelectionMode) {
+        modifier = if (showBlindBox) {
+          Modifier.clearAndSetSemantics {}
+        } else if (galleryState.isSelectionMode) {
           Modifier
         } else {
           Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
@@ -406,23 +416,26 @@ fun CharmeraAppShell(
             onConnectCamera = onConnectCamera,
             onDismissSyncResult = onDismissSyncResult,
           ) {
-            PhoneGalleryScreen(
-              uiState = galleryState,
-              syncState = syncState,
-              activeTab = selectedTab,
-              thumbnailLoader = thumbnailLoader,
-              onConnectCamera = onConnectCamera,
-              onCancelSync = onCancelSync,
-              onSyncNow = onSyncNow,
-              onCleanUpCharmera = onCleanUpCharmera,
-              onItemClick = onItemClick,
-              selectedEdition = activeEdition,
-              onSelectEdition = selectEdition,
-              onToggleSelection = onToggleSelection,
-              tilePositions = tilePositions,
-              viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
-              isViewerOpen = viewerTransition.isOpen,
-            )
+            // Nobody sees the gallery under the blind box, so its own 3D camera doesn't run there
+            if (!showBlindBox) {
+              PhoneGalleryScreen(
+                uiState = galleryState,
+                syncState = syncState,
+                activeTab = selectedTab,
+                thumbnailLoader = thumbnailLoader,
+                onConnectCamera = onConnectCamera,
+                onCancelSync = onCancelSync,
+                onSyncNow = onSyncNow,
+                onCleanUpCharmera = onCleanUpCharmera,
+                onItemClick = onItemClick,
+                selectedEdition = activeEdition,
+                onSelectEdition = selectEdition,
+                onToggleSelection = onToggleSelection,
+                tilePositions = tilePositions,
+                viewedItemId = viewerTransition.itemId.takeIf { lastViewedItem != null && !viewerTransition.hasLanded },
+                isViewerOpen = viewerTransition.isOpen,
+              )
+            }
           }
 
           AnimatedVisibility(
@@ -502,6 +515,23 @@ fun CharmeraAppShell(
           transition = viewerTransition,
           tilePositions = tilePositions,
           isClosing = viewedItem == null,
+        )
+      }
+
+      AnimatedVisibility(visible = showBlindBox, exit = fadeOut(CharmeraMotion.fade())) {
+        BlindBoxScreen(
+          onOpened = { edition ->
+            selectEdition(edition)
+            onBlindBoxDone()
+          },
+          onDone = {
+            onBlindBoxDone()
+            showBlindBox = false
+          },
+          onChooseAnother = {
+            showSettings = true
+            showBlindBox = false
+          },
         )
       }
     }
