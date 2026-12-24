@@ -76,10 +76,10 @@ if (fs.existsSync(tokensPath)) {
       }
     }
 
-    // Validate all 7 Blind-Box editions
+    // Validate all Blind-Box editions: 7 from 1987 and 7 Millennium
     const editions = tokens.color?.editions ?? {};
     const editionKeys = Object.keys(editions);
-    check(editionKeys.length === 7, `Expected 7 blind-box editions in tokens.json, found ${editionKeys.length}`);
+    check(editionKeys.length === 14, `Expected 14 blind-box editions in tokens.json, found ${editionKeys.length}`);
     const editionColorFields = [
       'headerBg',
       'headerContent',

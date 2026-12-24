@@ -41,6 +41,8 @@ internal data class CharmeraMaterialSpec(
   val metalness: Float = 0.04f,
   val clearCoat: Float = 0.22f,
   val fresnelStrength: Float = 0.15f,
+  /** How much of the studio the surface mirrors: 0 = painted plastic, 1 = chrome. */
+  val reflection: Float = 0f,
   val unlit: Boolean = false,
   val isHolePunch: Boolean = false,
   val textureSlot: CharmeraTextureSlot = CharmeraTextureSlot.NONE,
@@ -63,6 +65,7 @@ internal object Charmera3dMeshBuilder {
   const val BODY_H = 2.45f
   const val BODY_D = 2.00f
   const val CHAMFER = 0.13f
+  const val MILLENNIUM_CHAMFER = 0.20f
 
   private class Builder {
     private val verts = ArrayList<Float>(1024)
@@ -426,11 +429,16 @@ internal object Charmera3dMeshBuilder {
 
   /**
    * Assembles the complete Charmera scene graph for a given edition style.
+   *
+   * @param bodyReflection how much of the studio the shell mirrors, from 0 (plastic) to 1 (chrome).
+   * @param hasSilverTrim the Millennium build: silver lens ring, buttons and flash frame, rounder edges.
    */
   fun buildCameraParts(
     bodyRgb: Triple<Float, Float, Float>,
     bodyRoughness: Float,
     isSecretClear: Boolean,
+    bodyReflection: Float = 0f,
+    hasSilverTrim: Boolean = false,
   ): List<CharmeraMeshPart> {
     val parts = ArrayList<CharmeraMeshPart>(24)
     val frontZ = BODY_D * 0.5f
@@ -572,9 +580,12 @@ internal object Charmera3dMeshBuilder {
         renderPass = 3,
       )
     } else {
+      // The Millennium shell is rounder, and its print stops where the edge starts to curve
+      val chamfer = if (hasSilverTrim) MILLENNIUM_CHAMFER else CHAMFER
+
       // Solid opaque rounded ABS shell
       parts += CharmeraMeshPart(
-        mesh = buildRoundedBox(BODY_W, BODY_H, BODY_D, radius = CHAMFER, bevelSegments = 3),
+        mesh = buildRoundedBox(BODY_W, BODY_H, BODY_D, radius = chamfer, bevelSegments = if (hasSilverTrim) 5 else 3),
         material = CharmeraMaterialSpec(
           r = bodyRgb.first,
           g = bodyRgb.second,
@@ -583,12 +594,13 @@ internal object Charmera3dMeshBuilder {
           metalness = 0.02f,
           clearCoat = 0.16f,
           fresnelStrength = 0.10f,
+          reflection = bodyReflection,
         ),
         renderPass = 1,
       )
 
       // Flush high-res front graphic faceplate (satin-matte print, zero milky glare)
-      val inset = CHAMFER * 1.18f
+      val inset = if (hasSilverTrim) chamfer * 2f else chamfer * 1.18f
       parts += CharmeraMeshPart(
         mesh = buildQuad(
           cx = 0f, cy = 0f, cz = frontZ + 0.005f,
@@ -600,10 +612,11 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = (bodyRoughness + 0.18f).coerceAtMost(0.55f),
+          roughness = if (bodyReflection > 0f) bodyRoughness else (bodyRoughness + 0.18f).coerceAtMost(0.55f),
           metalness = 0.0f,
           clearCoat = 0.06f,
           fresnelStrength = 0.04f,
+          reflection = bodyReflection,
           textureSlot = CharmeraTextureSlot.FRONT,
         ),
         renderPass = 2,
@@ -621,10 +634,11 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = (bodyRoughness + 0.16f).coerceAtMost(0.55f),
+          roughness = if (bodyReflection > 0f) bodyRoughness else (bodyRoughness + 0.16f).coerceAtMost(0.55f),
           metalness = 0.0f,
           clearCoat = 0.06f,
           fresnelStrength = 0.04f,
+          reflection = bodyReflection,
           textureSlot = CharmeraTextureSlot.RIGHT,
         ),
         renderPass = 2,
@@ -642,10 +656,11 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = (bodyRoughness + 0.16f).coerceAtMost(0.55f),
+          roughness = if (bodyReflection > 0f) bodyRoughness else (bodyRoughness + 0.16f).coerceAtMost(0.55f),
           metalness = 0.0f,
           clearCoat = 0.06f,
           fresnelStrength = 0.04f,
+          reflection = bodyReflection,
           textureSlot = CharmeraTextureSlot.LEFT,
         ),
         renderPass = 2,
@@ -663,15 +678,24 @@ internal object Charmera3dMeshBuilder {
         ),
         material = CharmeraMaterialSpec(
           r = 1f, g = 1f, b = 1f,
-          roughness = (bodyRoughness + 0.16f).coerceAtMost(0.55f),
+          roughness = if (bodyReflection > 0f) bodyRoughness else (bodyRoughness + 0.16f).coerceAtMost(0.55f),
           metalness = 0.0f,
           clearCoat = 0.06f,
           fresnelStrength = 0.04f,
+          reflection = bodyReflection,
           textureSlot = CharmeraTextureSlot.TOP,
         ),
         renderPass = 2,
       )
     }
+
+    val silver = CharmeraMaterialSpec(
+      r = 0.86f, g = 0.87f, b = 0.89f,
+      roughness = 0.12f,
+      metalness = 0.5f,
+      clearCoat = 0.3f,
+      reflection = 1f,
+    )
 
     // 2. Compact Matte-Black Multi-Stepped Lens (x=+0.08, y=-0.22)
     // Authentic matte ABS barrel & aperture ring (no metallic spinning-bearing glare on tilt)
@@ -692,41 +716,70 @@ internal object Charmera3dMeshBuilder {
       fresnelStrength = 0.02f,
     )
 
-    parts += CharmeraMeshPart(
-      mesh = buildFrustum(0.56f, 0.55f, 0.16f, lensX, lensY, frontZ + 0.06f, alongY = false, segments = 44),
-      material = darkMatte,
-      renderPass = 2,
-    )
-    parts += CharmeraMeshPart(
-      mesh = buildFrustum(0.52f, 0.40f, 0.16f, lensX, lensY, frontZ + 0.15f, alongY = false, segments = 44),
-      material = darkerCone,
-      renderPass = 2,
-    )
-    parts += CharmeraMeshPart(
-      mesh = buildTorusZ(0.31f, 0.032f, lensX, lensY, frontZ + 0.22f, majorSegments = 36, minorSegments = 10),
-      material = CharmeraMaterialSpec(
-        r = 0.18f, g = 0.20f, b = 0.23f,
-        roughness = 0.74f,
-        metalness = 0.02f,
-        clearCoat = 0.0f,
-        fresnelStrength = 0.03f,
-      ),
-      renderPass = 2,
-    )
-    parts += CharmeraMeshPart(
-      mesh = buildFrustum(0.26f, 0.26f, 0.04f, lensX, lensY, frontZ + 0.21f, alongY = false, segments = 32),
-      material = CharmeraMaterialSpec(
-        r = 0.04f, g = 0.05f, b = 0.07f,
-        roughness = 0.50f,
-        metalness = 0.04f,
-        clearCoat = 0.0f,
-        fresnelStrength = 0.04f,
-      ),
-      renderPass = 2,
-    )
+    if (hasSilverTrim) {
+      // Turned metal disc: a rounded rim around two cone steps, which catch the light as rings
+      parts += CharmeraMeshPart(
+        mesh = buildFrustum(0.57f, 0.55f, 0.10f, lensX, lensY, frontZ + 0.05f, alongY = false, segments = 56),
+        material = silver,
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildTorusZ(0.535f, 0.035f, lensX, lensY, frontZ + 0.10f, majorSegments = 56, minorSegments = 12),
+        material = silver,
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildFrustum(0.50f, 0.33f, 0.07f, lensX, lensY, frontZ + 0.135f, alongY = false, segments = 56),
+        material = silver.copy(r = 0.78f, g = 0.79f, b = 0.81f, roughness = 0.22f),
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildTorusZ(0.29f, 0.035f, lensX, lensY, frontZ + 0.175f, majorSegments = 44, minorSegments = 12),
+        material = silver,
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildFrustum(0.26f, 0.26f, 0.04f, lensX, lensY, frontZ + 0.17f, alongY = false, segments = 32),
+        material = darkerCone,
+        renderPass = 2,
+      )
+    } else {
+      parts += CharmeraMeshPart(
+        mesh = buildFrustum(0.56f, 0.55f, 0.16f, lensX, lensY, frontZ + 0.06f, alongY = false, segments = 44),
+        material = darkMatte,
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildFrustum(0.52f, 0.40f, 0.16f, lensX, lensY, frontZ + 0.15f, alongY = false, segments = 44),
+        material = darkerCone,
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildTorusZ(0.31f, 0.032f, lensX, lensY, frontZ + 0.22f, majorSegments = 36, minorSegments = 10),
+        material = CharmeraMaterialSpec(
+          r = 0.18f, g = 0.20f, b = 0.23f,
+          roughness = 0.74f,
+          metalness = 0.02f,
+          clearCoat = 0.0f,
+          fresnelStrength = 0.03f,
+        ),
+        renderPass = 2,
+      )
+      parts += CharmeraMeshPart(
+        mesh = buildFrustum(0.26f, 0.26f, 0.04f, lensX, lensY, frontZ + 0.21f, alongY = false, segments = 32),
+        material = CharmeraMaterialSpec(
+          r = 0.04f, g = 0.05f, b = 0.07f,
+          roughness = 0.50f,
+          metalness = 0.04f,
+          clearCoat = 0.0f,
+          fresnelStrength = 0.04f,
+        ),
+        renderPass = 2,
+      )
+    }
     // Quiet coated dark-blue central glass lens dome (subtle sheen, no orbiting flash)
     parts += CharmeraMeshPart(
-      mesh = buildLensDome(0.18f, zScale = 0.28f, cx = lensX, cy = lensY, cz = frontZ + 0.22f),
+      mesh = buildLensDome(0.18f, zScale = 0.28f, cx = lensX, cy = lensY, cz = frontZ + if (hasSilverTrim) 0.18f else 0.22f),
       material = CharmeraMaterialSpec(
         r = 0.07f, g = 0.13f, b = 0.22f,
         alpha = 0.86f,
@@ -853,17 +906,24 @@ internal object Charmera3dMeshBuilder {
     val flY = 0.78f
     parts += CharmeraMeshPart(
       mesh = buildRoundedBox(0.62f, 0.22f, 0.045f, radius = 0.04f, cx = flX, cy = flY, cz = frontZ - 0.004f, bevelSegments = 1),
-      material = CharmeraMaterialSpec(r = 0.10f, g = 0.11f, b = 0.13f, roughness = 0.34f, metalness = 0.16f),
+      material = if (hasSilverTrim) silver else CharmeraMaterialSpec(r = 0.10f, g = 0.11f, b = 0.13f, roughness = 0.34f, metalness = 0.16f),
       renderPass = 2,
     )
+    if (hasSilverTrim) {
+      parts += CharmeraMeshPart(
+        mesh = buildRoundedBox(0.54f, 0.14f, 0.03f, radius = 0.04f, cx = flX, cy = flY, cz = frontZ + 0.006f, bevelSegments = 1),
+        material = CharmeraMaterialSpec(r = 0.07f, g = 0.07f, b = 0.08f, roughness = 0.34f),
+        renderPass = 2,
+      )
+    }
     parts += CharmeraMeshPart(
-      mesh = buildRoundedBox(0.28f, 0.14f, 0.03f, radius = 0.02f, cx = flX, cy = flY, cz = frontZ + 0.008f, bevelSegments = 1),
+      mesh = buildRoundedBox(0.28f, if (hasSilverTrim) 0.09f else 0.14f, 0.03f, radius = 0.02f, cx = flX, cy = flY, cz = frontZ + 0.008f, bevelSegments = 1),
       material = CharmeraMaterialSpec(r = 0.86f, g = 0.84f, b = 0.42f, roughness = 0.14f, metalness = 0.10f, clearCoat = 0.9f),
       renderPass = 2,
     )
 
     // 5. Top Controls — Low-profile matte charcoal buttons on left-center of top face
-    val topBtnMat = CharmeraMaterialSpec(r = 0.15f, g = 0.16f, b = 0.19f, roughness = 0.32f, metalness = 0.14f, clearCoat = 0.22f)
+    val topBtnMat = if (hasSilverTrim) silver.copy(r = 0.74f, g = 0.75f, b = 0.77f) else CharmeraMaterialSpec(r = 0.15f, g = 0.16f, b = 0.19f, roughness = 0.32f, metalness = 0.14f, clearCoat = 0.22f)
     val topWellMat = CharmeraMaterialSpec(r = 0.09f, g = 0.10f, b = 0.12f, roughness = 0.42f, metalness = 0.16f)
 
     parts += CharmeraMeshPart(

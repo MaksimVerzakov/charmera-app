@@ -70,6 +70,19 @@ Every Charmera edition drives the full app palette (top bar, tinted canvas, card
 | `edition.creamGeometric` | Warm Cream | Light | `#F5EFE0` / `#1A1A1A` | `#FBF8F1` / `#EFE7D6` | `#1E64C8` / `#FFFFFF` |
 | `edition.secretClear` | Frosted | System Light/Dark | Device system (fallback `#F3EDF7` / `#1D1B20`) | Device system (fallback `#FEF7FF` / `#ECE6F0`) | Device system (fallback `#6750A4` / `#FFFFFF`) |
 
+### Millennium Editions (2000)
+The second blind-box series, picked with `CharmeraSeriesSwitch`. Metallic shells with a silver lens ring; the artwork keeps the real layout and colors with neutral lettering in place of Kodak's names and logos.
+
+| Edition Token | Display Name | Mode | Header Fill / Ink | Canvas / Card | Accent Fill / Ink |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `edition.platinumStripe` | Platinum | Light | `#D3D8E0` / `#14182B` | `#F8F9FB` / `#E8EBF1` | `#2340B8` / `#FFFFFF` |
+| `edition.pinkSunset` | Bubblegum | Light | `#E6B3D1` / `#2E1224` | `#FFF8FB` / `#FCE6F0` | `#C2256F` / `#FFFFFF` |
+| `edition.orangePixel` | Tangerine | Light | `#F0702E` / `#1F1006` | `#FFFAF6` / `#FCEADD` | `#F0702E` / `#1F1006` |
+| `edition.greenRibbed` | Lime | Light | `#98CF50` / `#14200A` | `#FBFDF5` / `#EDF5DC` | `#98CF50` / `#14200A` |
+| `edition.blueDots` | Ocean | Dark | `#1D4F8C` / `#F2F7FD` | `#08182C` / `#10294A` | `#5CD0E6` / `#08182C` |
+| `edition.blackGold` | Gold | Dark | `#17130B` / `#DDB950` | `#0D0B07` / `#1E1A11` | `#DDB950` / `#17130B` |
+| `edition.secretMirror` | Mirror | Light | `#AEB4BC` / `#131A24` | `#F5F7FA` / `#E2E7EE` | `#36475E` / `#FFFFFF` |
+
 ---
 
 ## 4. Typography
@@ -113,8 +126,9 @@ Every Charmera edition drives the full app palette (top bar, tinted canvas, card
 | `CharmeraDeviceIcon` | Borderless `72dp × 48dp` button showing the active Charmera edition's strict straight-on front view directly in the header's top-right corner that opens Settings |
 | `CharmeraBottomBar` | Compact Google Camera-style floating pill switcher with icon-only Photo/Video modes, spring-animated sliding thumb, horizontal swipe support, and active Blind-Box colorway. Hidden while the gallery is empty |
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
-| `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of 7 visual camera preview thumbnails (no variant text labels, TalkBack accessible) |
-| `CharmeraEditionCard` | `Select your Charmera` card with the `Charmera3dTurntablePicker`, shared by Settings and the empty gallery |
+| `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of visual camera preview thumbnails, 7 for the selected series (no variant text labels, TalkBack accessible) |
+| `CharmeraSeriesSwitch` | Material 3 segmented control, `1987` / `Millennium`, in the active accent. Switching picks a camera of that series right away |
+| `CharmeraEditionCard` | `Select your Charmera` card with the `CharmeraSeriesSwitch` and `Charmera3dTurntablePicker`, shared by Settings and the empty gallery |
 | `CharmeraConnectionCard` | Connect, storage, sync progress and sync actions in one card, shared by Settings and the empty gallery (`Clean up space` only in Settings) |
 | `CharmeraPillButton` | `60dp` pill CTA built on Material 3 `Button` in 3 variants: `Primary` (`#1A1A1A` fill / `#FFFFFF` ink), `Outlined` (`#FFFFFF` fill / `1dp #1A1A1A` border), `Accent` (`#FFB700` or `#F0C417` fill / `#1A1A1A` ink) |
 | `CharmeraSpecCard` | `#F4F4F4` `24dp` rounded panel with key-value rows (`0.38f`/`0.62f` columns, `12dp` gap) separated by `1dp` `border.hairline` rules (mirrors Kodak's `feature-chart` table for EXIF/AVI metadata) |

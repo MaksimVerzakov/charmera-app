@@ -2,6 +2,7 @@ package com.charmera.app
 
 import com.charmera.app.data.assets.Charmera3dAssetSpec
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraSeries
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.double
@@ -15,7 +16,7 @@ import org.junit.Test
 
 /**
  * Verifies the integrity, WebP format, manifest synchronization, and APK size budget of the
- * pre-rendered 3D Charmera turntable frames and preview thumbnails for all 7 Blind-Box editions.
+ * pre-rendered 3D Charmera turntable frames and preview thumbnails for all Blind-Box editions.
  */
 class Charmera3dAssetsTest {
 
@@ -42,7 +43,7 @@ class Charmera3dAssetsTest {
   }
 
   @Test
-  fun manifestMatchesSpecAndAllSevenEditions() {
+  fun manifestMatchesSpecAndAllEditions() {
     val assetsDir = findAssetsDir()
     val manifestFile = File(assetsDir, Charmera3dAssetSpec.MANIFEST_ASSET_PATH)
     assertTrue("Missing 3D turntable manifest at ${manifestFile.path}", manifestFile.isFile)
@@ -64,12 +65,16 @@ class Charmera3dAssetsTest {
   }
 
   @Test
-  fun everyEditionHasAllTurntableFramesAndThumbnailWithinSizeBudget() {
+  fun everyEditionHasItsFramesAndThumbnailWithinSizeBudget() {
     val assetsDir = findAssetsDir()
     var totalBytes = 0L
 
     for (edition in BlindBoxEdition.entries) {
-      for (idx in 0 until Charmera3dAssetSpec.FRAME_COUNT) {
+      val frames = when (edition.series) {
+        CharmeraSeries.FLING_1987 -> 0 until Charmera3dAssetSpec.FRAME_COUNT
+        CharmeraSeries.MILLENNIUM -> Charmera3dAssetSpec.DEFAULT_FRAME_INDEX..Charmera3dAssetSpec.DEFAULT_FRAME_INDEX
+      }
+      for (idx in frames) {
         val frameFile = File(assetsDir, Charmera3dAssetSpec.frameAssetPath(edition, idx))
         assertValidWebp(frameFile)
         totalBytes += frameFile.length()

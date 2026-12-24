@@ -87,7 +87,7 @@ internal object Charmera3dBitmapCache {
  * 1. A real-time 60/120 FPS native OpenGL ES 3.0 [TextureView] hero stage that smoothly tilts in
  *    both left/right yaw and up/down pitch as the user moves the phone in their hand (like a 3D
  *    tilt card), with seamless Compose Preview fallback via `LocalInspectionMode`.
- * 2. A bottom strip of 7 small visual camera previews (no variant name text, preserving full
+ * 2. A bottom strip of small visual camera previews of the selected camera's series (no variant name text, preserving full
  *    TalkBack accessibility via `contentDescription` and `Role.RadioButton`).
  */
 @Composable
@@ -237,7 +237,7 @@ fun Charmera3dTurntablePicker(
   }
 
   val thumbListState = rememberLazyListState()
-  val editions = BlindBoxEdition.entries
+  val editions = selectedEdition.series.editions
 
   LaunchedEffect(selectedEdition) {
     val selectedIndex = editions.indexOf(selectedEdition)
@@ -288,7 +288,7 @@ fun Charmera3dTurntablePicker(
       }
     }
 
-    // 2. Bottom strip of 7 small visual camera previews (no visible variant names)
+    // 2. Bottom strip of small visual camera previews of the same series (no visible variant names)
     LazyRow(
       state = thumbListState,
       modifier = Modifier

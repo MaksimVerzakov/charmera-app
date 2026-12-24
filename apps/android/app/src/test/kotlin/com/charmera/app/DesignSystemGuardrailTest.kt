@@ -3,6 +3,7 @@ package com.charmera.app
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.charmera.app.ui.theme.BlindBoxEdition
+import com.charmera.app.ui.theme.CharmeraSeries
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraColors
 import com.charmera.app.ui.theme.CharmeraRadii
@@ -105,6 +106,7 @@ class DesignSystemGuardrailTest {
     for (edition in BlindBoxEdition.entries) {
       val jsonObj = editionsJson[edition.tokenKey]?.jsonObject
         ?: error("BlindBoxEdition.${edition.name} key '${edition.tokenKey}' missing from tokens.json")
+      assertEquals(jsonObj["series"]!!.jsonPrimitive.content, edition.series.tokenKey)
       assertEquals(jsonObj["name"]!!.jsonPrimitive.content, edition.displayName)
       assertEquals(jsonObj["isDark"]!!.jsonPrimitive.boolean, edition.isDark)
       assertEquals(jsonObj["followsSystem"]!!.jsonPrimitive.boolean, edition.followsSystem)
@@ -122,8 +124,8 @@ class DesignSystemGuardrailTest {
   }
 
   @Test
-  fun allSevenBlindBoxEditionsMeetWcagAaContrast() {
-    assertEquals(7, BlindBoxEdition.entries.size)
+  fun allBlindBoxEditionsMeetWcagAaContrast() {
+    CharmeraSeries.entries.forEach { assertEquals(7, it.editions.size) }
     for (edition in BlindBoxEdition.entries) {
       val pairs = listOf(
         Triple("header", edition.headerBg, edition.headerContent),

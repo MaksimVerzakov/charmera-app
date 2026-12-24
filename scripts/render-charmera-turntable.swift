@@ -1,6 +1,7 @@
 #!/usr/bin/env swift
 //
-// Reproducible studio PBR 3D turntable renderer for the 7 Charmera Blind-Box editions.
+// Reproducible studio PBR 3D turntable renderer for the 7 Charmera 1987 editions. The Millennium
+// editions are drawn by scripts/render-millennium-previews.mjs.
 // Uses macOS SceneKit + Metal + CoreGraphics (zero third-party dependencies) and encodes
 // transparent WebP frames via `cwebp` for Android (`apps/android/app/src/main/assets/charmera_3d/`).
 //
@@ -1327,6 +1328,11 @@ func renderAngle(
 
 // MARK: - Main Execution
 
+/// Drawn by scripts/render-millennium-previews.mjs, but listed in the same manifest.
+let millenniumEditions = [
+  "platinumStripe", "pinkSunset", "orangePixel", "greenRibbed", "blueDots", "blackGold", "secretMirror",
+]
+
 let config = parseArgs()
 
 guard let metalDevice = MTLCreateSystemDefaultDevice() else {
@@ -1440,7 +1446,7 @@ if config.onlyEdition == nil {
     "heroHeightPx": RenderConfig.heroOutHeight,
     "thumbWidthPx": RenderConfig.thumbOutWidth,
     "thumbHeightPx": RenderConfig.thumbOutHeight,
-    "editions": EditionStyle.allCases.map(\.rawValue),
+    "editions": EditionStyle.allCases.map(\.rawValue) + millenniumEditions,
   ]
   let jsonData = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
   let manifestUrl = config.outputDir.appendingPathComponent("manifest.json")
