@@ -1,7 +1,10 @@
 package com.charmera.app
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -120,22 +123,39 @@ class MainFlowsTest {
   }
 
   /**
-   * The test runner clears the app's data before each test. Android then takes the photos of the earlier test
-   * away from the app, but on a slow machine only after this test has started. It would take new photos as well.
+   * The test runner clears the app's data before each test. Android then takes the app's earlier photos away from it,
+   * but on a slow machine only after this test has started. It would take new photos as well. So this waits until the
+   * photos of the earlier test are gone. The first test has none, so it saves one to watch.
    */
   private fun waitUntilEarlierPhotosAreGone() {
-    // Android hears about the clearing through a broadcast, and its photo store acts on that a moment later.
-    // The first test has no earlier photos to watch, so it needs that moment.
-    device.executeShellCommand("am wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads")
-    Thread.sleep(PHOTO_STORE_MS)
-    val stores = listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
-    fun ownPhotos() = stores.sumOf { store ->
-      context.contentResolver.query(store, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count } ?: 0
-    }
+    val watched = if (photosOnPhone().startsWith("No result found")) savePhotoToWatch() else null
     val deadline = System.currentTimeMillis() + TIMEOUT_MS
     while (ownPhotos() > 0 && System.currentTimeMillis() < deadline) Thread.sleep(250)
+    // Still there after all this time: Android had finished before this photo was saved
+    if (watched != null && ownPhotos() > 0) context.contentResolver.delete(watched, null, null)
     assertEquals("Photos of an earlier test still belong to the app", 0, ownPhotos())
   }
+
+  private fun ownPhotos(): Int =
+    listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).sumOf { store ->
+      context.contentResolver.query(store, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count } ?: 0
+    }
+
+  private fun savePhotoToWatch(): Uri {
+    val details = ContentValues().apply {
+      put(MediaStore.MediaColumns.DISPLAY_NAME, "watched-by-e2e-test.jpg")
+      put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+    }
+    val saved = requireNotNull(context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, details))
+    requireNotNull(context.contentResolver.openOutputStream(saved)).use {
+      Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
+    }
+    return saved
+  }
+
+  private fun photosOnPhone(): String = device.executeShellCommand(
+    "content query --uri content://media/external/images/media --projection owner_package_name:date_added",
+  )
 
   private fun syncThreePhotos() {
     camera.insertCard(photos = 3, videos = 0)
@@ -178,17 +198,13 @@ class MainFlowsTest {
 
   private fun textsOnScreen(): String {
     val hierarchy = ByteArrayOutputStream().also(device::dumpWindowHierarchy).toString()
-    val owners = device.executeShellCommand(
-      "content query --uri content://media/external/images/media --projection owner_package_name:date_added",
-    )
     return Regex("""(?:text|content-desc)="([^"]+)"""").findAll(hierarchy).joinToString(" | ") { it.groupValues[1] } +
-      ". Photos on the phone: ${owners.replace("\n", "; ")}"
+      ". Photos on the phone: ${photosOnPhone().replace("\n", "; ")}"
   }
 
   private companion object {
     /** Converting a video takes a while on an emulator. */
     const val TIMEOUT_MS = 60_000L
     const val POLL_MS = 1_000L
-    const val PHOTO_STORE_MS = 5_000L
   }
 }
