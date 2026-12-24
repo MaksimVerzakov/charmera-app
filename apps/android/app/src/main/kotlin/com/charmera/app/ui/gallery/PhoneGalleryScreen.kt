@@ -267,6 +267,7 @@ private fun GalleryModeContent(
           isConnecting = uiState.isMountingCamera,
           isDeviceConnected = uiState.isCameraMounted,
           isUsbAttached = uiState.isUsbAttachedOnly,
+          cameraProblem = uiState.cameraProblem,
           canSync = !uiState.cleanupState.isBusy,
           onConnectCamera = onConnectCamera,
           onCancelSync = onCancelSync,

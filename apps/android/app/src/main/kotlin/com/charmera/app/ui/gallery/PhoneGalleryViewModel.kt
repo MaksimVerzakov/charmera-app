@@ -54,6 +54,8 @@ data class PhoneGalleryUiState(
   val isMountingCamera: Boolean = false,
   val cameraLabel: String? = null,
   val cameraStorageStats: Fat32StorageStats? = null,
+  /** Why the plugged-in camera can't be read, until it is unplugged or read again. */
+  val cameraProblem: String? = null,
   val isLoadingGallery: Boolean = true,
   val allMedia: List<PhoneMediaItem> = emptyList(),
   val selectedIds: Set<String> = emptySet(),
@@ -294,8 +296,9 @@ class PhoneGalleryViewModel(
     viewModelScope.launch {
       val result = repository.tryDeleteOwnedMedia(items)
       if (result.deleted.isNotEmpty()) {
-        recordAndApplyDeletion(result.deleted, alsoDeleteFromCharmera)
+        // Deleting on the camera can take seconds, and the viewer shouldn't wait for that
         onDeleted(result.deleted)
+        recordAndApplyDeletion(result.deleted, alsoDeleteFromCharmera)
       }
       if (result.needsSystemConsent.isNotEmpty()) {
         onNeedsSystemConsent(result.needsSystemConsent)
@@ -428,6 +431,7 @@ class PhoneGalleryViewModel(
           }
           UsbConnectionState.Disconnected -> {
             autoPromptedDeviceIds.clear()
+            _uiState.update { it.copy(cameraProblem = null) }
             if (_uiState.value.isCameraMounted || usbSession.hasActiveSession) {
               usbSession.disconnect()
               _uiState.update {
@@ -450,6 +454,7 @@ class PhoneGalleryViewModel(
       _uiState.update {
         it.copy(
           isMountingCamera = true,
+          cameraProblem = null,
           errorMessage = null,
         )
       }
@@ -469,10 +474,12 @@ class PhoneGalleryViewModel(
           }
         },
         onFailure = { err ->
+          android.util.Log.w("Charmera", "Can't read the camera", err)
           _uiState.update {
             it.copy(
               isMountingCamera = false,
-              errorMessage = err.message ?: "Unable to read Charmera over USB.",
+              // Unplugging during the first read also ends up here, and needs no message
+              cameraProblem = CAMERA_PROBLEM.takeIf { _ -> it.usbState is UsbConnectionState.Attached },
             )
           }
         },
@@ -483,6 +490,10 @@ class PhoneGalleryViewModel(
   override fun onCleared() {
     usbMonitor.stop()
     super.onCleared()
+  }
+
+  private companion object {
+    const val CAMERA_PROBLEM = "Charmera's card can't be read. Check the card, then reconnect."
   }
 }
 
