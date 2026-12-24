@@ -35,10 +35,7 @@ class MainFlowsTest {
 
   @Before
   fun startLikeANewInstall() {
-    // The photos outlive the app data that the test runner clears
-    for (store in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)) {
-      context.contentResolver.delete(store, null, null)
-    }
+    waitUntilEarlierPhotosAreGone()
     device.wakeUp()
     device.pressHome()
     val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
@@ -122,6 +119,20 @@ class MainFlowsTest {
     find(By.text("Charmera is already empty."))
   }
 
+  /**
+   * The test runner clears the app's data before each test. Android then takes the photos of the earlier test
+   * away from the app, but on a slow machine only after this test has started. It would take new photos as well.
+   */
+  private fun waitUntilEarlierPhotosAreGone() {
+    val stores = listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+    fun ownPhotos() = stores.sumOf { store ->
+      context.contentResolver.query(store, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count } ?: 0
+    }
+    val deadline = System.currentTimeMillis() + TIMEOUT_MS
+    while (ownPhotos() > 0 && System.currentTimeMillis() < deadline) Thread.sleep(250)
+    assertEquals("Photos of an earlier test still belong to the app", 0, ownPhotos())
+  }
+
   private fun syncThreePhotos() {
     camera.insertCard(photos = 3, videos = 0)
     camera.plugIn()
@@ -163,7 +174,11 @@ class MainFlowsTest {
 
   private fun textsOnScreen(): String {
     val hierarchy = ByteArrayOutputStream().also(device::dumpWindowHierarchy).toString()
-    return Regex("""(?:text|content-desc)="([^"]+)"""").findAll(hierarchy).joinToString(" | ") { it.groupValues[1] }
+    val owners = device.executeShellCommand(
+      "content query --uri content://media/external/images/media --projection owner_package_name:date_added",
+    )
+    return Regex("""(?:text|content-desc)="([^"]+)"""").findAll(hierarchy).joinToString(" | ") { it.groupValues[1] } +
+      ". Photos on the phone: ${owners.replace("\n", "; ")}"
   }
 
   private companion object {
