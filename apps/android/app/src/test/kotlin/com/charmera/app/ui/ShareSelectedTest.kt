@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.service.chooser.AdditionalContentContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.content.IntentCompat
 import com.charmera.app.data.media.PhoneMediaItem
+import com.charmera.app.data.media.SharedItemsProvider
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.core.model.MediaType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -90,8 +94,52 @@ class ShareSelectedTest {
     val shared = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
     assertEquals(2, shared.streams().size)
     // Without these on the chooser itself, the previews stay blank
-    assertEquals(2, chooser.clipData?.itemCount)
+    val readable = chooser.clipData!!.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } }
+    assertTrue(readable.containsAll(shared.streams()))
     assertNotEquals(0, chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+
+  @Test
+  fun theShareSheetCanListTheSharedItemsToUnselectThem() {
+    val context = RuntimeEnvironment.getApplication()
+    val photos = listOf(item(3), item(1), item(2))
+    val chooser = chooserIntent(context, photos)
+    val list = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_CHOOSER_ADDITIONAL_CONTENT_URI, Uri::class.java)!!
+
+    // The share sheet asks the way it is documented for EXTRA_CHOOSER_ADDITIONAL_CONTENT_URI
+    val question = Bundle().apply { putParcelable(Intent.EXTRA_INTENT, chooser) }
+    val listed = context.contentResolver.query(list, arrayOf(AdditionalContentContract.Columns.URI), question, null)!!.use {
+      buildList { while (it.moveToNext()) add(it.getString(0)) }
+    }
+    assertEquals(photos.map { it.contentUriString }, listed)
+
+    // Only the share sheet may read the list, not the app that gets the photos
+    val shared = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
+    assertEquals(3, shared.clipData!!.itemCount)
+    assertEquals(list, chooser.clipData!!.getItemAt(3).uri)
+    val provider = context.packageManager.resolveContentProvider(list.authority!!, 0)!!
+    assertFalse(provider.exported)
+    assertTrue(provider.grantUriPermissions)
+  }
+
+  @Test
+  fun theListIsEmptyWithoutAShare() {
+    val context = RuntimeEnvironment.getApplication()
+    context.contentResolver.query(SharedItemsProvider.uri(context), null, Bundle(), null)!!.use { assertEquals(0, it.count) }
+  }
+
+  @Test
+  @Config(sdk = [34])
+  fun olderAndroidGetsThePlainShareSheet() {
+    val chooser = chooserIntent(RuntimeEnvironment.getApplication(), listOf(item(1), item(2)))
+    assertFalse(chooser.hasExtra(Intent.EXTRA_CHOOSER_ADDITIONAL_CONTENT_URI))
+    assertEquals(2, chooser.clipData?.itemCount)
+  }
+
+  @Test
+  fun aSingleItemHasNothingToUnselect() {
+    val chooser = chooserIntent(RuntimeEnvironment.getApplication(), listOf(item(1)))
+    assertFalse(chooser.hasExtra(Intent.EXTRA_CHOOSER_ADDITIONAL_CONTENT_URI))
   }
 
   @Test
