@@ -36,6 +36,7 @@ charmera-app/
 ├── CLAUDE.md                   # Pointer to AGENTS.md
 ├── DESIGN.md                   # Kodak Charmera visual design system & component registry
 ├── SECURITY.md                 # Camera safety, offline-first & binary-parser rules
+├── LICENSE, NOTICE             # Apache License 2.0, fonts and trademarks
 ├── docs/
 │   ├── HARDWARE.md             # USB IDs, card layout, EXIF & AVI specs
 │   ├── ARCHITECTURE.md         # Monorepo & Android technical architecture
@@ -81,3 +82,11 @@ charmera-app/
 ## Releases
 
 Each merge to `main` creates a version tag and a GitHub release with a signed `.apk` and `.aab`. [`docs/PUBLISHING.md`](./docs/PUBLISHING.md) covers signing, the test list for a real phone and camera, and Google Play.
+
+---
+
+## License
+
+The code is open source under the [Apache License 2.0](./LICENSE). You can use, change and share it, also commercially, if you keep the license and the [`NOTICE`](./NOTICE) file.
+
+The Barlow fonts have their own license, the [SIL Open Font License](./docs/licenses/Barlow-OFL.txt). The license does not cover the Kodak and Charmera names or the camera designs, which belong to their owners.

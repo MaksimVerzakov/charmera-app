@@ -69,7 +69,7 @@ Every merge to `main` automatically creates a `vX.Y.Z` tag via `.github/workflow
 ## 4. Publish the Privacy Policy URL
 
 Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`docs/PRIVACY_POLICY.md`):
-- **Option A (Fastest for private repo):** Create a public GitHub Gist or small public repo containing `docs/PRIVACY_POLICY.md` and enable **GitHub Pages** on it (`https://<username>.github.io/charmera-privacy/`).
+- **Option A:** Once this repository is public, use the link to `docs/PRIVACY_POLICY.md` on GitHub, or turn on **GitHub Pages** for a plain web page.
 - **Option B:** Host `PRIVACY_POLICY.md` on your personal website or Cloudflare Pages.
 
 ---
