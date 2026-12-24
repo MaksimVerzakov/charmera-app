@@ -9,9 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import com.charmera.core.model.MediaType
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -43,32 +40,7 @@ data class PhoneMediaItem(
   }
 }
 
-data class PhoneMediaDateGroup(
-  val date: LocalDate,
-  val items: List<PhoneMediaItem>,
-)
-
 object PhoneMediaGrouper {
-  fun groupChronologically(
-    items: List<PhoneMediaItem>,
-    zoneId: ZoneId = ZoneId.systemDefault(),
-  ): List<PhoneMediaDateGroup> {
-    if (items.isEmpty()) return emptyList()
-    val sorted = items.sortedWith(
-      compareByDescending<PhoneMediaItem> { it.capturedEpochMs }
-        .thenByDescending { it.displayName.lowercase() },
-    )
-    return sorted
-      .groupBy { item ->
-        Instant.ofEpochMilli(item.capturedEpochMs.coerceAtLeast(0L))
-          .atZone(zoneId)
-          .toLocalDate()
-      }
-      .entries
-      .sortedByDescending { it.key }
-      .map { (date, dayItems) -> PhoneMediaDateGroup(date = date, items = dayItems) }
-  }
-
   fun formatDuration(durationMs: Long?): String? {
     val ms = durationMs ?: return null
     if (ms <= 0L) return null

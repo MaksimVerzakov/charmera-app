@@ -188,7 +188,6 @@ internal object Charmera3dMeshBuilder {
     )
 
     for (face in faces) {
-      val baseIndex = b.build().vertexCount // unused; track via explicit grid
       val grid = Array(n + 1) { IntArray(n + 1) }
       for (iy in 0..n) {
         val sv = sampleCoord(stops[iy])
@@ -199,17 +198,7 @@ internal object Charmera3dMeshBuilder {
           val qy = face.ny + face.uy * su + face.vy * sv
           val qz = face.nz + face.uz * su + face.vz * sv
 
-          // Normalize direction to project onto the corner sphere, then offset by inner core box
-          val len = sqrt(qx * qx + qy * qy + qz * qz).coerceAtLeast(1e-6f)
-          val dx = qx / len
-          val dy = qy / len
-          val dz = qz / len
-
-          // Map cube point onto rounded box: inner core clamped + sphere normal * radius
-          val px = cx + (if (qx >= 0f) hx else -hx) * kotlin.math.min(1f, kotlin.math.abs(qx) * 1.35f).let {
-            if (kotlin.math.abs(qx) < 0.999f) qx * hx else (if (qx > 0f) hx else -hx)
-          } + dx * r
-          // Cleaner exact Minkowski sum of core box [-hx..hx, -hy..hy, -hz..hz] + sphere(r):
+          // Exact Minkowski sum of core box [-hx..hx, -hy..hy, -hz..hz] + sphere(r):
           val coreX = (qx * (hx + r)).coerceIn(-hx, hx)
           val coreY = (qy * (hy + r)).coerceIn(-hy, hy)
           val coreZ = (qz * (hz + r)).coerceIn(-hz, hz)
@@ -225,16 +214,12 @@ internal object Charmera3dMeshBuilder {
           val fx = cx + coreX + fnx * r
           val fy = cy + coreY + fny * r
           val fz = cz + coreZ + fnz * r
-          @Suppress("UNUSED_VARIABLE")
-          val unusedPx = px
 
           val u = (su + 1f) * 0.5f
           val v = (1f - sv) * 0.5f
           grid[iy][ix] = b.addVertex(fx, fy, fz, fnx, fny, fnz, u, v)
         }
       }
-      @Suppress("UNUSED_VARIABLE")
-      val unusedBase = baseIndex
       for (iy in 0 until n) {
         for (ix in 0 until n) {
           val i0 = grid[iy][ix]

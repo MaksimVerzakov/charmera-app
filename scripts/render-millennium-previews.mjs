@@ -45,7 +45,7 @@ const millennium = JSON.parse(readText('editions.json'));
 // Cameras of render-charmera-turntable.swift, so both series are framed alike
 const studio = { fov: 23, eye: [0, 2.35, 12.2], target: [0, -0.06, 0] };
 const views = {
-  frame_08: { ...studio, width: 560, height: 350, yaw: 0, pitch: 1.5, quality: 0.82 },
+  hero: { ...studio, width: 560, height: 350, yaw: 0, pitch: 1.5, quality: 0.82 },
   thumb: { ...studio, width: 220, height: 140, yaw: 14, pitch: 2.5, quality: 0.86 },
   front: { ortho: 1.78, eye: [0, 0.06, 12], target: [0, 0.06, 0], width: 220, height: 120, yaw: 0, pitch: 0, quality: 0.88 },
 };

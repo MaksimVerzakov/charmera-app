@@ -4,7 +4,6 @@ import android.content.Context
 import android.provider.MediaStore
 import com.charmera.app.data.sync.MediaStorePhoneMediaLookup
 import com.charmera.core.model.CameraMediaItem
-import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
 import java.io.File
 import kotlinx.coroutines.CoroutineStart
@@ -159,7 +158,6 @@ class MediaStoreImporterTest {
       type = type,
       sizeBytes = bytes.size.toLong(),
       lastModifiedEpochMs = 1_790_000_000_000L,
-      sourceKind = MediaSourceKind.UsbMassStorage,
     )
   }
 
