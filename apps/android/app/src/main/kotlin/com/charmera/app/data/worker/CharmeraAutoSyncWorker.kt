@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
-import android.hardware.usb.UsbManager
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -18,8 +17,8 @@ import com.charmera.app.R
 import com.charmera.app.data.sync.OneWaySyncEngine
 import com.charmera.app.data.sync.SyncPreferences
 import com.charmera.app.data.sync.SyncRunReport
+import com.charmera.app.data.usb.CameraPort
 import com.charmera.app.data.usb.UsbMassStorageSessionManager
-import com.charmera.core.usb.CharmeraUsb
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -58,14 +57,12 @@ class CharmeraAutoSyncWorker(
     ensureNotificationChannel()
     runCatching { setForeground(buildForegroundInfo("Scanning Charmera...", null)) }
 
-    val session = UsbMassStorageSessionManager.getInstance(applicationContext)
+    val session = UsbMassStorageSessionManager.getInstance()
     val items = if (session.hasActiveSession) {
       session.getCachedItems()
     } else {
-      val usbManager = applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager
-      val device = usbManager?.deviceList?.values?.firstOrNull { dev ->
-        CharmeraUsb.isCharmera(dev.vendorId, dev.productId) && usbManager.hasPermission(dev)
-      } ?: throw CameraUnavailableException("Connect your Charmera over USB-C first.")
+      val device = CameraPort.getInstance(applicationContext).findCamera()?.takeIf { it.hasPermission }
+        ?: throw CameraUnavailableException("Connect your Charmera over USB-C first.")
 
       session.mountAndScanReadOnly(device).getOrElse { err ->
         throw CameraUnavailableException(err.message ?: "Unable to read Charmera over USB.")

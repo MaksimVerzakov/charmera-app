@@ -233,7 +233,7 @@ class ThumbnailLoader(
   private fun openStream(uri: Uri) = when (uri.scheme) {
     UsbMassStorageSessionManager.URI_SCHEME ->
       UsbMassStorageSessionManager.extractRelativePath(uri.toString())?.let { relPath ->
-        UsbMassStorageSessionManager.getInstance(context).openReadOnlyInputStream(relPath)
+        UsbMassStorageSessionManager.getInstance().openReadOnlyInputStream(relPath)
       }
     "file" -> uri.path?.let { File(it).takeIf(File::exists)?.inputStream() }
     else -> context.contentResolver.openInputStream(uri)

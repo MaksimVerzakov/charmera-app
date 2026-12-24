@@ -1,8 +1,5 @@
 package com.charmera.app.data.usb
 
-import android.content.Context
-import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
 import com.charmera.app.data.sync.CameraCleanupPlan
 import com.charmera.app.data.sync.CameraCleanupPlanner
 import com.charmera.core.avi.RandomAccessByteSource
@@ -42,12 +39,7 @@ data class TargetedCameraDeleteResult(
  * Application-scoped manager for the active strictly read-only USB Mass Storage session.
  * Enables zero-picker direct access to Kodak Charmera `/DCIM` over USB OTG.
  */
-class UsbMassStorageSessionManager private constructor(
-  context: Context,
-) {
-  private val appContext = context.applicationContext
-  private val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
-
+class UsbMassStorageSessionManager private constructor() {
   private data class ActiveSession(
     val deviceId: Int,
     val volumeLabel: String,
@@ -92,19 +84,16 @@ class UsbMassStorageSessionManager private constructor(
   }
 
   suspend fun mountAndScanReadOnly(
-    device: UsbDevice,
+    device: PluggedInCamera,
   ): Result<Pair<String, List<CameraMediaItem>>> = withContext(Dispatchers.IO) {
-    val manager = usbManager
-      ?: return@withContext Result.failure(IllegalStateException("Android USB Host service unavailable."))
-
-    if (!manager.hasPermission(device)) {
+    if (!device.hasPermission) {
       return@withContext Result.failure(SecurityException("Waiting for USB permission."))
     }
 
     // Close any prior session cleanly before claiming the USB interface
     disconnect()
 
-    val blockDevice = UsbMassStorageBlockDevice.openReadOnly(manager, device).getOrElse { err ->
+    val blockDevice = device.openStorage().getOrElse { err ->
       return@withContext Result.failure(err)
     }
 
@@ -381,9 +370,9 @@ class UsbMassStorageSessionManager private constructor(
     @Volatile
     private var instance: UsbMassStorageSessionManager? = null
 
-    fun getInstance(context: Context): UsbMassStorageSessionManager =
+    fun getInstance(): UsbMassStorageSessionManager =
       instance ?: synchronized(this) {
-        instance ?: UsbMassStorageSessionManager(context).also { instance = it }
+        instance ?: UsbMassStorageSessionManager().also { instance = it }
       }
   }
 }
