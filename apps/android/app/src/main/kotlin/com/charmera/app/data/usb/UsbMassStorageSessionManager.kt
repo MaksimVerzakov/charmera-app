@@ -10,7 +10,6 @@ import com.charmera.core.fat32.Fat32DeleteResult
 import com.charmera.core.fat32.Fat32StorageStats
 import com.charmera.core.fat32.mountCameraCard
 import com.charmera.core.model.CameraMediaItem
-import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.scanner.CameraPathPolicy
 import com.charmera.core.sync.ContentFingerprinter
 import com.charmera.core.sync.FingerprintedCameraItem
@@ -122,7 +121,6 @@ class UsbMassStorageSessionManager private constructor() {
         type = type,
         sizeBytes = entry.sizeBytes,
         lastModifiedEpochMs = entry.lastModifiedEpochMs,
-        sourceKind = MediaSourceKind.UsbMassStorage,
       )
     }
 

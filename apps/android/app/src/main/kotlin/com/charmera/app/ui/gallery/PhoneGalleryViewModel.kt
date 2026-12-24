@@ -5,8 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.charmera.app.data.db.SyncLedgerDatabase
 import com.charmera.app.data.media.PhoneGalleryRepository
-import com.charmera.app.data.media.PhoneMediaDateGroup
-import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.PhotoRotator
 import com.charmera.app.data.media.ThumbnailLoader
@@ -84,12 +82,6 @@ data class PhoneGalleryUiState(
 
   val videos: List<PhoneMediaItem>
     get() = allMedia.filter { it.type == MediaType.Video }
-
-  val photoDateGroups: List<PhoneMediaDateGroup>
-    get() = PhoneMediaGrouper.groupChronologically(photos)
-
-  val videoDateGroups: List<PhoneMediaDateGroup>
-    get() = PhoneMediaGrouper.groupChronologically(videos)
 }
 
 class PhoneGalleryViewModel(

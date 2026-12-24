@@ -8,7 +8,6 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 enum class CaptureDateSource {
-  UserBatchOffset,
   ExifOriginal,
   ExifRepairedColon,
   Filename,
@@ -56,18 +55,7 @@ object CaptureDateResolver {
     fileName: String? = null,
     fileLastModifiedEpochMs: Long = 0L,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    overrideEpochMs: Long? = null,
   ): ResolvedCaptureDate {
-    if (overrideEpochMs != null && overrideEpochMs > 0L) {
-      val dt = Instant.fromEpochMilliseconds(overrideEpochMs).toLocalDateTime(timeZone)
-      return buildResolved(
-        localDateTime = dt,
-        source = CaptureDateSource.UserBatchOffset,
-        rawExifDate = exifDateTimeOriginal?.trim()?.trimEnd('\u0000'),
-        timeZone = timeZone,
-      )
-    }
-
     val mtimeLocal = fileLastModifiedEpochMs
       .takeIf { it > 0L }
       ?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(timeZone) }

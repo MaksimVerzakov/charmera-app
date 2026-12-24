@@ -1,16 +1,10 @@
 package com.charmera.core.scanner
 
-import com.charmera.core.model.CameraMediaItem
-import com.charmera.core.model.MediaDateGroup
-import com.charmera.core.model.MediaFilter
 import com.charmera.core.model.MediaType
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Instant
 
 /**
- * Pure Kotlin Multiplatform path validation, directory filtering, and chronological grouping rules
- * enforcing SECURITY.md §4 (path traversal rejection) and docs/HARDWARE.md §3 (/DCIM/ priority).
+ * Pure Kotlin Multiplatform path validation and directory filtering rules enforcing SECURITY.md §4
+ * (path traversal rejection).
  */
 object CameraPathPolicy {
   private val ignoredDirectoryNames = setOf(
@@ -21,8 +15,6 @@ object CameraPathPolicy {
     ".trashes",
     "android",
   )
-
-  private val priorityDirectories = listOf("dcim", "photo", "video", "spidcim")
 
   fun isSafeName(name: String): Boolean {
     if (name.isBlank()) return false
@@ -54,37 +46,5 @@ object CameraPathPolicy {
       lower.endsWith(".avi") -> MediaType.Video
       else -> null
     }
-  }
-
-  fun directoryScanPriority(dirName: String): Int {
-    val idx = priorityDirectories.indexOf(dirName.lowercase())
-    return if (idx >= 0) idx else priorityDirectories.size
-  }
-
-  fun filterItems(items: List<CameraMediaItem>, filter: MediaFilter): List<CameraMediaItem> =
-    when (filter) {
-      MediaFilter.All -> items
-      MediaFilter.Photos -> items.filter { it.type == MediaType.Photo }
-      MediaFilter.Videos -> items.filter { it.type == MediaType.Video }
-      MediaFilter.Unsynced -> items.filter { !it.isSynced }
-    }
-
-  fun groupChronologically(
-    items: List<CameraMediaItem>,
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
-  ): List<MediaDateGroup> {
-    val sorted = items.sortedWith(
-      compareByDescending<CameraMediaItem> { it.lastModifiedEpochMs }
-        .thenByDescending { it.displayName.lowercase() },
-    )
-    return sorted
-      .groupBy { item ->
-        Instant.fromEpochMilliseconds(item.lastModifiedEpochMs)
-          .toLocalDateTime(timeZone)
-          .date
-      }
-      .entries
-      .sortedByDescending { it.key }
-      .map { (date, dayItems) -> MediaDateGroup(date = date, items = dayItems) }
   }
 }

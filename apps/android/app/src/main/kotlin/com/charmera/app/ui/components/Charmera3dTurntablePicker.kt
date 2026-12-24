@@ -143,8 +143,7 @@ fun Charmera3dTurntablePicker(
       contentAlignment = Alignment.Center,
     ) {
       if (isInspectionMode || glController == null) {
-        val previewFrameIndex = Charmera3dAssetSpec.frameIndexForYaw(initialYawDeg)
-        val previewPath = Charmera3dAssetSpec.frameAssetPath(selectedEdition, previewFrameIndex)
+        val previewPath = Charmera3dAssetSpec.heroAssetPath(selectedEdition)
         val previewBitmap = remember(previewPath) {
           Charmera3dBitmapCache.getOrDecode(context, previewPath)
         }

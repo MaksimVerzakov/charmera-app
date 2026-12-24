@@ -81,4 +81,4 @@ Inspected from real Charmera video (`DCIM/MOVI0004.avi`):
   - **Engineering rule:** Both the in-app player (M5) and MP4 transcoder (M6) MUST read the frame timeline from `idx1` (not raw sequential `movi` scan), reusing the previously decoded frame whenever consecutive `idx1` entries reference the same `movi` byte offset. This guarantees **exact A/V sync** and ~2× faster transcoding.
 - **Hardcoded `2010-06-29` Container Date:**
   - `LIST('INFO')` at the end of the file contains `ICRD = "2010-06-29"`.
-  - **Engineering rule:** Ignore `ICRD` completely; resolve video capture time from FAT32 `mtime` (with optional user batch date-offset override in M8 if the camera clock was unset).
+  - **Engineering rule:** Ignore `ICRD` completely; resolve video capture time from FAT32 `mtime`.
