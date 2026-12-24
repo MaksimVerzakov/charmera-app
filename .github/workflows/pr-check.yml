@@ -1,11 +1,8 @@
-# Runs on every PR (including stacked ones) and again on main after each merge. The main run tests the
-# merged code, and it is the only run that saves the Gradle cache that PR runs then reuse.
+# Runs on every PR (including stacked ones). After a merge, release.yml runs the same checks on main
+# as part of the release build, and saves the Gradle cache that the jobs below reuse.
 name: Checks (Repo, Tests & Build)
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -13,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push to a PR replaces its older run. Runs on main are keyed by commit, so none is cancelled.
-  group: checks-${{ github.event.pull_request.number || github.sha }}
+  # A newer push to a PR replaces its older run.
+  group: checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -30,25 +27,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Decides which of the slow Android jobs below a PR needs. Main always runs the tests.
+      # Decides which of the slow Android jobs below a PR needs.
       - name: Check what changed
         id: changes
         env:
-          EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           ANDROID=true
           RELEASE=false
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            CHANGED=$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA")
-            # Only files listed here skip the Android tests, so anything new or unknown still runs them.
-            # Never add DESIGN.md, docs/PRIVACY_POLICY.md or packages/design-tokens: the Android tests read them.
-            IGNORED='^(\.githooks/|scripts/|apps/(ios|web)/|docs/store-assets/|docs/(ARCHITECTURE|HARDWARE|PUBLISHING)\.md$|(AGENTS|CLAUDE|README|SECURITY)\.md$|apps/android/README\.md$|\.github/(dependabot\.yml|pull_request_template\.md)$|\.github/workflows/(android-release|pr-rules|release)\.yml$)'
-            BUILD_FILES='(\.gradle\.kts$|\.pro$|^apps/android/gradle|^apps/android/app/src/main/AndroidManifest\.xml$|^\.github/workflows/pr-check\.yml$)'
-            grep -qvE "$IGNORED" <<< "$CHANGED" || ANDROID=false
-            if grep -qE "$BUILD_FILES" <<< "$CHANGED"; then RELEASE=true; fi
-          fi
+          CHANGED=$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA")
+          # Only files listed here skip the Android tests, so anything new or unknown still runs them.
+          # Never add DESIGN.md, docs/PRIVACY_POLICY.md or packages/design-tokens: the Android tests read them.
+          IGNORED='^(\.githooks/|scripts/|apps/(ios|web)/|docs/store-assets/|docs/(ARCHITECTURE|HARDWARE|PUBLISHING)\.md$|(AGENTS|CLAUDE|README|SECURITY)\.md$|apps/android/README\.md$|\.github/(dependabot\.yml|pull_request_template\.md)$|\.github/workflows/(android-release|claude-review|pr-rules|release)\.yml$)'
+          BUILD_FILES='(\.gradle\.kts$|\.pro$|^apps/android/gradle|^apps/android/app/src/main/AndroidManifest\.xml$|^\.github/workflows/pr-check\.yml$)'
+          grep -qvE "$IGNORED" <<< "$CHANGED" || ANDROID=false
+          if grep -qE "$BUILD_FILES" <<< "$CHANGED"; then RELEASE=true; fi
           echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
           echo "Android tests: $ANDROID, minified release build: $RELEASE"
@@ -61,11 +55,23 @@ jobs:
       - name: Run Repository Validation
         run: node scripts/validate-repo.mjs
 
+  # Tests and lint run side by side: on one runner they compete for its 2 processors and take longer.
   android-check:
-    name: Android Unit Tests & Build
+    name: ${{ matrix.name }}
     needs: validate-repo
     if: needs.validate-repo.outputs.android == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      # A lint error should not hide the test results, or the other way round.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android Unit Tests & Build
+            id: tests
+            tasks: ':charmera-core:jvmTest :app:testDebugUnitTest :app:assembleDebug'
+          - name: Android Lint
+            id: lint
+            tasks: ':app:lintDebug'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -94,24 +100,15 @@ jobs:
         with:
           cache-disabled: true
 
-      - name: Run Shared KMP Core, Android Unit Tests, Lint & Debug Assemble
+      - name: Run ${{ matrix.name }}
         working-directory: apps/android
-        run: ./gradlew :charmera-core:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-
-      - name: Save Gradle Cache (main only)
-        if: github.event_name == 'push'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ github.sha }}
+        run: ./gradlew ${{ matrix.tasks }}
 
       - name: Upload Test & Lint Reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: android-reports
+          name: android-reports-${{ matrix.id }}
           path: |
             apps/android/app/build/reports/
             packages/charmera-core/build/reports/
