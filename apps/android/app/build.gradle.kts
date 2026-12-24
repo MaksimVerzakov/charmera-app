@@ -61,6 +61,9 @@ android {
     targetSdk = 36
     versionCode = resolvedVersionCode
     versionName = resolvedVersionName
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // Each e2e test starts like a new install
+    testInstrumentationRunnerArguments["clearPackageData"] = "true"
   }
 
   signingConfigs {
@@ -101,6 +104,17 @@ android {
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
+    }
+    execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    managedDevices {
+      localDevices {
+        // Gradle downloads and starts this emulator for ./gradlew e2ePhoneDebugAndroidTest
+        create("e2ePhone") {
+          device = "Pixel 6"
+          apiLevel = 36
+          systemImageSource = "google"
+        }
+      }
     }
   }
 
@@ -156,4 +170,6 @@ dependencies {
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
+  androidTestImplementation(libs.androidx.test.uiautomator)
+  androidTestUtil(libs.androidx.test.orchestrator)
 }

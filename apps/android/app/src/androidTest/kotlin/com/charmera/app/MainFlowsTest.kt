@@ -1,0 +1,154 @@
+package com.charmera.app
+
+import android.content.Context
+import android.content.Intent
+import android.provider.MediaStore
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import com.charmera.app.simulated.SimulatedCamera
+import com.charmera.app.simulated.SimulatedFaults
+import java.util.regex.Pattern
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The main flows on a real Android, tapped like a person would, with the simulated Charmera. */
+@RunWith(AndroidJUnit4::class)
+class MainFlowsTest {
+
+  private val context: Context = ApplicationProvider.getApplicationContext()
+  private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+  private val camera = SimulatedCamera.getInstance(context)
+
+  private val photo = By.desc(Pattern.compile("Photo, .*"))
+  private val video = By.desc(Pattern.compile("Video, .*"))
+
+  @Before
+  fun startLikeANewInstall() {
+    // The photos outlive the app data that the test runner clears
+    for (store in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)) {
+      context.contentResolver.delete(store, null, null)
+    }
+    device.wakeUp()
+    device.pressHome()
+    val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+    context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    find(By.text("Pick a blind box"))
+    find(By.text("Skip")).click()
+    find(By.text("Plug in over USB-C to sync."))
+  }
+
+  @Test
+  fun syncSavesNewShotsOnce() {
+    camera.insertCard(photos = 3, videos = 1)
+    camera.plugIn()
+    find(By.text("3 photos and 1 video added"))
+    waitForCount(photo, 3)
+    find(By.desc("Videos")).click()
+    waitForCount(video, 1)
+
+    camera.unplug()
+    camera.plugIn()
+    find(By.text("No new photos or videos"))
+    waitForCount(video, 1)
+  }
+
+  @Test
+  fun aPulledCableIsReportedAndTheNextSyncFinishes() {
+    camera.insertCard(photos = 3, videos = 1)
+    camera.plugIn(SimulatedFaults(unplugAfterBytes = 1_500_000))
+    find(By.text("Sync incomplete"))
+
+    camera.plugIn()
+    find(By.text("Sync complete"))
+    waitForCount(photo, 3)
+    find(By.desc("Videos")).click()
+    waitForCount(video, 1)
+  }
+
+  @Test
+  fun selectedPhotosOpenAndroidsShareSheet() {
+    syncThreePhotos()
+    selectTwoPhotos()
+
+    find(By.text("Share")).click()
+
+    assertTrue("No share sheet", device.wait(Until.gone(By.pkg(context.packageName).depth(0)), TIMEOUT_MS))
+    device.pressBack()
+    find(By.text("2 selected"))
+  }
+
+  @Test
+  fun deletedPhotosDoNotComeBack() {
+    syncThreePhotos()
+    selectTwoPhotos()
+
+    find(By.text("Delete")).click()
+    find(By.text("Delete (2)")).click()
+    waitForCount(photo, 1)
+
+    camera.unplug()
+    camera.plugIn()
+    find(By.text("No new photos or videos"))
+    waitForCount(photo, 1)
+  }
+
+  @Test
+  fun cleanUpEmptiesTheCameraAndKeepsThePhone() {
+    syncThreePhotos()
+
+    find(By.descStartsWith("Open Charmera settings")).click()
+    find(By.text("Clean up Charmera")).click()
+    find(By.text("Delete (3)")).click()
+    find(By.textContains("(3 removed)"))
+    find(By.desc("Back")).click()
+    waitForCount(photo, 3)
+
+    camera.unplug()
+    camera.plugIn()
+    find(By.text("No new photos or videos"))
+    find(By.descStartsWith("Open Charmera settings")).click()
+    find(By.text("Clean up Charmera")).click()
+    find(By.text("Charmera is already empty."))
+  }
+
+  private fun syncThreePhotos() {
+    camera.insertCard(photos = 3, videos = 0)
+    camera.plugIn()
+    find(By.text("3 photos added"))
+    waitForCount(photo, 3)
+  }
+
+  private fun selectTwoPhotos() {
+    find(photo).longClick()
+    find(By.text("1 selected"))
+    device.findObjects(photo).first { !it.isSelected }.click()
+    find(By.text("2 selected"))
+  }
+
+  private fun find(selector: BySelector): UiObject2 {
+    val found = device.wait(Until.findObject(selector), TIMEOUT_MS)
+    assertNotNull("Not on the screen: $selector", found)
+    return found
+  }
+
+  private fun waitForCount(selector: BySelector, count: Int) {
+    val deadline = System.currentTimeMillis() + TIMEOUT_MS
+    while (device.findObjects(selector).size != count && System.currentTimeMillis() < deadline) Thread.sleep(250)
+    assertEquals("$selector", count, device.findObjects(selector).size)
+  }
+
+  private companion object {
+    /** Converting a video takes a while on an emulator. */
+    const val TIMEOUT_MS = 60_000L
+  }
+}
