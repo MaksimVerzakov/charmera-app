@@ -22,12 +22,24 @@ interface SyncLedger {
   suspend fun getDeletedTombstones(): List<DeletedMediaTombstone>
 }
 
+/**
+ * Saves one photo on the phone. [importPhoto] calls `onSaved` right after the photo is published, and
+ * a cancelled sync can't come between the two. Otherwise the next sync would save the photo again.
+ */
 fun interface PhotoImporter {
-  suspend fun importPhoto(item: CameraMediaItem): PhotoImportResult
+  suspend fun importPhoto(
+    item: CameraMediaItem,
+    onSaved: suspend (PhotoImportResult.Saved) -> Unit,
+  ): PhotoImportResult
 }
 
+/** Saves one video on the phone, with the same promise about `onSaved` as [PhotoImporter]. */
 fun interface VideoImporter {
-  suspend fun importVideo(item: CameraMediaItem, onProgress: (Float) -> Unit): VideoImportResult
+  suspend fun importVideo(
+    item: CameraMediaItem,
+    onProgress: (Float) -> Unit,
+    onSaved: suspend (VideoImportResult.Saved) -> Unit,
+  ): VideoImportResult
 }
 
 /** Identifies a camera file by content, or returns null when it cannot be read in full. */

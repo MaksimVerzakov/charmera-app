@@ -17,6 +17,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -38,7 +39,10 @@ sealed interface PhotoImportResult {
 class MediaStorePhotoImporter(
   private val context: Context,
 ) : PhotoImporter {
-  override suspend fun importPhoto(item: CameraMediaItem): PhotoImportResult = withContext(Dispatchers.IO) {
+  override suspend fun importPhoto(
+    item: CameraMediaItem,
+    onSaved: suspend (PhotoImportResult.Saved) -> Unit,
+  ): PhotoImportResult = withContext(Dispatchers.IO) {
     if (item.type != MediaType.Photo) {
       return@withContext PhotoImportResult.Failed("Item '${item.displayName}' is not a JPEG photo.")
     }
@@ -70,13 +74,15 @@ class MediaStorePhotoImporter(
     val shotEpochMs = repaired.inspection.resolvedDate.epochMillis
     val shotEpochSec = (shotEpochMs / 1000L).coerceAtLeast(0L)
 
-    writeToMediaStore(
-      displayName = safeName,
-      jpegBytes = repaired.repairedBytes,
-      shotEpochMs = shotEpochMs,
-      shotEpochSec = shotEpochSec,
-      inspection = repaired.inspection,
-    )
+    withContext(NonCancellable) {
+      writeToMediaStore(
+        displayName = safeName,
+        jpegBytes = repaired.repairedBytes,
+        shotEpochMs = shotEpochMs,
+        shotEpochSec = shotEpochSec,
+        inspection = repaired.inspection,
+      ).also { if (it is PhotoImportResult.Saved) onSaved(it) }
+    }
   }
 
   private fun writeToMediaStore(

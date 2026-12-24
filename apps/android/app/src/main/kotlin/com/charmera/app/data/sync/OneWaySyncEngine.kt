@@ -150,8 +150,9 @@ class OneWaySyncEngine(
       )
 
       if (item.type == MediaType.Video) {
-        when (
-          val res = videoImporter.importVideo(item) { frac ->
+        val result = videoImporter.importVideo(
+          item = item,
+          onProgress = { frac ->
             onProgress(
               SyncRunProgress(
                 phase = SyncPhase.Importing,
@@ -160,42 +161,43 @@ class OneWaySyncEngine(
                 itemPercent = (frac * 100f).toInt().coerceIn(0, 100),
               ),
             )
-          }
-        ) {
-          is VideoImportResult.Saved -> {
-            importedVideos++
+          },
+          onSaved = { saved ->
             ledger.recordSynced(
               SyncHistoryEntry(
                 fingerprint = candidate.fingerprint,
-                displayName = res.outputFileName,
+                displayName = saved.outputFileName,
                 relativePath = item.relativePath,
                 type = MediaType.Video,
                 sizeBytes = item.sizeBytes,
-                shotEpochMs = res.resolvedDate.epochMillis,
+                shotEpochMs = saved.resolvedDate.epochMillis,
                 syncedEpochMs = System.currentTimeMillis(),
-                savedUri = res.savedUri,
+                savedUri = saved.savedUri,
               ),
             )
-          }
+          },
+        )
+        when (result) {
+          is VideoImportResult.Saved -> importedVideos++
           is VideoImportResult.Failed -> countFailure(item.type)
         }
       } else {
-        when (val res = photoImporter.importPhoto(item)) {
-          is PhotoImportResult.Saved -> {
-            importedPhotos++
-            ledger.recordSynced(
-              SyncHistoryEntry(
-                fingerprint = candidate.fingerprint,
-                displayName = item.displayName,
-                relativePath = item.relativePath,
-                type = MediaType.Photo,
-                sizeBytes = item.sizeBytes,
-                shotEpochMs = res.inspection.resolvedDate.epochMillis,
-                syncedEpochMs = System.currentTimeMillis(),
-                savedUri = res.savedUri,
-              ),
-            )
-          }
+        val result = photoImporter.importPhoto(item) { saved ->
+          ledger.recordSynced(
+            SyncHistoryEntry(
+              fingerprint = candidate.fingerprint,
+              displayName = item.displayName,
+              relativePath = item.relativePath,
+              type = MediaType.Photo,
+              sizeBytes = item.sizeBytes,
+              shotEpochMs = saved.inspection.resolvedDate.epochMillis,
+              syncedEpochMs = System.currentTimeMillis(),
+              savedUri = saved.savedUri,
+            ),
+          )
+        }
+        when (result) {
+          is PhotoImportResult.Saved -> importedPhotos++
           is PhotoImportResult.Failed -> countFailure(item.type)
         }
       }

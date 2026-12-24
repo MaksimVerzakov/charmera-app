@@ -7,8 +7,13 @@ import com.charmera.core.model.CameraMediaItem
 import com.charmera.core.model.MediaSourceKind
 import com.charmera.core.model.MediaType
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -22,6 +27,7 @@ class MediaStoreImporterTest {
 
   private val context: Context = RuntimeEnvironment.getApplication()
   private lateinit var store: FakeMediaStore
+  private var currentSync: Job? = null
 
   @Before
   fun installMediaStore() {
@@ -30,7 +36,7 @@ class MediaStoreImporterTest {
 
   @Test
   fun aCompletePhotoIsPublishedInTheCharmeraFolder() = runTest {
-    val result = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG))
+    val result = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) {}
 
     assertTrue("$result", result is PhotoImportResult.Saved)
     val (id, row) = store.rows.entries.single()
@@ -41,7 +47,7 @@ class MediaStoreImporterTest {
 
   @Test
   fun aSavedPhotoIsFoundUntilItIsDeletedFromThePhone() = runTest {
-    val saved = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) as PhotoImportResult.Saved
+    val saved = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) {} as PhotoImportResult.Saved
     val lookup = MediaStorePhoneMediaLookup(context)
 
     assertEquals("PICT0000.jpg", lookup.find(saved.savedUri)?.displayName)
@@ -53,7 +59,7 @@ class MediaStoreImporterTest {
   fun aPhotoShorterThanTheCameraSaysIsNotSaved() = runTest {
     val item = cameraFile("PICT0000.jpg", JPEG).copy(sizeBytes = JPEG.size + 1L)
 
-    assertTrue(MediaStorePhotoImporter(context).importPhoto(item) is PhotoImportResult.Failed)
+    assertTrue(MediaStorePhotoImporter(context).importPhoto(item) {} is PhotoImportResult.Failed)
     assertTrue(store.rows.isEmpty())
   }
 
@@ -61,7 +67,7 @@ class MediaStoreImporterTest {
   fun aPhotoThatThePhoneDidNotStoreIsRemovedAgain() = runTest {
     store.storeBytes = false
 
-    val result = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG))
+    val result = MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) {}
 
     assertTrue("$result", result is PhotoImportResult.Failed)
     assertTrue(store.rows.isEmpty())
@@ -69,7 +75,7 @@ class MediaStoreImporterTest {
 
   @Test
   fun aConvertedVideoIsPublishedAndTheTemporaryFileRemoved() = runTest {
-    val result = videoImporter { it.writeBytes(ByteArray(5000)); null }.importVideo(aviFile()) {}
+    val result = videoImporter { it.writeBytes(ByteArray(5000)); null }.importVideo(aviFile(), {}) {}
 
     assertTrue("$result", result is VideoImportResult.Saved)
     val (id, row) = store.rows.entries.single()
@@ -82,11 +88,47 @@ class MediaStoreImporterTest {
 
   @Test
   fun aFailedConversionLeavesNothingBehind() = runTest {
-    val result = videoImporter { it.writeBytes(ByteArray(10)); "Encoder failed" }.importVideo(aviFile()) {}
+    val result = videoImporter { it.writeBytes(ByteArray(10)); "Encoder failed" }.importVideo(aviFile(), {}) {}
 
     assertEquals(VideoImportResult.Failed("Encoder failed"), result)
     assertTrue(store.rows.isEmpty())
     assertTrue(temporaryVideos().isEmpty())
+  }
+
+  @Test
+  fun cancellingWhileAPhotoIsPublishedStillRecordsIt() = runTest {
+    var recorded: PhotoImportResult.Saved? = null
+    val sync = launch(start = CoroutineStart.LAZY) {
+      MediaStorePhotoImporter(context).importPhoto(cameraFile("PICT0000.jpg", JPEG)) { saved ->
+        currentSync?.cancel()
+        yield()
+        recorded = saved
+      }
+    }
+    currentSync = sync
+    sync.join()
+
+    assertTrue(sync.isCancelled)
+    assertEquals(1, store.rows.size)
+    assertNotNull(recorded)
+  }
+
+  @Test
+  fun cancellingWhileAVideoIsPublishedStillRecordsIt() = runTest {
+    var recorded: VideoImportResult.Saved? = null
+    val sync = launch(start = CoroutineStart.LAZY) {
+      videoImporter { it.writeBytes(ByteArray(5000)); null }.importVideo(aviFile(), {}) { saved ->
+        currentSync?.cancel()
+        yield()
+        recorded = saved
+      }
+    }
+    currentSync = sync
+    sync.join()
+
+    assertTrue(sync.isCancelled)
+    assertEquals(1, store.rows.size)
+    assertNotNull(recorded)
   }
 
   /** [convert] writes the output file and returns a failure reason, or null for success. */

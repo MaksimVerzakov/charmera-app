@@ -10,9 +10,10 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!-- Without USB host the camera can't be connected, so Google Play hides the app from such phones. -->
     <uses-feature
         android:name="android.hardware.usb.host"
-        android:required="false" />
+        android:required="true" />
 
     <application
         android:allowBackup="true"

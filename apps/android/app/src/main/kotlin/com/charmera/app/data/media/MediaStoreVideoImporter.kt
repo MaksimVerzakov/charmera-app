@@ -14,6 +14,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -42,6 +43,7 @@ class MediaStoreVideoImporter(
   override suspend fun importVideo(
     item: CameraMediaItem,
     onProgress: (Float) -> Unit,
+    onSaved: suspend (VideoImportResult.Saved) -> Unit,
   ): VideoImportResult = withContext(Dispatchers.IO) {
     if (item.type != MediaType.Video) {
       return@withContext VideoImportResult.Failed("Item '${item.displayName}' is not an AVI video.")
@@ -74,14 +76,16 @@ class MediaStoreVideoImporter(
 
       ensureActive()
 
-      val commitResult = writeToMediaStore(
-        displayName = outputDisplayName,
-        tempMp4 = tempMp4,
-        shotEpochMs = shotEpochMs,
-        shotEpochSec = shotEpochSec,
-        resolvedDate = resolvedDate,
-        durationMs = transcoded.durationMs,
-      )
+      val commitResult = withContext(NonCancellable) {
+        writeToMediaStore(
+          displayName = outputDisplayName,
+          tempMp4 = tempMp4,
+          shotEpochMs = shotEpochMs,
+          shotEpochSec = shotEpochSec,
+          resolvedDate = resolvedDate,
+          durationMs = transcoded.durationMs,
+        ).also { if (it is VideoImportResult.Saved) onSaved(it) }
+      }
 
       onProgress(1.0f)
       commitResult
