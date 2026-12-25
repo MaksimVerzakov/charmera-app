@@ -1,5 +1,6 @@
 package com.charmera.app.ui.viewer
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.media.MediaPlayer
 import android.net.Uri
@@ -27,15 +28,25 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -79,6 +90,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -93,12 +105,16 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.charmera.app.data.media.PhoneMediaGrouper
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.ThumbnailLoader
@@ -138,12 +154,23 @@ private const val POSITION_UPDATE_MS = 40L
 private const val SLOW_LOADING_MS = 500L
 private const val COPY_TIMEOUT_MS = 100L
 
+/** Room below the player controls for the Share and Delete row. */
+private val BottomChromeClearance = CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Xl
+
+private const val SCRIM_EDGE_ALPHA = 0.65f
+/** Dark enough for white text on a white picture (WCAG AA). */
+private const val SCRIM_TEXT_ALPHA = 0.55f
+private const val SCRIM_FADE_ALPHA = 0.2f
+private val ScrimFade = CharmeraSpacing.Xxl + CharmeraSpacing.Lg
+
 /**
  * Swipeable full-screen photo, synced MP4 video, and unconverted Charmera MJPEG `.avi` viewer
  * with tap-to-toggle immersive chrome, animated & clamped pinch-to-zoom, unified Compose video
  * transport controls, and Share/Rotate/Delete actions. It grows out of the tapped gallery tile and shrinks
  * back into the tile of the item on screen, also when pulled down or closed with Android's back gesture.
+ * In landscape the picture fills the whole screen and the controls lie on top of it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaViewerOverlay(
   items: List<PhoneMediaItem>,
@@ -222,7 +249,7 @@ fun MediaViewerOverlay(
       .drawBehind { drawRect(colors.surfaceTicker, alpha = transition.scrimAlpha) },
     color = Color.Transparent,
   ) {
-    Box(
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
         .pointerInput(transition) {
@@ -231,17 +258,21 @@ fun MediaViewerOverlay(
             isEnabled = { transition.isOpen && !isZoomed && !pagerState.isScrollInProgress },
             onClose = { currentOnBack() },
           )
-        }
-        .statusBarsPadding()
-        .navigationBarsPadding(),
+        },
     ) {
+      val isOverlaid = maxWidth > maxHeight
+      val overlayInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+      if (isOverlaid && !showChrome && transition.isOpen) HideSystemBars()
+
       // Horizontally swipeable full-screen stage
       HorizontalPager(
         state = pagerState,
         userScrollEnabled = !isZoomed && transition.isOpen,
         beyondViewportPageCount = if (hasOpened) 1 else 0,
         key = { idx -> items[idx].id },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+          .fillMaxSize()
+          .then(if (isOverlaid) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()),
       ) { page ->
         val pageItem = items[page]
         val isActivePage = page == pagerState.settledPage
@@ -271,6 +302,8 @@ fun MediaViewerOverlay(
               canPlay = isActivePage && hasOpened,
               isHeld = !transition.isOpen,
               showChrome = showChrome,
+              overlayInsets = overlayInsets.takeIf { isOverlaid },
+              onToggleChrome = { showChrome = !showChrome },
             )
             else -> FullScreenVideoStage(
               item = pageItem,
@@ -281,6 +314,8 @@ fun MediaViewerOverlay(
               canPlay = isActivePage && hasOpened,
               isHeld = !transition.isOpen,
               showChrome = showChrome,
+              overlayInsets = overlayInsets.takeIf { isOverlaid },
+              onToggleChrome = { showChrome = !showChrome },
             )
           }
         }
@@ -296,7 +331,7 @@ fun MediaViewerOverlay(
         )
       }
 
-      // Top navigation and centered two-row date/time bar
+      // Top navigation and two-row date/time bar, centered in portrait and next to the arrow in landscape
       AnimatedVisibility(
         visible = showChrome,
         enter = fadeIn(),
@@ -308,7 +343,16 @@ fun MediaViewerOverlay(
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surfaceTicker)
+            .then(
+              if (isOverlaid) {
+                Modifier
+                  .background(edgeScrim(colors.surfaceTicker, isAtTop = true, covered = 0.5f))
+                  .windowInsetsPadding(overlayInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                  .padding(bottom = ScrimFade)
+              } else {
+                Modifier.statusBarsPadding().background(colors.surfaceTicker)
+              },
+            )
             .padding(horizontal = CharmeraSpacing.Sm, vertical = CharmeraSpacing.Sm),
         ) {
           IconButton(
@@ -323,9 +367,9 @@ fun MediaViewerOverlay(
           }
           Column(
             modifier = Modifier
-              .align(Alignment.Center)
+              .align(if (isOverlaid) Alignment.CenterStart else Alignment.Center)
               .padding(horizontal = CharmeraSpacing.Xxl + CharmeraSpacing.Lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = if (isOverlaid) Alignment.Start else Alignment.CenterHorizontally,
           ) {
             Text(
               text = formattedDate,
@@ -338,7 +382,7 @@ fun MediaViewerOverlay(
             Text(
               text = formattedTime,
               style = CharmeraTheme.type.monoMeta,
-              color = colors.inkInverseSecondary,
+              color = if (isOverlaid) colors.inkInverse else colors.inkInverseSecondary,
               textAlign = TextAlign.Center,
               maxLines = 1,
             )
@@ -358,7 +402,19 @@ fun MediaViewerOverlay(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surfaceTicker)
+            .then(
+              if (isOverlaid) {
+                // Videos bring their own scrim, which also covers the player controls
+                val isPhoto = currentItem.type == MediaType.Photo
+                val scrim = Modifier.background(edgeScrim(colors.surfaceTicker, isAtTop = false, covered = 0.5f))
+                Modifier
+                  .then(if (isPhoto) scrim else Modifier)
+                  .windowInsetsPadding(overlayInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                  .padding(top = ScrimFade)
+              } else {
+                Modifier.navigationBarsPadding().background(colors.surfaceTicker)
+              },
+            )
             .padding(horizontal = CharmeraSpacing.Xl, vertical = CharmeraSpacing.Md),
           horizontalArrangement = Arrangement.SpaceEvenly,
           verticalAlignment = Alignment.CenterVertically,
@@ -560,10 +616,11 @@ private fun FullScreenAviStage(
   canPlay: Boolean,
   isHeld: Boolean,
   showChrome: Boolean,
+  overlayInsets: WindowInsets?,
+  onToggleChrome: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   val isPreview = LocalInspectionMode.current
-  val bottomChromeClearance = CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Xl
 
   if (isPreview || item.contentUriString.isBlank()) {
     Column(
@@ -572,7 +629,7 @@ private fun FullScreenAviStage(
         .padding(
           start = CharmeraSpacing.Lg,
           end = CharmeraSpacing.Lg,
-          bottom = bottomChromeClearance,
+          bottom = BottomChromeClearance,
         ),
       verticalArrangement = Arrangement.SpaceBetween,
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -640,64 +697,61 @@ private fun FullScreenAviStage(
   val shownFrame = state.currentFrame ?: poster
   SideEffect { stage.copyPicture = { shownFrame } }
 
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(bottom = if (showChrome) bottomChromeClearance else CharmeraSpacing.Md),
-    verticalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Box(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth()
-        .onGloballyPositioned { stage.area = it.areaInRoot() }
-        .graphicsLayer { alpha = pageAlpha() }
-        .clickable(enabled = state.index != null) { player.togglePlayPause() },
-      contentAlignment = Alignment.Center,
-    ) {
-      if (shownFrame != null) {
-        Image(
-          bitmap = shownFrame,
-          contentDescription = item.spokenDescription(),
-          contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize(),
+  VideoStageLayout(
+    stage = stage,
+    pageAlpha = pageAlpha,
+    chromeAlpha = chromeAlpha,
+    showChrome = showChrome,
+    overlayInsets = overlayInsets,
+    canTogglePlay = state.index != null,
+    onTogglePlay = player::togglePlayPause,
+    onToggleChrome = onToggleChrome,
+    controls = { controlsModifier ->
+      if (state.errorMessage == null) {
+        VideoTransportControls(
+          isPlaying = state.isPlaying,
+          isMuted = state.isMuted,
+          positionMs = state.currentPositionMs,
+          durationMs = if (state.index != null) state.durationMs else item.durationMs ?: 0L,
+          onTogglePlay = player::togglePlayPause,
+          onSeekTo = player::seekTo,
+          onToggleMute = player::toggleMute,
+          isOneRow = overlayInsets != null,
+          modifier = controlsModifier,
         )
       }
-
-      when {
-        state.isLoading -> if (canPlay) SlowLoadingIndicator()
-        state.errorMessage != null -> {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-            modifier = Modifier.padding(CharmeraSpacing.Lg),
-          ) {
-            CharmeraStatusBadge(label = "PLAYBACK ERROR", tone = StatusBadgeTone.Error)
-            Text(
-              text = state.errorMessage!!,
-              style = CharmeraTheme.type.body,
-              color = colors.inkInverse,
-            )
-          }
-        }
-      }
-      PausedIcon(isVisible = state.index != null && !state.isPlaying && !isHeld)
-    }
-
-    if (state.errorMessage == null && showChrome) {
-      VideoTransportControls(
-        isPlaying = state.isPlaying,
-        isMuted = state.isMuted,
-        positionMs = state.currentPositionMs,
-        durationMs = if (state.index != null) state.durationMs else item.durationMs ?: 0L,
-        onTogglePlay = player::togglePlayPause,
-        onSeekTo = player::seekTo,
-        onToggleMute = player::toggleMute,
-        modifier = Modifier
-          .graphicsLayer { alpha = chromeAlpha() }
-          .padding(horizontal = CharmeraSpacing.Lg),
+    },
+  ) {
+    if (shownFrame != null) {
+      Image(
+        bitmap = shownFrame,
+        contentDescription = item.spokenDescription(),
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
       )
     }
+
+    when {
+      state.isLoading -> if (canPlay) SlowLoadingIndicator()
+      state.errorMessage != null -> {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
+          modifier = Modifier.padding(CharmeraSpacing.Lg),
+        ) {
+          CharmeraStatusBadge(label = "PLAYBACK ERROR", tone = StatusBadgeTone.Error)
+          Text(
+            text = state.errorMessage!!,
+            style = CharmeraTheme.type.body,
+            color = colors.inkInverse,
+          )
+        }
+      }
+    }
+    PausedIcon(
+      isVisible = state.index != null && !state.isPlaying && !isHeld,
+      onClick = if (overlayInsets != null) player::togglePlayPause else null,
+    )
   }
 }
 
@@ -711,10 +765,11 @@ private fun FullScreenVideoStage(
   canPlay: Boolean,
   isHeld: Boolean,
   showChrome: Boolean,
+  overlayInsets: WindowInsets?,
+  onToggleChrome: () -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   val isPreview = LocalInspectionMode.current
-  val bottomChromeClearance = CharmeraSpacing.Xxl * 2 + CharmeraSpacing.Xl
 
   if (isPreview || item.contentUriString.isBlank()) {
     Column(
@@ -723,7 +778,7 @@ private fun FullScreenVideoStage(
         .padding(
           start = CharmeraSpacing.Lg,
           end = CharmeraSpacing.Lg,
-          bottom = bottomChromeClearance,
+          bottom = BottomChromeClearance,
         ),
       verticalArrangement = Arrangement.SpaceBetween,
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -825,69 +880,16 @@ private fun FullScreenVideoStage(
     runCatching { mediaPlayerRef?.setVolume(vol, vol) }
   }
 
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(bottom = if (showChrome) bottomChromeClearance else CharmeraSpacing.Md),
-    verticalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Box(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth()
-        .onGloballyPositioned { stage.area = it.areaInRoot() }
-        .graphicsLayer { alpha = pageAlpha() }
-        .clickable { togglePlay() },
-      contentAlignment = Alignment.Center,
-    ) {
-      if (canPlay) {
-        AndroidView(
-          factory = { ctx ->
-            VideoView(ctx).apply {
-              setOnPreparedListener { player ->
-                mediaPlayerRef = player
-                player.isLooping = false
-                val vol = if (isMuted) 0f else 1f
-                player.setVolume(vol, vol)
-                if (player.duration > 0) durationMs = player.duration.toLong()
-                start()
-                isPlaying = true
-              }
-              setOnInfoListener { _, what, _ ->
-                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) hasFirstFrame = true
-                false
-              }
-              setOnCompletionListener {
-                isPlaying = false
-                positionMs = durationMs
-              }
-              setVideoURI(Uri.parse(item.contentUriString))
-            }.also { videoViewRef = it }
-          },
-          onRelease = { view ->
-            runCatching { view.stopPlayback() }
-            mediaPlayerRef = null
-            videoViewRef = null
-            isPlaying = false
-            positionMs = 0L
-          },
-          modifier = Modifier.fillMaxSize(),
-        )
-      }
-
-      if (!hasFirstFrame && poster != null) {
-        Image(
-          bitmap = poster,
-          contentDescription = item.spokenDescription(),
-          contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize(),
-        )
-      }
-      if (canPlay && !hasFirstFrame) SlowLoadingIndicator()
-      PausedIcon(isVisible = hasFirstFrame && !isPlaying && !isHeld)
-    }
-
-    if (showChrome) {
+  VideoStageLayout(
+    stage = stage,
+    pageAlpha = pageAlpha,
+    chromeAlpha = chromeAlpha,
+    showChrome = showChrome,
+    overlayInsets = overlayInsets,
+    canTogglePlay = true,
+    onTogglePlay = ::togglePlay,
+    onToggleChrome = onToggleChrome,
+    controls = { controlsModifier ->
       VideoTransportControls(
         isPlaying = isPlaying,
         isMuted = isMuted,
@@ -899,11 +901,164 @@ private fun FullScreenVideoStage(
           runCatching { videoViewRef?.seekTo(targetMs.toInt()) }
         },
         onToggleMute = ::toggleMute,
-        modifier = Modifier
-          .graphicsLayer { alpha = chromeAlpha() }
-          .padding(horizontal = CharmeraSpacing.Lg),
+        isOneRow = overlayInsets != null,
+        modifier = controlsModifier,
+      )
+    },
+  ) {
+    if (canPlay) {
+      AndroidView(
+        factory = { ctx ->
+          VideoView(ctx).apply {
+            setOnPreparedListener { player ->
+              mediaPlayerRef = player
+              player.isLooping = false
+              val vol = if (isMuted) 0f else 1f
+              player.setVolume(vol, vol)
+              if (player.duration > 0) durationMs = player.duration.toLong()
+              start()
+              isPlaying = true
+            }
+            setOnInfoListener { _, what, _ ->
+              if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) hasFirstFrame = true
+              false
+            }
+            setOnCompletionListener {
+              isPlaying = false
+              positionMs = durationMs
+            }
+            setVideoURI(Uri.parse(item.contentUriString))
+          }.also { videoViewRef = it }
+        },
+        onRelease = { view ->
+          runCatching { view.stopPlayback() }
+          mediaPlayerRef = null
+          videoViewRef = null
+          isPlaying = false
+          positionMs = 0L
+        },
+        modifier = Modifier.fillMaxSize(),
       )
     }
+
+    if (!hasFirstFrame && poster != null) {
+      Image(
+        bitmap = poster,
+        contentDescription = item.spokenDescription(),
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
+    if (canPlay && !hasFirstFrame) SlowLoadingIndicator()
+    PausedIcon(
+      isVisible = hasFirstFrame && !isPlaying && !isHeld,
+      onClick = if (overlayInsets != null) ::togglePlay else null,
+    )
+  }
+}
+
+/**
+ * A video with its player controls. In portrait the controls sit below the picture and a tap plays or
+ * pauses. In landscape, when [overlayInsets] is set, they lie on top of it and a tap hides or shows them.
+ */
+@Composable
+private fun VideoStageLayout(
+  stage: ViewerStage,
+  pageAlpha: () -> Float,
+  chromeAlpha: () -> Float,
+  showChrome: Boolean,
+  overlayInsets: WindowInsets?,
+  canTogglePlay: Boolean,
+  onTogglePlay: () -> Unit,
+  onToggleChrome: () -> Unit,
+  controls: @Composable (Modifier) -> Unit,
+  picture: @Composable BoxScope.() -> Unit,
+) {
+  val pictureModifier = Modifier
+    .onGloballyPositioned { stage.area = it.areaInRoot() }
+    .graphicsLayer { alpha = pageAlpha() }
+  val controlsModifier = Modifier.padding(horizontal = CharmeraSpacing.Lg)
+
+  if (overlayInsets != null) {
+    Box(modifier = Modifier.fillMaxSize()) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .then(pictureModifier)
+          .clickable(
+            interactionSource = null,
+            indication = null,
+            onClickLabel = if (showChrome) "Hide controls" else "Show controls",
+            onClick = onToggleChrome,
+          ),
+        contentAlignment = Alignment.Center,
+        content = picture,
+      )
+      AnimatedVisibility(
+        visible = showChrome,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .graphicsLayer { alpha = chromeAlpha() },
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(edgeScrim(CharmeraTheme.colors.surfaceTicker, isAtTop = false, covered = 0.65f))
+            .windowInsetsPadding(overlayInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(top = ScrimFade, bottom = BottomChromeClearance),
+        ) {
+          controls(controlsModifier)
+        }
+      }
+    }
+  } else {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(bottom = if (showChrome) BottomChromeClearance else CharmeraSpacing.Md),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .then(pictureModifier)
+          .clickable(enabled = canTogglePlay, onClick = onTogglePlay),
+        contentAlignment = Alignment.Center,
+        content = picture,
+      )
+      if (showChrome) controls(controlsModifier.graphicsLayer { alpha = chromeAlpha() })
+    }
+  }
+}
+
+/**
+ * A shadow from the top or bottom edge that keeps the controls readable on any picture. It stays dark
+ * for the [covered] part, where the text is, and fades out softly after it.
+ */
+private fun edgeScrim(color: Color, isAtTop: Boolean, covered: Float): Brush {
+  val stops = listOf(
+    0f to SCRIM_EDGE_ALPHA,
+    covered to SCRIM_TEXT_ALPHA,
+    (covered + 1f) / 2f to SCRIM_FADE_ALPHA,
+    1f to 0f,
+  ).map { (distance, alpha) -> (if (isAtTop) distance else 1f - distance) to color.copy(alpha = alpha) }
+  return Brush.verticalGradient(*stops.sortedBy { it.first }.toTypedArray())
+}
+
+/** Leaves only the picture on screen. The status and navigation bars return when this leaves. */
+@Composable
+private fun HideSystemBars() {
+  if (LocalInspectionMode.current) return
+  val view = LocalView.current
+  DisposableEffect(view) {
+    val window = (view.context as? Activity)?.window
+    val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+    controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller?.hide(WindowInsetsCompat.Type.systemBars())
+    onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
   }
 }
 
@@ -933,7 +1088,7 @@ private fun SlowLoadingIndicator() {
 }
 
 @Composable
-private fun PausedIcon(isVisible: Boolean) {
+private fun PausedIcon(isVisible: Boolean, onClick: (() -> Unit)?) {
   AnimatedVisibility(
     visible = isVisible,
     enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.8f),
@@ -943,7 +1098,15 @@ private fun PausedIcon(isVisible: Boolean) {
       imageVector = Icons.Outlined.PlayCircleOutline,
       contentDescription = "Play video",
       tint = CharmeraTheme.colors.brandYellow,
-      modifier = Modifier.size(CharmeraSpacing.Xxl * 2),
+      modifier = Modifier
+        .size(CharmeraSpacing.Xxl * 2)
+        .then(
+          if (onClick != null) {
+            Modifier.clip(CharmeraShapes.Full).clickable(role = Role.Button, onClick = onClick)
+          } else {
+            Modifier
+          },
+        ),
     )
   }
 }
@@ -1006,6 +1169,7 @@ private fun VideoTransportControls(
   onSeekTo: (Long) -> Unit,
   onToggleMute: () -> Unit,
   modifier: Modifier = Modifier,
+  isOneRow: Boolean = false,
 ) {
   val colors = CharmeraTheme.colors
   val safeDuration = durationMs.coerceAtLeast(1L)
@@ -1028,6 +1192,7 @@ private fun VideoTransportControls(
           tint = colors.inkInverse,
         )
       }
+      if (isOneRow) TransportTime(positionMs, colors.inkInverse)
       Slider(
         value = fraction,
         onValueChange = { next -> onSeekTo((next * safeDuration).toLong()) },
@@ -1038,6 +1203,7 @@ private fun VideoTransportControls(
           inactiveTrackColor = colors.inkInverseSecondary,
         ),
       )
+      if (isOneRow) TransportTime(durationMs, colors.inkInverse)
       IconButton(onClick = onToggleMute) {
         Icon(
           imageVector = if (isMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
@@ -1046,24 +1212,23 @@ private fun VideoTransportControls(
         )
       }
     }
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = CharmeraSpacing.Md),
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(
-        text = formatViewerClock(positionMs),
-        style = CharmeraTheme.type.monoMeta,
-        color = colors.inkInverse,
-      )
-      Text(
-        text = formatViewerClock(durationMs),
-        style = CharmeraTheme.type.monoMeta,
-        color = colors.inkInverseSecondary,
-      )
+    if (!isOneRow) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = CharmeraSpacing.Md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        TransportTime(positionMs, colors.inkInverse)
+        TransportTime(durationMs, colors.inkInverseSecondary)
+      }
     }
   }
+}
+
+@Composable
+private fun TransportTime(ms: Long, color: Color) {
+  Text(text = formatViewerClock(ms), style = CharmeraTheme.type.monoMeta, color = color)
 }
 
 @Composable
@@ -1080,7 +1245,6 @@ private fun ViewerActionButton(
         minHeight = CharmeraSpacing.Xl * 2,
       )
       .clip(CharmeraShapes.Card)
-      .background(colors.surfaceTicker)
       .clickable(role = Role.Button, onClick = onClick)
       .padding(horizontal = CharmeraSpacing.Lg, vertical = CharmeraSpacing.Sm),
     horizontalAlignment = Alignment.CenterHorizontally,
