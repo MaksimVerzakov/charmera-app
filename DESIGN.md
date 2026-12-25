@@ -113,6 +113,7 @@ The second blind-box series, picked with `CharmeraSeriesSwitch`. Metallic shells
   - `radius.pill` = `60dp` (primary/secondary buttons, filter chips, status pills)
   - `radius.full` = `999dp` (circular play/close/hotspot buttons, status dots)
 - **Gallery Grid:** 3 columns, or 6 from `600dp` wide (phones in landscape). Both mix plain tiles with `2x2`, `3x2` and `2x3` ones, using the patterns in `BentoGridPlanner`, and a wide gallery of two or more items never ends in a gap. Turning the phone keeps the same photos on screen.
+- **Photo and Video Viewer:** In portrait the controls sit on black above and below the picture. In landscape the picture fills the screen and the controls lie on top of it, on a soft `surface.ticker` shadow from the top and bottom edges, with the date next to the back arrow and the video times in the same row as the slider. A tap hides them together with Android's own bars, also on a video, where the play button plays and pauses.
 - **Touch Targets:** Minimum `48dp × 48dp` for all interactive controls.
 
 ---
@@ -181,7 +182,7 @@ Every visible string, subtitle, badge, and banner competes with the user's photo
 | **Delete dialog** | Title `Delete photo?` + single-line checkbox `Also delete from Charmera` + `Cancel` / `Delete` | Explaining sync-tombstone behavior in a paragraph + adding a subtitle under the checkbox |
 | **Post-delete feedback** | Remove the item immediately from the grid/viewer (no banner) | Showing a persistent dismissible banner `"Deleted from phone · Queued to delete..."` |
 | **Settings card** | `"Remove synced files from Charmera."` | `"Delete photos and videos from your Charmera that are already synced to this phone."` |
-| **Viewer header** | Centered two-row date & time (`Tue, 22 Dec 2026` / `12:35`) | Adding raw camera filenames (`PICT0003.jpg`), item counters, or format tags |
+| **Viewer header** | Two-row date & time, centered in portrait (`Tue, 22 Dec 2026` / `12:35`) | Adding raw camera filenames (`PICT0003.jpg`), item counters, or format tags |
 | **Sync progress** | Main screen: only the Material 3 loading indicator (no container, above the photos), then the result in an area of the same size. Never a message at the bottom. Settings: `"3 items left"` | `"Fingerprinting 3/8"`, `"Transcoding 3/8 · PICT0003.avi (40%)"` |
 
 ---
