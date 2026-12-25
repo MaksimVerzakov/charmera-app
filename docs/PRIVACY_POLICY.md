@@ -1,4 +1,4 @@
-# Privacy Policy: Charmera Gallery
+# Privacy Policy: Charmatic
 
 <!-- The app shows this same text (PrivacyPolicyText.kt). PrivacyPolicyTest fails if the two differ. -->
 
@@ -6,7 +6,7 @@ Effective December 25, 2026
 
 ## Summary
 
-Charmera Gallery works entirely on your phone. It collects no personal data, and the developer receives none.
+Charmatic works entirely on your phone. It collects no personal data, and the developer receives none.
 
 The app has no internet permission and contains no ads, analytics or crash reporting.
 
@@ -60,4 +60,4 @@ For privacy questions, contact the developer at the email address on the app's G
 
 ## Unofficial app
 
-Charmera Gallery is an independent app. It is not affiliated with, endorsed by or sponsored by Eastman Kodak Company or RETO Production Limited.
+Charmatic is an independent app. It is not affiliated with, endorsed by or sponsored by Eastman Kodak Company or RETO Production Limited.

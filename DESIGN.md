@@ -1,4 +1,4 @@
-# Charmera Gallery — Design System
+# Charmatic — Design System
 
 **Read this before adding any screen, component, dialog, or styling.** Do not invent ad-hoc styles. Every color, radius, spacing step, and typography role is defined in [`packages/design-tokens/tokens.json`](./packages/design-tokens/tokens.json) and mapped into platform theme files (`apps/android` Compose theme first; iOS SwiftUI and Web CSS tokens in future milestones).
 
@@ -8,7 +8,7 @@
 
 ## 1. Visual Identity in One Paragraph
 
-Charmera App channels the official **Kodak Charmera** (1987 Kodak Fling homage) product design from `kodak.com` and `kodak.retopro.co`:
+Charmatic channels the official **Kodak Charmera** (1987 Kodak Fling homage) product design from `kodak.com` and `kodak.retopro.co`:
 - **Color Blocking:** High-contrast **Kodak Amber Yellow (`#FFB700`)** edge-to-edge top brand chrome, crisp **Pure White (`#FFFFFF`)** gallery canvas, **Spec Gray (`#F4F4F4`)** metadata/settings cards, **Pure Black (`#000000`)** video/dark badge fills, and **Deep Ink (`#1A1A1A`)** typography and solid pill buttons.
 - **Accents with Purpose:** **Kodak Red (`#E30613`)** signals video/recording badges and Kodak heritage accents; **Success Green (`#007E33`)** signals synced media; **Warning Amber (`#FFB74A`)** flags unset camera clocks or fallback dates.
 - **Typography:** Bold, tight-tracked **Barlow** (`700 Bold`, `-0.02em`) headlines paired with clean **Barlow** (`500 Medium`) body copy and tabular monospace numerals for capture dates, `1987` retro labels, resolutions, and EXIF tags.
@@ -138,7 +138,7 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 
 | Component | Role & Visual Pattern |
 | :--- | :--- |
-| `CharmeraTopBar` | `#FFB700` (or active colorway) Material 3 `TopAppBar` with bold `Barlow` `Charmera Gallery` title and right-corner actions |
+| `CharmeraTopBar` | `#FFB700` (or active colorway) Material 3 `TopAppBar` with bold `Barlow` `Charmatic` title and right-corner actions |
 | `CharmeraDeviceIcon` | Borderless `72dp × 48dp` button showing the active Charmera edition's strict straight-on front view directly in the header's top-right corner that opens Settings |
 | `CharmeraBottomBar` | Compact Google Camera-style floating pill switcher with icon-only Photo/Video modes, spring-animated sliding thumb, horizontal swipe support, and active Blind-Box colorway. Hidden while the gallery is empty |
 | `CharmeraSelectionBar` | Google Photos-style sheet at the bottom edge with `Share` and `Delete`, sliding in while photos or videos are selected in place of `CharmeraBottomBar`. `Share` opens Android's own share sheet, which previews everything selected and, from Android 15, lets items be unselected |

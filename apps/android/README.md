@@ -1,4 +1,4 @@
-# Charmera App — Android (`apps/android`)
+# Charmatic — Android (`apps/android`)
 
 Native **Kotlin + Jetpack Compose + Material 3** companion app for the Kodak Charmera keychain digital camera.
 
@@ -19,7 +19,7 @@ cd apps/android
 An emulator has no USB port, so debug builds contain a simulated Charmera with a 32 GB FAT32 card. The app reads it through its own USB storage protocol, file system, sync and clean up. Only Android's USB calls and its USB permission dialog are left out, so test those with a real camera. Release builds don't contain it.
 
 ```bash
-sim() { adb -s emulator-5554 shell am broadcast -n com.xamvz.photosync/com.charmera.app.simulated.SimulatedCameraReceiver -a "$@"; }
+sim() { adb -s emulator-5554 shell am broadcast -n com.xamvz.charmatic/com.charmera.app.simulated.SimulatedCameraReceiver -a "$@"; }
 sim PLUG                                     # first time: a card with 8 photos and 2 videos
 sim UNPLUG
 sim SHOOT --ei photos 2 --ei videos 1        # adds shots to the card

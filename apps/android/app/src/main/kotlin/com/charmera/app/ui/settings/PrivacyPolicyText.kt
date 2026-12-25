@@ -13,7 +13,7 @@ internal object PrivacyPolicyText {
     PrivacyPolicySection(
       title = "Summary",
       paragraphs = listOf(
-        "Charmera Gallery works entirely on your phone. It collects no personal data, and the developer receives none.",
+        "Charmatic works entirely on your phone. It collects no personal data, and the developer receives none.",
         "The app has no internet permission and contains no ads, analytics or crash reporting.",
       ),
     ),
@@ -72,7 +72,7 @@ internal object PrivacyPolicyText {
     PrivacyPolicySection(
       title = "Unofficial app",
       paragraphs = listOf(
-        "Charmera Gallery is an independent app. It is not affiliated with, endorsed by or sponsored by Eastman Kodak Company or RETO Production Limited.",
+        "Charmatic is an independent app. It is not affiliated with, endorsed by or sponsored by Eastman Kodak Company or RETO Production Limited.",
       ),
     ),
   )

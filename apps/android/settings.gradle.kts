@@ -30,7 +30,7 @@ plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "Charmera Companion"
+rootProject.name = "Charmatic"
 
 include(":app")
 include(":charmera-core")
