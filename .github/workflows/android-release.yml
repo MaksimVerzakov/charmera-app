@@ -146,7 +146,12 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-artifacts/* --clobber
           else
+            # Merges close together can finish out of order, and GitHub would call the last one to finish the latest.
+            # A draft (unsigned) can't be the latest.
+            NEWEST=$({ echo "$TAG"; gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName'; } | sort -V | tail -n 1)
+            LATEST=$([ "$SIGNED" = "true" ] && [ "$NEWEST" = "$TAG" ] && echo true || echo false)
             gh release create "$TAG" release-artifacts/* \
+              --latest="$LATEST" \
               --title "Companion for Charmera ${TAG}" \
               --notes "$NOTES" \
               $DRAFT_FLAG
