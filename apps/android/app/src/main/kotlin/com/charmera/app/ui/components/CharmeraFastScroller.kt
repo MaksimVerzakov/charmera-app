@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +70,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val THUMB_LINGER_MS = 1_500L
 private const val MIN_SCROLLABLE_SCREENS = 1.5f
@@ -344,6 +347,7 @@ fun CharmeraFastScroller(
   val colors = CharmeraTheme.colors
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
+  val scope = rememberCoroutineScope()
   val currentEpochMsForIndex by rememberUpdatedState(epochMsForItemIndex)
   val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
 
@@ -549,6 +553,8 @@ fun CharmeraFastScroller(
                 dragFraction = initialFraction
                 isDragging = true
                 currentOnDraggingChanged(true)
+                // The list would keep gliding under a held thumb and jump back at the first move
+                if (currentListState.isScrollInProgress) scope.launch { currentListState.stopScroll() }
                 haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
 
                 var activeYearMonth: YearMonth? = null

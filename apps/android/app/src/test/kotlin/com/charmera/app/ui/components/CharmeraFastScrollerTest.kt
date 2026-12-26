@@ -11,8 +11,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -349,6 +352,40 @@ class CharmeraFastScrollerTest {
     )
     compose.onNode(hasText(oldestMonthYear)).assertDoesNotExist()
     compose.onNodeWithContentDescription("Fast scroll gallery").assertDoesNotExist()
+  }
+
+  @Test
+  fun grabbingTheThumbStopsAGlidingGallery() {
+    val items = photos(400, stepMs = HOUR_MS)
+    show(items)
+    compose.mainClock.autoAdvance = false
+    compose.onRoot().performTouchInput {
+      down(center)
+      repeat(5) { moveBy(Offset(0f, -60f)) }
+      up()
+    }
+    compose.mainClock.advanceTimeBy(150)
+
+    compose.onNodeWithContentDescription("Fast scroll gallery").performTouchInput { down(center) }
+    compose.mainClock.advanceTimeBy(100)
+    val whenGrabbed = tilePositions(items)
+    compose.mainClock.advanceTimeBy(1_000)
+
+    assertTrue("some photos are on screen", whenGrabbed.isNotEmpty())
+    assertEquals(whenGrabbed, tilePositions(items))
+
+    compose.onRoot().performTouchInput { up() }
+    compose.waitForIdle()
+    compose.mainClock.advanceTimeBy(2_000)
+    compose.onNodeWithContentDescription("Fast scroll gallery").assertDoesNotExist()
+  }
+
+  private fun tilePositions(items: List<PhoneMediaItem>): Map<String, Float> {
+    val names = items.map { it.spokenDescription() }.toSet()
+    return compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull { node ->
+      node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull { it in names }
+        ?.let { it to node.positionInRoot.y }
+    }.toMap()
   }
 
   @Test

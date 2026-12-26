@@ -132,4 +132,17 @@ class OneWaySyncPlannerTest {
     assertEquals(2, plan.alreadySyncedCount)
     assertEquals(2, plan.skippedPreviouslyDeletedCount)
   }
+
+  @Test
+  fun aNewShotThatReusesADeletedNameOnTheSameDayIsImported() {
+    val deletedAt = 1_797_970_000_000L
+    val plan = OneWaySyncPlanner.plan(
+      cameraItems = listOf(item("PICT0000.jpg", deletedAt + 5 * 3_600_000L, "fp_new")),
+      syncedLedger = emptyMap(),
+      skipDeletedFromPhone = true,
+      deletedTombstones = listOf(DeletedMediaTombstone("PICT0000", MediaType.Photo, deletedAt)),
+    )
+
+    assertEquals(listOf("fp_new"), plan.toImport.map { it.fingerprint })
+  }
 }

@@ -18,8 +18,8 @@ data class SyncedLedgerRecord(
 /**
  * Fallback tombstone recorded when a user deletes a pre-existing `DCIM/Charmatic` file inside the
  * app that did not yet have a SHA-256 entry in `sync_ledger`. Matching requires the same filename
- * stem, media type, and capture timestamp within 24 hours so re-used filenames after formatting an
- * SD card later still import normally.
+ * stem, media type, and capture time ([OneWaySyncPlanner.isSameUntrackedShot]) so re-used filenames
+ * after formatting an SD card still import normally.
  */
 data class DeletedMediaTombstone(
   val nameStem: String,
@@ -41,7 +41,8 @@ data class OneWaySyncPlan(
 )
 
 object OneWaySyncPlanner {
-  private const val TOMBSTONE_TIME_TOLERANCE_MS = 24L * 60L * 60L * 1000L
+  /** Covers the card's two-second time steps and the time the camera takes to write a file. */
+  private const val SAME_SHOT_TIME_TOLERANCE_MS = 10_000L
 
   fun plan(
     cameraItems: List<FingerprintedCameraItem>,
@@ -108,14 +109,22 @@ object OneWaySyncPlanner {
     item: CameraMediaItem,
     tombstones: List<DeletedMediaTombstone>,
   ): Boolean {
-    if (tombstones.isEmpty()) return false
-    val itemStem = normalizeStem(item.displayName)
-    return tombstones.any { t ->
-      t.type == item.type &&
-        normalizeStem(t.nameStem) == itemStem &&
-        abs(item.lastModifiedEpochMs - t.capturedEpochMs) <= TOMBSTONE_TIME_TOLERANCE_MS
-    }
+    return tombstones.any { t -> isSameUntrackedShot(item, t.nameStem, t.type, t.capturedEpochMs) }
   }
+
+  /**
+   * Whether [item] is the shot behind a phone file that has no fingerprint. The camera reuses its
+   * file names after the card is emptied, so the time has to agree too. When in doubt the answer is
+   * no: the file then stays on the camera and is imported.
+   */
+  internal fun isSameUntrackedShot(
+    item: CameraMediaItem,
+    phoneName: String,
+    type: MediaType,
+    capturedEpochMs: Long,
+  ): Boolean = item.type == type &&
+    abs(item.lastModifiedEpochMs - capturedEpochMs) <= SAME_SHOT_TIME_TOLERANCE_MS &&
+    normalizeStem(item.displayName) == normalizeStem(phoneName)
 
   fun normalizeStem(fileName: String): String =
     fileName

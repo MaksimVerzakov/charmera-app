@@ -43,4 +43,19 @@ class PendingCameraDeleteMatcherTest {
     assertEquals(listOf(1L, 2L), matched.map { it.target.id })
     assertEquals(listOf("PICT0001.jpg", "MOVI0004.avi"), matched.map { it.cameraItem.item.displayName })
   }
+
+  @Test
+  fun aNewShotThatReusesTheNameOnTheSameDayIsNeverDeleted() {
+    val deletedAt = 1_797_970_000_000L
+    val target = PendingCameraDeleteTarget(1L, null, "PICT0000", MediaType.Photo, deletedAt)
+
+    fun matchesShotTakenAfter(ms: Long) = PendingCameraDeleteMatcher.match(
+      cameraItems = listOf(camItem("PICT0000.jpg", deletedAt + ms, "fp_new")),
+      targets = listOf(target),
+    ).isNotEmpty()
+
+    assertEquals(false, matchesShotTakenAfter(5 * 3_600_000L))
+    assertEquals(false, matchesShotTakenAfter(60_000L))
+    assertEquals(true, matchesShotTakenAfter(2_000L))
+  }
 }

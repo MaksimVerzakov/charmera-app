@@ -172,17 +172,23 @@ class OneWaySyncEngine(
       )
 
       if (item.type == MediaType.Video) {
+        var reportedPercent = 0
         val result = videoImporter.importVideo(
           item = item,
           onProgress = { frac ->
-            onProgress(
-              SyncRunProgress(
-                phase = SyncPhase.Importing,
-                completed = idx,
-                total = plan.toImport.size,
-                itemPercent = (frac * 100f).toInt().coerceIn(0, 100),
-              ),
-            )
+            // The converter reports every frame, but only a new percentage is worth showing
+            val percent = (frac * 100f).toInt().coerceIn(0, 100)
+            if (percent != reportedPercent) {
+              reportedPercent = percent
+              onProgress(
+                SyncRunProgress(
+                  phase = SyncPhase.Importing,
+                  completed = idx,
+                  total = plan.toImport.size,
+                  itemPercent = percent,
+                ),
+              )
+            }
           },
           onSaved = { saved ->
             ledger.recordSynced(
