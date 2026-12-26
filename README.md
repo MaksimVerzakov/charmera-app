@@ -31,7 +31,7 @@ The app has no internet permission, ads or analytics. See [`SECURITY.md`](./SECU
 ## Monorepo Structure
 
 ```text
-charmera-app/
+charmatic/
 ├── AGENTS.md                   # Universal agentic workflow, PR, SemVer & guardrail rules
 ├── CLAUDE.md                   # Pointer to AGENTS.md
 ├── DESIGN.md                   # Kodak Charmera visual design system & component registry

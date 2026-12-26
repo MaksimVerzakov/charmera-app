@@ -43,7 +43,7 @@
      ```markdown
      | Screen | Before (`main`) | After (PR) |
      | --- | :---: | :---: |
-     | Camera | <img src="https://github.com/MaksimVerzakov/charmera-app/blob/pr-assets/pr-<N>/before-camera.png?raw=true" width="260" /> | <img src="https://github.com/MaksimVerzakov/charmera-app/blob/pr-assets/pr-<N>/after-camera.png?raw=true" width="260" /> |
+     | Camera | <img src="https://github.com/MaksimVerzakov/charmatic/blob/pr-assets/pr-<N>/before-camera.png?raw=true" width="260" /> | <img src="https://github.com/MaksimVerzakov/charmatic/blob/pr-assets/pr-<N>/after-camera.png?raw=true" width="260" /> |
      ```
 
 ---
