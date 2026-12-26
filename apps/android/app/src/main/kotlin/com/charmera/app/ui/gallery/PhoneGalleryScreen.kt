@@ -47,7 +47,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,7 @@ import com.charmera.app.data.media.ThumbnailLoader
 import com.charmera.app.data.media.spokenDescription
 import com.charmera.app.ui.components.CharmeraEditionCard
 import com.charmera.app.ui.components.CharmeraEmptyState
+import com.charmera.app.ui.components.CharmeraFastScroller
 import com.charmera.app.ui.components.CharmeraStorageCard
 import com.charmera.app.ui.components.CharmeraSyncCard
 import com.charmera.app.ui.components.GalleryTab
@@ -102,8 +105,11 @@ import com.charmera.core.gallery.BentoGridPlanner
 import com.charmera.core.gallery.SmartCropFocalPoint
 import com.charmera.core.model.MediaType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val DATE_LINGER_MS = 1_000L
+private const val FAST_SCROLL_DECODE_DEFER_MS = 120L
 
 /**
  * Main gallery screen always displaying photos or videos from the phone's Charmatic folders
@@ -380,6 +386,8 @@ private fun GalleryGridContent(
     if (!isFullyVisible) listState.scrollToItem(blockIdx, cell.row * rowPx)
   }
 
+  val isFastScrollingState = remember { mutableStateOf(false) }
+
   Box(
     modifier = Modifier.fillMaxSize(),
   ) {
@@ -412,6 +420,7 @@ private fun GalleryGridContent(
             isSelectionMode = isSelectionMode,
             isSelected = isSelected,
             isInViewer = item.id == viewedItemId,
+            isFastScrollingState = isFastScrollingState,
             tilePositions = tilePositions,
             onItemClick = onItemClick,
             onToggleSelection = onToggleSelection,
@@ -420,33 +429,33 @@ private fun GalleryGridContent(
       }
     }
 
-    GalleryFloatingDateOverlay(
+    GalleryScrollOverlays(
       listState = listState,
       blocks = blocks,
       tabItems = tabItems,
       rowPx = rowPx,
       isCurrentTab = isCurrentTab,
       anchor = anchor,
-      modifier = Modifier
-        .align(Alignment.TopCenter)
-        .padding(top = CharmeraSpacing.Md),
+      isFastScrollingState = isFastScrollingState,
+      modifier = Modifier.fillMaxSize(),
     )
   }
 }
 
 /**
- * Isolated scroll-position observer for the floating date pill and rotation anchor so reading
- * `firstVisibleItemIndex`, `isScrollInProgress`, and day-boundary changes never recomposes the
- * gallery grid or its visible tiles.
+ * Isolated scroll-position observer for the floating date pill, right-edge fast-scroll scrubber,
+ * and rotation anchor so reading `firstVisibleItemIndex`, `isScrollInProgress`, and day-boundary
+ * changes never recomposes the gallery grid or its visible tiles.
  */
 @Composable
-private fun GalleryFloatingDateOverlay(
+private fun GalleryScrollOverlays(
   listState: LazyListState,
   blocks: List<BentoBlock>,
   tabItems: List<PhoneMediaItem>,
   rowPx: Int,
   isCurrentTab: Boolean,
   anchor: GalleryAnchor,
+  isFastScrollingState: MutableState<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   val topItemIndex by remember(blocks, rowPx) {
@@ -472,10 +481,15 @@ private fun GalleryFloatingDateOverlay(
     }
   }
 
-  // The date shows only while scrolling, then fades so photos stay unobstructed
+  val isFastScrolling = isFastScrollingState.value
+
+  // The top-center date shows only while scrolling normally, hiding while the fast-scroll thumb's
+  // own attached date bubble is active so two date pills never appear simultaneously.
   var showFloatingDate by remember { mutableStateOf(false) }
-  LaunchedEffect(listState.isScrollInProgress, hasMoreThanOneScreen) {
-    if (listState.isScrollInProgress && hasMoreThanOneScreen) {
+  LaunchedEffect(listState.isScrollInProgress, hasMoreThanOneScreen, isFastScrolling) {
+    if (isFastScrolling) {
+      showFloatingDate = false
+    } else if (listState.isScrollInProgress && hasMoreThanOneScreen) {
       showFloatingDate = true
     } else if (showFloatingDate) {
       delay(DATE_LINGER_MS)
@@ -483,11 +497,27 @@ private fun GalleryFloatingDateOverlay(
     }
   }
 
-  FloatingDatePillOverlay(
-    visible = showFloatingDate && isCurrentTab && activeDateLabel != null,
-    label = activeDateLabel.orEmpty(),
-    modifier = modifier,
-  )
+  Box(modifier = modifier) {
+    FloatingDatePillOverlay(
+      visible = showFloatingDate && !isFastScrolling && isCurrentTab && activeDateLabel != null,
+      label = activeDateLabel.orEmpty(),
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = CharmeraSpacing.Md),
+    )
+
+    CharmeraFastScroller(
+      listState = listState,
+      blocks = blocks,
+      rowPx = rowPx,
+      dateLabelForItemIndex = { itemIndex ->
+        tabItems.getOrNull(itemIndex)?.capturedEpochMs?.let(RelativeDateFormatter::formatEpochMs)
+      },
+      isActiveTab = isCurrentTab,
+      onDraggingChanged = { isFastScrollingState.value = it },
+      modifier = Modifier.fillMaxSize(),
+    )
+  }
 }
 
 /** Binary search over monotonically ordered bento blocks to locate [itemIndex] in O(log B). */
@@ -613,6 +643,7 @@ private fun PhoneMediaTile(
   isSelectionMode: Boolean,
   isSelected: Boolean,
   isInViewer: Boolean,
+  isFastScrollingState: State<Boolean>,
   tilePositions: MediaTilePositions,
   onItemClick: (PhoneMediaItem) -> Unit,
   onToggleSelection: (String) -> Unit,
@@ -628,6 +659,14 @@ private fun PhoneMediaTile(
 
   LaunchedEffect(item.contentUriString, revision, item.type, isHero) {
     if (thumbnailLoader != null && item.contentUriString.isNotBlank()) {
+      // While actively scrubbing the fast-scroll thumb across hundreds of photos, briefly defer
+      // uncached disk decodes so transient tiles cancel before touching ContentResolver, while
+      // still waking immediately on release or pausing on a target screen.
+      if (thumbnail == null && isFastScrollingState.value) {
+        withTimeoutOrNull(FAST_SCROLL_DECODE_DEFER_MS) {
+          snapshotFlow { isFastScrollingState.value }.first { !it }
+        }
+      }
       // A tile that grew when the phone turned keeps its small picture until the sharper one is ready
       val targetPx = if (isHero) 720 else 360
       val loaded = if (item.type == MediaType.Photo) {
