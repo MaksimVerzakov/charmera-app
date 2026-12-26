@@ -93,3 +93,10 @@
   node scripts/validate-repo.mjs
   ```
   *(Once `apps/android` is scaffolded in M2+, also run `./gradlew testDebugUnitTest lintDebug` inside `apps/android`.)*
+
+---
+
+## 8. Verify Named References Before Implementing
+
+- Whenever the user cites an existing product, app, UI pattern, or spec as a reference (for example, *"like Google Photos"* or *"use the Material 3 component"*), verify the actual reference (real visuals, official spec, or exact behavior) before designing or building.
+- If you cannot directly inspect or verify how the reference actually looks or behaves, **stop and ask the user to clarify (or share a screenshot/description)** instead of guessing and implementing an approximation.

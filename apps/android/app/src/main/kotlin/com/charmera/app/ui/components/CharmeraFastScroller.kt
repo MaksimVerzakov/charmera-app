@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -28,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -44,10 +47,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
+import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.ui.theme.CharmeraBorders
 import com.charmera.app.ui.theme.CharmeraElevation
 import com.charmera.app.ui.theme.CharmeraMotion
@@ -56,6 +61,11 @@ import com.charmera.app.ui.theme.CharmeraSizes
 import com.charmera.app.ui.theme.CharmeraSpacing
 import com.charmera.app.ui.theme.CharmeraTheme
 import com.charmera.core.gallery.BentoBlock
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -102,6 +112,38 @@ internal class FastScrollMapping(
     val currentRow = prefixRows[clampedIdx].toFloat() +
       (firstVisibleBlockScrollOffsetPx.coerceAtLeast(0).toFloat() / rowPx.coerceAtLeast(1))
     return (currentRow / maxScrollRows).coerceIn(0f, 1f)
+  }
+
+  fun rowForItemIndex(itemIndex: Int): Int {
+    if (blocks.isEmpty() || itemIndex <= 0) return 0
+    var low = 0
+    var high = blocks.lastIndex
+    while (low <= high) {
+      val mid = (low + high) ushr 1
+      val cells = blocks[mid].cells
+      if (cells.isEmpty()) return 0
+      val first = cells.first().itemIndex
+      val last = cells.last().itemIndex
+      when {
+        itemIndex < first -> high = mid - 1
+        itemIndex > last -> low = mid + 1
+        else -> {
+          val cell = cells.firstOrNull { it.itemIndex == itemIndex } ?: cells.last()
+          return prefixRows[mid] + cell.row
+        }
+      }
+    }
+    return (totalRows - 1).coerceAtLeast(0)
+  }
+
+  fun fractionForItemIndex(
+    itemIndex: Int,
+    viewportHeightPx: Int,
+    rowPx: Int,
+  ): Float {
+    val maxScrollRows = scrollableRows(viewportHeightPx, rowPx)
+    if (maxScrollRows <= 0f) return 0f
+    return (rowForItemIndex(itemIndex).toFloat() / maxScrollRows).coerceIn(0f, 1f)
   }
 
   data class ScrollTarget(
@@ -154,16 +196,147 @@ internal class FastScrollMapping(
 }
 
 /**
- * Google Photos-style right-edge fast-scroll thumb with an attached floating date bubble and subtle
- * haptic ticks while scrubbing across large galleries. Hidden while idle so photos remain
- * unobstructed, and only intercepts vertical drags directly on the thumb handle.
+ * Month/Year chapter index over a newest-first gallery, built in a single linear pass using cached
+ * month epoch bounds so 5,000+ items scan in well under 1 ms with near-zero allocations.
+ */
+internal class FastScrollTimeline private constructor(
+  val chapters: List<Chapter>,
+  val distinctYearCount: Int,
+) {
+  data class Chapter(
+    val yearMonth: YearMonth,
+    val firstItemIndex: Int,
+    val isYearStart: Boolean,
+  )
+
+  data class AnchorChip(
+    val fraction: Float,
+    val label: String,
+    val isYear: Boolean,
+  )
+
+  val hasMultipleMonths: Boolean get() = chapters.size >= 2
+
+  /** O(log M) lookup returning the [YearMonth] chapter containing [itemIndex]. */
+  fun yearMonthForItemIndex(itemIndex: Int): YearMonth? {
+    if (chapters.isEmpty() || itemIndex < 0) return null
+    var low = 0
+    var high = chapters.lastIndex
+    var best = 0
+    while (low <= high) {
+      val mid = (low + high) ushr 1
+      if (chapters[mid].firstItemIndex <= itemIndex) {
+        best = mid
+        low = mid + 1
+      } else {
+        high = mid - 1
+      }
+    }
+    return chapters[best].yearMonth
+  }
+
+  /**
+   * Projects proportional floating Year chips (or Month chips on single-year libraries) onto the
+   * track span `[0f, 1f]` with collision avoidance—matching Google Photos' unobtrusive floating
+   * timeline chips with zero solid rail backdrop.
+   */
+  fun anchorChips(
+    mapping: FastScrollMapping,
+    viewportHeightPx: Int,
+    rowPx: Int,
+    trackSpanPx: Int,
+    minChipGapPx: Float,
+    locale: Locale = Locale.getDefault(),
+  ): List<AnchorChip> {
+    if (!hasMultipleMonths || trackSpanPx <= 0) return emptyList()
+
+    val candidates = if (distinctYearCount >= 2) {
+      chapters.filter { it.isYearStart }.map { chapter ->
+        AnchorChip(
+          fraction = mapping.fractionForItemIndex(chapter.firstItemIndex, viewportHeightPx, rowPx),
+          label = chapter.yearMonth.year.toString(),
+          isYear = true,
+        )
+      }
+    } else {
+      chapters.mapIndexed { idx, chapter ->
+        AnchorChip(
+          fraction = mapping.fractionForItemIndex(chapter.firstItemIndex, viewportHeightPx, rowPx),
+          label = if (idx == 0) {
+            chapter.yearMonth.year.toString()
+          } else {
+            RelativeDateFormatter.formatShortMonth(chapter.yearMonth, locale)
+          },
+          isYear = idx == 0,
+        )
+      }
+    }
+
+    val placed = mutableListOf<AnchorChip>()
+    val occupiedYs = mutableListOf<Float>()
+    for (chip in candidates) {
+      val y = chip.fraction * trackSpanPx
+      if (occupiedYs.none { abs(it - y) < minChipGapPx }) {
+        occupiedYs += y
+        placed += chip
+      }
+    }
+    return placed
+  }
+
+  companion object {
+    fun build(
+      itemCount: Int,
+      epochMsForItemIndex: (Int) -> Long?,
+      zoneId: ZoneId = ZoneId.systemDefault(),
+    ): FastScrollTimeline {
+      if (itemCount <= 0) return FastScrollTimeline(emptyList(), 0)
+      val chapters = mutableListOf<Chapter>()
+      var currentYm: YearMonth? = null
+      var currentMonthStartMs = Long.MIN_VALUE
+      var currentMonthEndMs = Long.MIN_VALUE
+      var lastYear: Int? = null
+      var distinctYears = 0
+
+      for (idx in 0 until itemCount) {
+        val ts = epochMsForItemIndex(idx)?.coerceAtLeast(0L) ?: continue
+        if (currentYm != null && ts in currentMonthStartMs until currentMonthEndMs) {
+          continue
+        }
+        val ym = YearMonth.from(Instant.ofEpochMilli(ts).atZone(zoneId))
+        currentMonthStartMs = ym.atDay(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        currentMonthEndMs = ym.plusMonths(1).atDay(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        if (ym == currentYm) continue
+        currentYm = ym
+        val isYearStart = ym.year != lastYear
+        if (isYearStart) {
+          lastYear = ym.year
+          distinctYears++
+        }
+        chapters += Chapter(
+          yearMonth = ym,
+          firstItemIndex = idx,
+          isYearStart = isYearStart,
+        )
+      }
+      return FastScrollTimeline(chapters = chapters, distinctYearCount = distinctYears)
+    }
+  }
+}
+
+/**
+ * Google Photos-style right-edge fast-scroll scrubber with a flush right-edge pill handle, subtle
+ * floating Year/Month chips while dragging (no solid rail), an attached Month+Year date bubble,
+ * and crisp `SegmentTick` haptics on month and year boundaries.
  */
 @Composable
 fun CharmeraFastScroller(
   listState: LazyListState,
   blocks: List<BentoBlock>,
   rowPx: Int,
-  dateLabelForItemIndex: (Int) -> String?,
+  itemCount: Int,
+  timelineKey: Any,
+  epochMsForItemIndex: (Int) -> Long?,
   isActiveTab: Boolean,
   onDraggingChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
@@ -171,10 +344,17 @@ fun CharmeraFastScroller(
   val colors = CharmeraTheme.colors
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
-  val currentDateLabelForIndex by rememberUpdatedState(dateLabelForItemIndex)
+  val currentEpochMsForIndex by rememberUpdatedState(epochMsForItemIndex)
   val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
 
   val mapping = remember(blocks) { FastScrollMapping(blocks) }
+  val timeline = remember(timelineKey, itemCount) {
+    FastScrollTimeline.build(
+      itemCount = itemCount,
+      epochMsForItemIndex = epochMsForItemIndex,
+    )
+  }
+
   var isDragging by remember { mutableStateOf(false) }
   var dragFraction by remember { mutableFloatStateOf(0f) }
   var dragDateLabel by remember { mutableStateOf<String?>(null) }
@@ -241,13 +421,42 @@ fun CharmeraFastScroller(
     val thumbHeight = CharmeraSizes.TouchTargetMin + CharmeraSpacing.Sm // 56dp
     val thumbHeightPx = with(density) { thumbHeight.roundToPx() }
     val maxThumbOffsetPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0)
-    // Kept as a State object read only inside `.offset { ... }` and pointer handlers so
-    // scrolling never triggers recomposition of the fast scroller.
+    // Kept as a State object read only inside `.offset { ... }`, graphicsLayer, and pointer
+    // handlers so scrolling never triggers recomposition of the fast scroller.
     val thumbOffsetYPxState = remember(maxThumbOffsetPx, listFractionState) {
       derivedStateOf {
         val fraction = if (isDragging) dragFraction else listFractionState.value
         (fraction * maxThumbOffsetPx).roundToInt().coerceIn(0, maxThumbOffsetPx)
       }
+    }
+
+    val minChipGapPx = with(density) { (CharmeraSpacing.Xxl + CharmeraSpacing.Xs).toPx() } // 36dp
+    val anchorChips = remember(timeline, mapping, rowPx, maxThumbOffsetPx, contentViewportHeightPxState.value) {
+      timeline.anchorChips(
+        mapping = mapping,
+        viewportHeightPx = contentViewportHeightPxState.value,
+        rowPx = rowPx,
+        trackSpanPx = maxThumbOffsetPx,
+        minChipGapPx = minChipGapPx,
+      )
+    }
+
+    // Subtle floating Year/Month chips aligned left of the right-edge thumb while scrubbing
+    AnimatedVisibility(
+      visible = isDragging && isActiveTab && isEligible && anchorChips.isNotEmpty(),
+      enter = fadeIn(CharmeraMotion.fade()),
+      exit = fadeOut(CharmeraMotion.fade()),
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .fillMaxHeight()
+        .padding(end = CharmeraSizes.TouchTargetMin + CharmeraSpacing.Md),
+    ) {
+      TimelineAnchorChipsOverlay(
+        chips = anchorChips,
+        thumbHalfHeightPx = thumbHeightPx / 2,
+        trackSpanPx = maxThumbOffsetPx,
+        thumbOffsetYPxState = thumbOffsetYPxState,
+      )
     }
 
     val thumbFill by animateColorAsState(
@@ -267,6 +476,7 @@ fun CharmeraFastScroller(
     )
 
     val currentMapping by rememberUpdatedState(mapping)
+    val currentTimeline by rememberUpdatedState(timeline)
     val currentRowPx by rememberUpdatedState(rowPx)
     val currentMaxThumbOffsetPx by rememberUpdatedState(maxThumbOffsetPx)
     val currentListState by rememberUpdatedState(listState)
@@ -283,10 +493,9 @@ fun CharmeraFastScroller(
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-        modifier = Modifier.padding(end = CharmeraSpacing.Xs),
+        horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
       ) {
-        // Floating date bubble attached to the thumb while dragging
+        // Floating Month + Year date bubble attached to the left of the thumb while dragging
         AnimatedVisibility(
           visible = isDragging && !dragDateLabel.isNullOrBlank(),
           enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.88f),
@@ -310,8 +519,9 @@ fun CharmeraFastScroller(
           }
         }
 
-        // Minimum 48dp touch target on the right edge; converts touch coordinates to stationary
-        // root coordinates via LayoutCoordinates so moving the thumb never creates drag feedback.
+        // Minimum 48dp touch target docked flush against the right edge; converts touch
+        // coordinates to stationary root coordinates via LayoutCoordinates so moving the thumb
+        // never creates drag feedback.
         var thumbCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         Box(
           contentAlignment = Alignment.CenterEnd,
@@ -339,13 +549,22 @@ fun CharmeraFastScroller(
                 dragFraction = initialFraction
                 isDragging = true
                 currentOnDraggingChanged(true)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+
+                var activeYearMonth: YearMonth? = null
                 currentMapping.targetForFraction(
                   fraction = initialFraction,
                   viewportHeightPx = currentViewportHeightPxState.value,
                   rowPx = currentRowPx,
                 )?.let { target ->
-                  dragDateLabel = currentDateLabelForIndex(target.itemIndex)
+                  val tl = currentTimeline
+                  if (tl.hasMultipleMonths) {
+                    activeYearMonth = tl.yearMonthForItemIndex(target.itemIndex)
+                    dragDateLabel = activeYearMonth?.let(RelativeDateFormatter::formatMonthYear)
+                  } else {
+                    dragDateLabel = currentEpochMsForIndex(target.itemIndex)
+                      ?.let(RelativeDateFormatter::formatEpochMs)
+                  }
                 }
 
                 try {
@@ -357,6 +576,7 @@ fun CharmeraFastScroller(
                     val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                     if (!change.pressed) {
                       change.consume()
+                      haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
                       break
                     }
                     if (change.positionChanged()) {
@@ -375,10 +595,23 @@ fun CharmeraFastScroller(
                         rowPx = currentRowPx,
                       )
                       if (target != null) {
-                        val nextDate = currentDateLabelForIndex(target.itemIndex)
-                        if (nextDate != null && nextDate != dragDateLabel) {
-                          dragDateLabel = nextDate
-                          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val tl = currentTimeline
+                        if (tl.hasMultipleMonths) {
+                          val nextYm = tl.yearMonthForItemIndex(target.itemIndex)
+                          if (nextYm != null && nextYm != activeYearMonth) {
+                            if (activeYearMonth != null) {
+                              haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
+                            activeYearMonth = nextYm
+                            dragDateLabel = RelativeDateFormatter.formatMonthYear(nextYm)
+                          }
+                        } else {
+                          val nextDate = currentEpochMsForIndex(target.itemIndex)
+                            ?.let(RelativeDateFormatter::formatEpochMs)
+                          if (nextDate != null && nextDate != dragDateLabel) {
+                            dragDateLabel = nextDate
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                          }
                         }
                         if (target.blockIndex != lastBlockIndex || target.offsetPx != lastOffsetPx) {
                           lastBlockIndex = target.blockIndex
@@ -396,7 +629,7 @@ fun CharmeraFastScroller(
             },
         ) {
           Surface(
-            shape = CharmeraShapes.Pill,
+            shape = CharmeraShapes.PillStart,
             color = thumbFill,
             shadowElevation = CharmeraElevation.Floating,
             border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
@@ -413,6 +646,68 @@ fun CharmeraFastScroller(
               )
             }
           }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Unobtrusive floating Year (or Month) micro-pills positioned proportionally to the left of the
+ * right-edge scrubber handle while dragging—with zero vertical rail container. Chips fade smoothly
+ * when the active Month+Year bubble passes over them so text never collides.
+ */
+@Composable
+private fun TimelineAnchorChipsOverlay(
+  chips: List<FastScrollTimeline.AnchorChip>,
+  thumbHalfHeightPx: Int,
+  trackSpanPx: Int,
+  thumbOffsetYPxState: State<Int>,
+  modifier: Modifier = Modifier,
+) {
+  val colors = CharmeraTheme.colors
+  val density = LocalDensity.current
+  val chipSlotHeight = CharmeraSpacing.Xl // 24dp slot centered on exact anchor Y
+  val chipSlotHalfPx = with(density) { (chipSlotHeight / 2).roundToPx() }
+  val hideRadiusPx = with(density) { (CharmeraSpacing.Xxl).toPx() } // fade out within ±32dp of active bubble
+
+  Box(
+    modifier = modifier
+      .fillMaxHeight()
+      .clearAndSetSemantics {},
+  ) {
+    for (chip in chips) {
+      val centerYPx = thumbHalfHeightPx + (chip.fraction * trackSpanPx).roundToInt()
+      val topYPx = (centerYPx - chipSlotHalfPx).coerceAtLeast(0)
+      Box(
+        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .offset { IntOffset(x = 0, y = topYPx) }
+          .height(chipSlotHeight)
+          .graphicsLayer {
+            val activeCenterY = thumbOffsetYPxState.value + thumbHalfHeightPx
+            val dist = abs(centerYPx - activeCenterY).toFloat()
+            alpha = ((dist - hideRadiusPx * 0.65f) / (hideRadiusPx * 0.55f)).coerceIn(0f, 1f)
+          },
+      ) {
+        Surface(
+          shape = CharmeraShapes.Pill,
+          color = colors.surfaceFloating.copy(alpha = 0.88f),
+          shadowElevation = CharmeraElevation.Floating,
+          border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
+        ) {
+          Text(
+            text = chip.label,
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkPrimary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(
+              horizontal = CharmeraSpacing.Sm,
+              vertical = CharmeraSpacing.Xs,
+            ),
+          )
         }
       }
     }

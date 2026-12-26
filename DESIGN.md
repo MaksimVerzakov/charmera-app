@@ -128,7 +128,7 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 - **Rotating a photo:** it turns a quarter clockwise with `CharmeraMotion.spatial()` while it grows or shrinks to fit. No message, because the result is visible.
 - **Photo/Video switch and pages inside Settings:** both sides slide together in the direction of travel.
 - **Blind box opening:** the one showpiece. Its times live in `BlindBoxTimeline`, and one phone-motor tick follows each shake. With animations turned off in Android's settings, the camera appears at once.
-- **Floating date & fast scroller:** only while scrolling, never on open or after switching mode. Dragging the right-edge fast-scroll thumb expands it with `CharmeraMotion.spatial()` in the active accent and replaces the top date pill with an attached floating date bubble and subtle haptic ticks on day changes.
+- **Floating date & fast scroller:** only while scrolling, never on open or after switching mode. Dragging the right-edge fast-scroll thumb expands it with `CharmeraMotion.spatial()` in the active accent, reveals subtle floating Year/Month anchor chips alongside the right edge (no solid track), replaces the top date pill with an attached Month+Year floating bubble, and fires crisp `SegmentTick` haptics on month and year boundaries.
 
 ---
 
@@ -141,7 +141,7 @@ All motion comes from `CharmeraMotion` in `ui/theme/`. Don't write one-off durat
 | `CharmeraTopBar` | `#FFB700` (or active colorway) Material 3 `TopAppBar` with bold `Barlow` `Charmatic` title and right-corner actions |
 | `CharmeraDeviceIcon` | Borderless `72dp × 48dp` button showing the active Charmera edition's strict straight-on front view directly in the header's top-right corner that opens Settings |
 | `CharmeraBottomBar` | Compact Google Camera-style floating pill switcher with icon-only Photo/Video modes, spring-animated sliding thumb, horizontal swipe support, and active Blind-Box colorway. Hidden while the gallery is empty |
-| `CharmeraFastScroller` | Google Photos-style right-edge draggable pill thumb (`48dp` touch target) with `UnfoldMore` glyph, active-accent expansion, attached floating date bubble, and haptic ticks while scrubbing multi-screen galleries. Fades out while idle |
+| `CharmeraFastScroller` | Google Photos-style right-edge flush pill handle (`48dp` touch target) with `UnfoldMore` glyph, active-accent expansion, subtle floating Year/Month anchor chips while scrubbing (no rail backdrop), attached Month+Year date bubble, and `SegmentTick` haptics on month/year crossings. Fades out while idle |
 | `CharmeraSelectionBar` | Google Photos-style sheet at the bottom edge with `Share` and `Delete`, sliding in while photos or videos are selected in place of `CharmeraBottomBar`. `Share` opens Android's own share sheet, which previews everything selected and, from Android 15, lets items be unselected |
 | `CharmeraCard` | Reusable Material 3 `OutlinedCard` panel (`#F4F4F4`, `24dp` radius, `1dp` hairline border) used across Settings, banners, spec cards, and empty states |
 | `Charmera3dTurntablePicker` | Gyroscope-driven 3D Charmera edition selector rendering a live 60/120 FPS native OpenGL ES 3.0 `TextureView` hero camera that tilts smoothly in both yaw and pitch with phone hand movement, paired with a bottom strip of visual camera preview thumbnails, 7 for the selected series (no variant text labels, TalkBack accessible) |

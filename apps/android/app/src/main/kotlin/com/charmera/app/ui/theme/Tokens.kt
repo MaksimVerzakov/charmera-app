@@ -343,6 +343,8 @@ object CharmeraShapes {
   /** A sheet that sits against the bottom edge of the screen. */
   val PanelTop = RoundedCornerShape(topStart = CharmeraRadii.Panel, topEnd = CharmeraRadii.Panel)
   val Pill = RoundedCornerShape(CharmeraRadii.Pill)
+  /** A handle docked flush against the right edge of the screen (fast-scroll thumb). */
+  val PillStart = RoundedCornerShape(topStart = CharmeraRadii.Pill, bottomStart = CharmeraRadii.Pill)
   val Full = RoundedCornerShape(CharmeraRadii.Full)
 }
 
