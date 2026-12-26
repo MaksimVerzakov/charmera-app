@@ -42,4 +42,30 @@ class GalleryReloadsTest {
 
     assertEquals(listOf(3), shown)
   }
+
+  @Test
+  fun rapidBurstCoalescesWhenMinIntervalIsSetWhileInitialLoadIsImmediate() = runTest {
+    var saved = 1
+    val changes = flow {
+      emit(Unit) // initial load -> immediate
+      delay(50)
+      saved = 2
+      emit(Unit)
+      delay(50)
+      saved = 3
+      emit(Unit)
+      delay(50)
+      saved = 4
+      emit(Unit)
+    }
+    var loadCount = 0
+
+    val shown = changes.reloading(minIntervalMs = 500L) {
+      loadCount++
+      saved
+    }.toList()
+
+    assertEquals(listOf(1, 4), shown)
+    assertEquals(2, loadCount)
+  }
 }

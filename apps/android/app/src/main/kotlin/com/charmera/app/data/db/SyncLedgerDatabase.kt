@@ -123,6 +123,68 @@ class SyncLedgerDatabase internal constructor(
     }
   }
 
+  data class DeletionInput(
+    val savedUri: String,
+    val displayName: String,
+    val type: MediaType,
+    val capturedEpochMs: Long,
+  )
+
+  /**
+   * Batches tombstone & optional pending-camera-delete writes for bulk deletions into a single
+   * SQLite transaction so deleting hundreds or thousands of items takes milliseconds instead of
+   * issuing one fsync per item.
+   */
+  suspend fun recordInAppDeletions(
+    items: List<DeletionInput>,
+    alsoDeleteFromCharmera: Boolean,
+  ) = withContext(Dispatchers.IO) {
+    if (items.isEmpty()) return@withContext
+    synchronized(this@SyncLedgerDatabase) {
+      val db = writableDatabase
+      val now = System.currentTimeMillis()
+      db.beginTransaction()
+      try {
+        for (item in items) {
+          val fingerprint = db.rawQuery(
+            "SELECT fingerprint FROM $TABLE_SYNC_LEDGER WHERE saved_uri = ? LIMIT 1",
+            arrayOf(item.savedUri),
+          ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+          val stem = OneWaySyncPlanner.normalizeStem(item.displayName)
+          if (fingerprint == null) {
+            val tombstone = ContentValues().apply {
+              put("name_stem", stem)
+              put("media_type", item.type.name)
+              put("captured_epoch_ms", item.capturedEpochMs)
+              put("deleted_epoch_ms", now)
+            }
+            db.insertWithOnConflict(
+              TABLE_DELETED_TOMBSTONES,
+              null,
+              tombstone,
+              SQLiteDatabase.CONFLICT_REPLACE,
+            )
+          }
+
+          if (alsoDeleteFromCharmera) {
+            val pending = ContentValues().apply {
+              if (fingerprint != null) put("fingerprint", fingerprint) else putNull("fingerprint")
+              put("name_stem", stem)
+              put("media_type", item.type.name)
+              put("captured_epoch_ms", item.capturedEpochMs)
+              put("queued_epoch_ms", now)
+            }
+            db.insert(TABLE_PENDING_CAMERA_DELETES, null, pending)
+          }
+        }
+        db.setTransactionSuccessful()
+      } finally {
+        db.endTransaction()
+      }
+    }
+  }
+
   /**
    * Keeps any existing fingerprint row in `sync_ledger` untouched AND records a fallback tombstone
    * if the deleted phone item was not yet tracked in `sync_ledger` (e.g., pre-existing files in
@@ -133,29 +195,10 @@ class SyncLedgerDatabase internal constructor(
     displayName: String,
     type: MediaType,
     capturedEpochMs: Long,
-  ) = withContext(Dispatchers.IO) {
-    synchronized(this@SyncLedgerDatabase) {
-      val alreadyInLedger = readableDatabase.rawQuery(
-        "SELECT 1 FROM $TABLE_SYNC_LEDGER WHERE saved_uri = ? LIMIT 1",
-        arrayOf(savedUri),
-      ).use { it.moveToFirst() }
-
-      if (!alreadyInLedger) {
-        val values = ContentValues().apply {
-          put("name_stem", OneWaySyncPlanner.normalizeStem(displayName))
-          put("media_type", type.name)
-          put("captured_epoch_ms", capturedEpochMs)
-          put("deleted_epoch_ms", System.currentTimeMillis())
-        }
-        writableDatabase.insertWithOnConflict(
-          TABLE_DELETED_TOMBSTONES,
-          null,
-          values,
-          SQLiteDatabase.CONFLICT_REPLACE,
-        )
-      }
-    }
-  }
+  ) = recordInAppDeletions(
+    items = listOf(DeletionInput(savedUri, displayName, type, capturedEpochMs)),
+    alsoDeleteFromCharmera = false,
+  )
 
   override suspend fun getDeletedTombstones(): List<DeletedMediaTombstone> = withContext(Dispatchers.IO) {
     synchronized(this@SyncLedgerDatabase) {

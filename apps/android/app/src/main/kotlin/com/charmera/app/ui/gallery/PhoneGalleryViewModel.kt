@@ -54,6 +54,31 @@ sealed interface CameraCleanupUiState {
 val CameraCleanupUiState.isBusy: Boolean
   get() = this is CameraCleanupUiState.Scanning || this is CameraCleanupUiState.Cleaning
 
+/**
+ * Pre-partitioned photo and video lists kept alongside [PhoneGalleryUiState.allMedia] so copying
+ * unrelated state (selection, USB status, cleanup) preserves exact `List` references in O(1)
+ * instead of re-filtering all media on every recomposition.
+ */
+class MediaPartition internal constructor(
+  val all: List<PhoneMediaItem>,
+  val photos: List<PhoneMediaItem>,
+  val videos: List<PhoneMediaItem>,
+) {
+  companion object {
+    val Empty = MediaPartition(emptyList(), emptyList(), emptyList())
+
+    fun of(media: List<PhoneMediaItem>): MediaPartition {
+      if (media.isEmpty()) return Empty
+      val photos = ArrayList<PhoneMediaItem>(media.size)
+      val videos = ArrayList<PhoneMediaItem>()
+      for (item in media) {
+        if (item.type == MediaType.Video) videos += item else photos += item
+      }
+      return MediaPartition(media, photos, videos)
+    }
+  }
+}
+
 data class PhoneGalleryUiState(
   val usbState: UsbConnectionState = UsbConnectionState.Disconnected,
   val isCameraMounted: Boolean = false,
@@ -67,7 +92,11 @@ data class PhoneGalleryUiState(
   val selectedIds: Set<String> = emptySet(),
   val cleanupState: CameraCleanupUiState = CameraCleanupUiState.Idle,
   val errorMessage: String? = null,
+  private val mediaCache: MediaPartition = MediaPartition.of(allMedia),
 ) {
+  private val partition: MediaPartition
+    get() = if (mediaCache.all === allMedia) mediaCache else MediaPartition.of(allMedia)
+
   val isSelectionMode: Boolean
     get() = selectedIds.isNotEmpty()
 
@@ -86,10 +115,21 @@ data class PhoneGalleryUiState(
     get() = !isCameraMounted && usbState is UsbConnectionState.Attached
 
   val photos: List<PhoneMediaItem>
-    get() = allMedia.filter { it.type == MediaType.Photo }
+    get() = partition.photos
 
   val videos: List<PhoneMediaItem>
-    get() = allMedia.filter { it.type == MediaType.Video }
+    get() = partition.videos
+
+  internal fun withMediaPartition(
+    partition: MediaPartition,
+    isLoadingGallery: Boolean = this.isLoadingGallery,
+    selectedIds: Set<String> = this.selectedIds,
+  ): PhoneGalleryUiState = copy(
+    isLoadingGallery = isLoadingGallery,
+    allMedia = partition.all,
+    selectedIds = selectedIds,
+    mediaCache = partition,
+  )
 }
 
 class PhoneGalleryViewModel(
@@ -154,10 +194,11 @@ class PhoneGalleryViewModel(
 
   fun selectAllForTab(tab: GalleryTab) {
     _uiState.update { state ->
-      val ids = when (tab) {
-        GalleryTab.Photos -> state.photos.map { it.id }.toSet()
-        GalleryTab.Videos -> state.videos.map { it.id }.toSet()
+      val tabItems = when (tab) {
+        GalleryTab.Photos -> state.photos
+        GalleryTab.Videos -> state.videos
       }
+      val ids = tabItems.mapTo(HashSet(tabItems.size)) { it.id }
       state.copy(selectedIds = ids)
     }
   }
@@ -323,26 +364,22 @@ class PhoneGalleryViewModel(
     items: List<PhoneMediaItem>,
     alsoDeleteFromCharmera: Boolean,
   ) {
-    for (item in items) {
-      syncLedger.recordInAppDeletion(
-        savedUri = item.contentUriString,
-        displayName = item.displayName,
-        type = item.type,
-        capturedEpochMs = item.capturedEpochMs,
-      )
-      if (alsoDeleteFromCharmera) {
-        syncLedger.enqueueCameraDelete(
+    syncLedger.recordInAppDeletions(
+      items = items.map { item ->
+        SyncLedgerDatabase.DeletionInput(
           savedUri = item.contentUriString,
           displayName = item.displayName,
           type = item.type,
           capturedEpochMs = item.capturedEpochMs,
         )
-      }
-    }
-    val deletedIds = items.mapTo(HashSet()) { it.id }
+      },
+      alsoDeleteFromCharmera = alsoDeleteFromCharmera,
+    )
+    val deletedIds = items.mapTo(HashSet(items.size)) { it.id }
     _uiState.update { state ->
-      state.copy(
-        allMedia = state.allMedia.filterNot { it.id in deletedIds },
+      val remaining = state.allMedia.filterNot { it.id in deletedIds }
+      state.withMediaPartition(
+        partition = MediaPartition.of(remaining),
         selectedIds = state.selectedIds - deletedIds,
       )
     }
@@ -372,9 +409,14 @@ class PhoneGalleryViewModel(
   private fun observeGallery() {
     viewModelScope.launch {
       merge(galleryRefreshes, repository.observeMediaChanges(), syncLedger.history.map {})
-        // A photo that is being turned looks new for a moment, so wait until its time is back
-        .reloading { rotationLock.withLock { repository.loadFolderMedia() } }
-        .collect { media -> _uiState.update { it.copy(isLoadingGallery = false, allMedia = media) } }
+        // A photo that is being turned looks new for a moment, so wait until its time is back.
+        // Coalesce bursts during live sync so rapid MediaStore inserts don't re-query back-to-back.
+        .reloading(minIntervalMs = GALLERY_RELOAD_COOLDOWN_MS) {
+          rotationLock.withLock { MediaPartition.of(repository.loadFolderMedia()) }
+        }
+        .collect { partition ->
+          _uiState.update { it.withMediaPartition(partition = partition, isLoadingGallery = false) }
+        }
     }
   }
 
@@ -476,6 +518,7 @@ class PhoneGalleryViewModel(
 
   private companion object {
     const val CAMERA_PROBLEM = "Charmera's card can't be read. Check the card, then reconnect."
+    const val GALLERY_RELOAD_COOLDOWN_MS = 500L
   }
 }
 

@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Progressive relative date formatter (also known as adaptive/humanized relative dates) used
@@ -18,6 +19,9 @@ import java.util.Locale
  * - Different year -> full date with year (e.g. "15 Dec 2025")
  */
 object RelativeDateFormatter {
+  private val weekdayFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
+  private val sameYearFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
+  private val fullYearFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
   fun formatEpochMs(
     epochMs: Long,
@@ -42,13 +46,19 @@ object RelativeDateFormatter {
     val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
     val startOfWeek = today.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
     if (!date.isBefore(startOfWeek) && date.isBefore(today.minusDays(1))) {
-      return DateTimeFormatter.ofPattern("EEEE", locale).format(date)
+      return weekdayFormatters
+        .computeIfAbsent(locale) { DateTimeFormatter.ofPattern("EEEE", it) }
+        .format(date)
     }
 
     return if (date.year == today.year) {
-      DateTimeFormatter.ofPattern("d MMM", locale).format(date)
+      sameYearFormatters
+        .computeIfAbsent(locale) { DateTimeFormatter.ofPattern("d MMM", it) }
+        .format(date)
     } else {
-      DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(date)
+      fullYearFormatters
+        .computeIfAbsent(locale) { DateTimeFormatter.ofPattern("d MMM yyyy", it) }
+        .format(date)
     }
   }
 }
