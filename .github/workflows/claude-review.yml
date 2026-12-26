@@ -66,9 +66,9 @@ jobs:
                other paths to the same place. The bugs that matter in this app show up only in certain situations,
                so walk through the ones the change can meet. For example: the cable comes out or the sync is
                cancelled at each step, the app is killed halfway, the card is empty or unreadable, a photo is
-               already on the phone, photo access is refused, updates arrive in another order, or a message
-               outlives what it described. Consider too what Android and other apps do with a file that the app
-               changes.
+               already on the phone, photo access is refused, or updates arrive in another order. Follow what the
+               screen shows until the situation is over, such as after unplugging, and look for old messages that
+               come back. Consider too what Android and other apps do with a file that the app changes.
 
             3. Can the change affect how photos or videos are deleted, moved, imported, saved, matched or dated?
                Then start one second reviewer with the Agent tool and wait for it. Ask it to look only for photos
@@ -83,8 +83,8 @@ jobs:
 
             5. Post one inline comment for each bug, on the line that causes it: how to trigger it, what goes
                wrong, and how to fix it, in a few plain sentences. Then post one summary with `gh pr comment`. It
-               starts with "**Claude review:** no problems found." or "**Claude review:** <n> problems found.",
-               and says in one or two sentences what you read, whether the second reviewer ran, and what you could
+               starts with "**Claude review:** no problems found." or "**Claude review:** <n> problems found."
+               ("1 problem found." for one), and says in one or two sentences what you read, whether the second reviewer ran, and what you could
                not check. Claim only checks that you did.
 
             End with the same summary and the list of bugs.
