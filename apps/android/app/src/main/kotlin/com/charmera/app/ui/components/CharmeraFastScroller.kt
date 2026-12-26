@@ -8,13 +8,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,7 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -210,16 +209,10 @@ internal class FastScrollTimeline private constructor(
     val isYearStart: Boolean,
   )
 
-  enum class RailMarkerKind {
-    YearLabel,
-    MonthLabel,
-    MonthTick,
-  }
-
-  data class RailMarker(
+  data class AnchorChip(
     val fraction: Float,
-    val kind: RailMarkerKind,
-    val label: String?,
+    val label: String,
+    val isYear: Boolean,
   )
 
   val hasMultipleMonths: Boolean get() = chapters.size >= 2
@@ -243,72 +236,52 @@ internal class FastScrollTimeline private constructor(
   }
 
   /**
-   * Projects month/year chapters onto the vertical rail span `[0f, 1f]` with collision avoidance
-   * so year labels and month separator ticks stay crisp and legible at any photo density.
+   * Projects proportional floating Year chips (or Month chips on single-year libraries) onto the
+   * track span `[0f, 1f]` with collision avoidance—matching Google Photos' unobtrusive floating
+   * timeline chips with zero solid rail backdrop.
    */
-  fun railMarkers(
+  fun anchorChips(
     mapping: FastScrollMapping,
     viewportHeightPx: Int,
     rowPx: Int,
     trackSpanPx: Int,
-    minLabelGapPx: Float,
-    minTickGapPx: Float,
+    minChipGapPx: Float,
     locale: Locale = Locale.getDefault(),
-  ): List<RailMarker> {
+  ): List<AnchorChip> {
     if (!hasMultipleMonths || trackSpanPx <= 0) return emptyList()
 
-    val projected = chapters.map { chapter ->
-      val fraction = mapping.fractionForItemIndex(chapter.firstItemIndex, viewportHeightPx, rowPx)
-      chapter to fraction
-    }
-
-    val result = mutableListOf<RailMarker>()
-    val occupiedLabelYs = mutableListOf<Float>()
-
-    // Pass 1: Place priority Year labels (always include the newest year at the top)
-    for ((chapter, fraction) in projected) {
-      if (!chapter.isYearStart) continue
-      val y = fraction * trackSpanPx
-      if (occupiedLabelYs.none { abs(it - y) < minLabelGapPx }) {
-        occupiedLabelYs += y
-        result += RailMarker(
-          fraction = fraction,
-          kind = RailMarkerKind.YearLabel,
+    val candidates = if (distinctYearCount >= 2) {
+      chapters.filter { it.isYearStart }.map { chapter ->
+        AnchorChip(
+          fraction = mapping.fractionForItemIndex(chapter.firstItemIndex, viewportHeightPx, rowPx),
           label = chapter.yearMonth.year.toString(),
+          isYear = true,
+        )
+      }
+    } else {
+      chapters.mapIndexed { idx, chapter ->
+        AnchorChip(
+          fraction = mapping.fractionForItemIndex(chapter.firstItemIndex, viewportHeightPx, rowPx),
+          label = if (idx == 0) {
+            chapter.yearMonth.year.toString()
+          } else {
+            RelativeDateFormatter.formatShortMonth(chapter.yearMonth, locale)
+          },
+          isYear = idx == 0,
         )
       }
     }
 
-    // Pass 2: Place Month separators — on single-year libraries, promote well-spaced months to
-    // short month labels (e.g. "Oct", "Aug", "Jun") and draw crisp ticks for intermediate months.
-    val occupiedTickYs = occupiedLabelYs.toMutableList()
-    val allowMonthLabels = distinctYearCount <= 1
-    for ((chapter, fraction) in projected) {
-      if (chapter.isYearStart) continue
-      val y = fraction * trackSpanPx
-      val clearsLabels = occupiedLabelYs.none { abs(it - y) < minLabelGapPx }
-      if (allowMonthLabels && clearsLabels) {
-        occupiedLabelYs += y
-        occupiedTickYs += y
-        result += RailMarker(
-          fraction = fraction,
-          kind = RailMarkerKind.MonthLabel,
-          label = RelativeDateFormatter.formatShortMonth(chapter.yearMonth, locale),
-        )
-      } else if (
-        occupiedLabelYs.none { abs(it - y) < minLabelGapPx * 0.65f } &&
-        occupiedTickYs.none { abs(it - y) < minTickGapPx }
-      ) {
-        occupiedTickYs += y
-        result += RailMarker(
-          fraction = fraction,
-          kind = RailMarkerKind.MonthTick,
-          label = null,
-        )
+    val placed = mutableListOf<AnchorChip>()
+    val occupiedYs = mutableListOf<Float>()
+    for (chip in candidates) {
+      val y = chip.fraction * trackSpanPx
+      if (occupiedYs.none { abs(it - y) < minChipGapPx }) {
+        occupiedYs += y
+        placed += chip
       }
     }
-
-    return result.sortedBy { it.fraction }
+    return placed
   }
 
   companion object {
@@ -352,9 +325,9 @@ internal class FastScrollTimeline private constructor(
 }
 
 /**
- * Google Photos-style right-edge fast-scroll scrubber with a proportional Year/Month timeline
- * rail while dragging, an attached Month+Year floating date bubble, and crisp `SegmentTick`
- * haptics on month and year boundaries. Hidden while idle so photos remain unobstructed.
+ * Google Photos-style right-edge fast-scroll scrubber with a flush right-edge pill handle, subtle
+ * floating Year/Month chips while dragging (no solid rail), an attached Month+Year date bubble,
+ * and crisp `SegmentTick` haptics on month and year boundaries.
  */
 @Composable
 fun CharmeraFastScroller(
@@ -448,8 +421,8 @@ fun CharmeraFastScroller(
     val thumbHeight = CharmeraSizes.TouchTargetMin + CharmeraSpacing.Sm // 56dp
     val thumbHeightPx = with(density) { thumbHeight.roundToPx() }
     val maxThumbOffsetPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0)
-    // Kept as a State object read only inside `.offset { ... }` and pointer handlers so
-    // scrolling never triggers recomposition of the fast scroller.
+    // Kept as a State object read only inside `.offset { ... }`, graphicsLayer, and pointer
+    // handlers so scrolling never triggers recomposition of the fast scroller.
     val thumbOffsetYPxState = remember(maxThumbOffsetPx, listFractionState) {
       derivedStateOf {
         val fraction = if (isDragging) dragFraction else listFractionState.value
@@ -457,34 +430,32 @@ fun CharmeraFastScroller(
       }
     }
 
-    val minLabelGapPx = with(density) { (CharmeraSpacing.Xl + CharmeraSpacing.Xs).toPx() } // 28dp
-    val minTickGapPx = with(density) { (CharmeraSpacing.Sm + CharmeraBorders.Emphasis).toPx() } // 10dp
-    val railMarkers = remember(timeline, mapping, rowPx, maxThumbOffsetPx, contentViewportHeightPxState.value) {
-      timeline.railMarkers(
+    val minChipGapPx = with(density) { (CharmeraSpacing.Xxl + CharmeraSpacing.Xs).toPx() } // 36dp
+    val anchorChips = remember(timeline, mapping, rowPx, maxThumbOffsetPx, contentViewportHeightPxState.value) {
+      timeline.anchorChips(
         mapping = mapping,
         viewportHeightPx = contentViewportHeightPxState.value,
         rowPx = rowPx,
         trackSpanPx = maxThumbOffsetPx,
-        minLabelGapPx = minLabelGapPx,
-        minTickGapPx = minTickGapPx,
+        minChipGapPx = minChipGapPx,
       )
     }
 
-    // Proportional Year/Month separator rail shown behind the thumb only while actively scrubbing
+    // Subtle floating Year/Month chips aligned left of the right-edge thumb while scrubbing
     AnimatedVisibility(
-      visible = isDragging && isActiveTab && isEligible && railMarkers.isNotEmpty(),
+      visible = isDragging && isActiveTab && isEligible && anchorChips.isNotEmpty(),
       enter = fadeIn(CharmeraMotion.fade()),
       exit = fadeOut(CharmeraMotion.fade()),
       modifier = Modifier
         .align(Alignment.TopEnd)
         .fillMaxHeight()
-        .padding(end = CharmeraSpacing.Xs)
-        .width(CharmeraSizes.TouchTargetMin),
+        .padding(end = CharmeraSizes.TouchTargetMin + CharmeraSpacing.Md),
     ) {
-      TimelineRailOverlay(
-        markers = railMarkers,
+      TimelineAnchorChipsOverlay(
+        chips = anchorChips,
         thumbHalfHeightPx = thumbHeightPx / 2,
         trackSpanPx = maxThumbOffsetPx,
+        thumbOffsetYPxState = thumbOffsetYPxState,
       )
     }
 
@@ -522,10 +493,9 @@ fun CharmeraFastScroller(
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Sm),
-        modifier = Modifier.padding(end = CharmeraSpacing.Xs),
+        horizontalArrangement = Arrangement.spacedBy(CharmeraSpacing.Md),
       ) {
-        // Floating Month + Year date bubble attached to the thumb while dragging
+        // Floating Month + Year date bubble attached to the left of the thumb while dragging
         AnimatedVisibility(
           visible = isDragging && !dragDateLabel.isNullOrBlank(),
           enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.88f),
@@ -549,8 +519,9 @@ fun CharmeraFastScroller(
           }
         }
 
-        // Minimum 48dp touch target on the right edge; converts touch coordinates to stationary
-        // root coordinates via LayoutCoordinates so moving the thumb never creates drag feedback.
+        // Minimum 48dp touch target docked flush against the right edge; converts touch
+        // coordinates to stationary root coordinates via LayoutCoordinates so moving the thumb
+        // never creates drag feedback.
         var thumbCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         Box(
           contentAlignment = Alignment.CenterEnd,
@@ -658,7 +629,7 @@ fun CharmeraFastScroller(
             },
         ) {
           Surface(
-            shape = CharmeraShapes.Pill,
+            shape = CharmeraShapes.PillStart,
             color = thumbFill,
             shadowElevation = CharmeraElevation.Floating,
             border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
@@ -682,77 +653,61 @@ fun CharmeraFastScroller(
 }
 
 /**
- * Translucent right-edge pill rail displaying proportional Year labels and Month separator ticks
- * aligned with the vertical center of the scrubbing thumb.
+ * Unobtrusive floating Year (or Month) micro-pills positioned proportionally to the left of the
+ * right-edge scrubber handle while dragging—with zero vertical rail container. Chips fade smoothly
+ * when the active Month+Year bubble passes over them so text never collides.
  */
 @Composable
-private fun TimelineRailOverlay(
-  markers: List<FastScrollTimeline.RailMarker>,
+private fun TimelineAnchorChipsOverlay(
+  chips: List<FastScrollTimeline.AnchorChip>,
   thumbHalfHeightPx: Int,
   trackSpanPx: Int,
+  thumbOffsetYPxState: State<Int>,
   modifier: Modifier = Modifier,
 ) {
   val colors = CharmeraTheme.colors
   val density = LocalDensity.current
-  val markerSlotHeight = CharmeraSpacing.Lg // 16dp vertical slot centered on exact tick Y
-  val markerSlotHalfPx = with(density) { (markerSlotHeight / 2).roundToPx() }
+  val chipSlotHeight = CharmeraSpacing.Xl // 24dp slot centered on exact anchor Y
+  val chipSlotHalfPx = with(density) { (chipSlotHeight / 2).roundToPx() }
+  val hideRadiusPx = with(density) { (CharmeraSpacing.Xxl).toPx() } // fade out within ±32dp of active bubble
 
-  Surface(
+  Box(
     modifier = modifier
-      .fillMaxSize()
+      .fillMaxHeight()
       .clearAndSetSemantics {},
-    shape = CharmeraShapes.Pill,
-    color = colors.surfaceFloating.copy(alpha = 0.92f),
-    shadowElevation = CharmeraElevation.Floating,
-    border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
   ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-      for (marker in markers) {
-        val centerYPx = thumbHalfHeightPx + (marker.fraction * trackSpanPx).roundToInt()
-        val topYPx = (centerYPx - markerSlotHalfPx).coerceAtLeast(0)
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .align(Alignment.TopCenter)
-            .offset { IntOffset(x = 0, y = topYPx) }
-            .height(markerSlotHeight),
+    for (chip in chips) {
+      val centerYPx = thumbHalfHeightPx + (chip.fraction * trackSpanPx).roundToInt()
+      val topYPx = (centerYPx - chipSlotHalfPx).coerceAtLeast(0)
+      Box(
+        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .offset { IntOffset(x = 0, y = topYPx) }
+          .height(chipSlotHeight)
+          .graphicsLayer {
+            val activeCenterY = thumbOffsetYPxState.value + thumbHalfHeightPx
+            val dist = abs(centerYPx - activeCenterY).toFloat()
+            alpha = ((dist - hideRadiusPx * 0.65f) / (hideRadiusPx * 0.55f)).coerceIn(0f, 1f)
+          },
+      ) {
+        Surface(
+          shape = CharmeraShapes.Pill,
+          color = colors.surfaceFloating.copy(alpha = 0.88f),
+          shadowElevation = CharmeraElevation.Floating,
+          border = BorderStroke(CharmeraBorders.Hairline, colors.borderHairline),
         ) {
-          when (marker.kind) {
-            FastScrollTimeline.RailMarkerKind.YearLabel -> {
-              Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-              ) {
-                Text(
-                  text = marker.label.orEmpty(),
-                  style = CharmeraTheme.type.monoMeta,
-                  color = colors.inkPrimary,
-                  maxLines = 1,
-                  softWrap = false,
-                )
-              }
-            }
-
-            FastScrollTimeline.RailMarkerKind.MonthLabel -> {
-              Text(
-                text = marker.label.orEmpty(),
-                style = CharmeraTheme.type.monoMeta,
-                color = colors.inkSecondary,
-                maxLines = 1,
-                softWrap = false,
-              )
-            }
-
-            FastScrollTimeline.RailMarkerKind.MonthTick -> {
-              Box(
-                modifier = Modifier
-                  .width(CharmeraSpacing.Md)
-                  .height(CharmeraBorders.Emphasis)
-                  .clip(CharmeraShapes.Full)
-                  .background(colors.inkSecondary.copy(alpha = 0.45f)),
-              )
-            }
-          }
+          Text(
+            text = chip.label,
+            style = CharmeraTheme.type.monoMeta,
+            color = colors.inkPrimary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(
+              horizontal = CharmeraSpacing.Sm,
+              vertical = CharmeraSpacing.Xs,
+            ),
+          )
         }
       }
     }

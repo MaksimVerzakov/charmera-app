@@ -206,36 +206,27 @@ class CharmeraFastScrollerTest {
     val blocks = BentoGridPlanner.partition(itemCount = epochs.size, seed = 0, columns = 3)
     val mapping = FastScrollMapping(blocks)
     val trackSpanPx = 1500
-    val minLabelGapPx = 80f
-    val minTickGapPx = 28f
-    val railMarkers = timeline.railMarkers(
+    val minChipGapPx = 96f
+    val chips = timeline.anchorChips(
       mapping = mapping,
       viewportHeightPx = 1800,
       rowPx = 360,
       trackSpanPx = trackSpanPx,
-      minLabelGapPx = minLabelGapPx,
-      minTickGapPx = minTickGapPx,
+      minChipGapPx = minChipGapPx,
       locale = Locale.US,
     )
 
-    val yearLabels = railMarkers.filter { it.kind == FastScrollTimeline.RailMarkerKind.YearLabel }
-    val monthTicks = railMarkers.filter { it.kind == FastScrollTimeline.RailMarkerKind.MonthTick }
-    assertEquals(listOf("2026", "2025", "2024"), yearLabels.map { it.label })
-    assertTrue("Expected month separator ticks between years", monthTicks.size >= 10)
+    assertEquals(listOf("2026", "2025", "2024"), chips.map { it.label })
+    assertTrue("Multi-year library should emit year chips only", chips.all { it.isYear })
 
-    // Verify collision avoidance between adjacent labels and ticks
-    val labelYs = yearLabels.map { it.fraction * trackSpanPx }
-    for (i in 1 until labelYs.size) {
-      assertTrue("Adjacent year labels overlapped", labelYs[i] - labelYs[i - 1] >= minLabelGapPx - 0.5f)
-    }
-    val allYs = railMarkers.map { it.fraction * trackSpanPx }
-    for (i in 1 until allYs.size) {
-      assertTrue("Adjacent rail markers overlapped", allYs[i] - allYs[i - 1] >= minTickGapPx - 0.5f)
+    val chipYs = chips.map { it.fraction * trackSpanPx }
+    for (i in 1 until chipYs.size) {
+      assertTrue("Adjacent anchor chips overlapped", chipYs[i] - chipYs[i - 1] >= minChipGapPx - 0.5f)
     }
   }
 
   @Test
-  fun singleYearTimelinePromotesSpacedMonthLabelsAlongsideYearHeader() {
+  fun singleYearTimelineEmitsSpacedMonthChipsAlongsideYearHeader() {
     val months = List(6) { offset -> YearMonth.of(2026, 12).minusMonths(offset.toLong()) }
     val epochs = months.flatMap { ym ->
       List(30) { dayIdx ->
@@ -255,19 +246,19 @@ class CharmeraFastScrollerTest {
 
     val blocks = BentoGridPlanner.partition(itemCount = epochs.size, seed = 0, columns = 3)
     val mapping = FastScrollMapping(blocks)
-    val railMarkers = timeline.railMarkers(
+    val chips = timeline.anchorChips(
       mapping = mapping,
       viewportHeightPx = 1800,
       rowPx = 360,
       trackSpanPx = 1500,
-      minLabelGapPx = 80f,
-      minTickGapPx = 28f,
+      minChipGapPx = 96f,
       locale = Locale.US,
     )
-    assertEquals(1, railMarkers.count { it.kind == FastScrollTimeline.RailMarkerKind.YearLabel && it.label == "2026" })
+    assertEquals("2026", chips.first().label)
+    assertTrue(chips.first().isYear)
     assertTrue(
-      "Expected short month labels for single-year gallery",
-      railMarkers.any { it.kind == FastScrollTimeline.RailMarkerKind.MonthLabel && it.label == "Sep" },
+      "Expected short month chips for single-year gallery",
+      chips.any { !it.isYear && it.label == "Sep" },
     )
   }
 
