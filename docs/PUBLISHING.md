@@ -122,8 +122,8 @@ Before uploading to Play Console, verify on a real Android phone + physical Koda
 1. Install signed `app-release.apk` (R8 enabled) via `adb install -r`.
 2. Choose a different camera in Settings and confirm the theme is still there after a force-stop and restart.
 3. Plug in the Charmera (`0x1b3f:0x8301`) over USB-C and allow USB access. Sync starts by itself.
-4. Check a photo in Google Photos under `Pictures/Charmera`: it has the **original shot date**, not today.
-5. Check a short and a long video with sound under `Movies/Charmera`: picture and sound are complete, in sync, and dated correctly.
+4. Check a photo in Google Photos under `Pictures/Charmatic`: it has the **original shot date**, not today.
+5. Check a short and a long video with sound under `Movies/Charmatic`: picture and sound are complete, in sync, and dated correctly.
 6. Reconnect the camera, then pull down on the photos to sync again. Nothing is imported twice.
 7. Unplug the camera during a sync. The app says what was not saved. Reconnect and confirm that the rest is imported.
 8. Delete one synced photo from the phone, then run **Clean up Charmera**. That photo stays on the camera, and the other synced files are removed.

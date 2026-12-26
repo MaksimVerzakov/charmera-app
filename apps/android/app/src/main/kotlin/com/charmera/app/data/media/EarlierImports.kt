@@ -7,7 +7,7 @@ import com.charmera.core.model.MediaType
 import com.charmera.core.sync.OneWaySyncPlanner
 import kotlin.math.abs
 
-/** Finds copies that an earlier installation left in the Charmera folders, so a sync doesn't save them twice. */
+/** Finds copies that an earlier installation left in the Charmatic folders, so a sync doesn't save them twice. */
 interface EarlierImports {
   /** The copy that shows exactly the same picture as [jpeg], also when it was turned. */
   suspend fun findPhoto(jpeg: ByteArray): PhoneMediaItem?

@@ -59,13 +59,13 @@ apps/android/app/src/main/kotlin/com/charmera/app/
 2. **Filename timestamp** (if a filename encodes `YYYYMMDD_HHMMSS`).
 3. **FAT32 or exFAT file `LAST_MODIFIED` (`mtime`)** — primary reliable source for `.avi` videos (ignoring hardcoded `ICRD = "2010-06-29"`).
 
-### B. Lossless Photo Import (`.jpg` → `Pictures/Charmera`)
+### B. Lossless Photo Import (`.jpg` → `Pictures/Charmatic`)
 1. Read the source `.jpg` from the camera over USB, read-only.
 2. Parse JPEG markers (`SOF0` for true dimensions, existing `APP1` for valid exposure tags + malformed dates).
 3. Build a fresh, standards-compliant EXIF `APP1` segment placed immediately after `SOI`, omitting corrupt `MakerNote`/`InteropIFD`, fixing dates & `1440×1080` dimensions, and copying all remaining JPEG scan segments byte-for-byte.
 4. Commit atomically to `MediaStore.Images.Media` (`IS_PENDING = 1` → write → `DATE_TAKEN` / `DATE_MODIFIED` → `IS_PENDING = 0`).
 
-### C. In-App AVI Playback & Hardware MP4 Transcoding (`.avi` → `Movies/Charmera`)
+### C. In-App AVI Playback & Hardware MP4 Transcoding (`.avi` → `Movies/Charmatic`)
 1. **Demux (`charmera-core/avi`):** Parse `avih`, `strh`/`strf`, and `idx1` (fallback to `movi` scan only if `idx1` is absent). Build a logical `30 fps` frame table mapping each frame index to its `movi` byte offset and noting consecutive duplicate offsets.
 2. **In-App Playback (M5):** Stream `01wb` `16 kHz` mono 16-bit PCM directly to Android `AudioTrack` as the master clock; decode unique `00dc` JPEG frames via `BitmapFactory` (reusing the cached bitmap on repeated `idx1` offsets) and render on sync to a Compose surface.
 3. **Import Transcode (M6):**

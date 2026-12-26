@@ -35,7 +35,7 @@ sealed interface PhotoImportResult {
 
 /**
  * Losslessly repairs Kodak Charmera JPEG EXIF metadata via `CharmeraJpegExifRepairer` and commits
- * photos atomically into `Pictures/Charmera` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
+ * photos atomically into `Pictures/Charmatic` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
  *
  * Enforces SECURITY.md §1 (camera source is read-only) and §5 (atomic commits + pending row cleanup).
  */
@@ -180,7 +180,7 @@ class MediaStorePhotoImporter(
   }.getOrNull()
 
   companion object {
-    const val ALBUM_FOLDER = "Charmera"
+    const val ALBUM_FOLDER = "Charmatic"
     private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024 // 32 MB safety cap
   }
 }

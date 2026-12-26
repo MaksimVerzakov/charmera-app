@@ -40,7 +40,7 @@ class MediaStoreImporterTest {
     assertTrue("$result", result is PhotoImportResult.Saved)
     val (id, row) = store.rows.entries.single()
     assertEquals(0, row.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
-    assertEquals("Pictures/Charmera", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+    assertEquals("Pictures/Charmatic", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
     assertTrue(store.file(id).length() > 0)
   }
 
@@ -93,7 +93,7 @@ class MediaStoreImporterTest {
     assertTrue("$result", result is VideoImportResult.Saved)
     val (id, row) = store.rows.entries.single()
     assertEquals("MOVI0001.mp4", row.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
-    assertEquals("Movies/Charmera", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+    assertEquals("Movies/Charmatic", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
     assertEquals(0, row.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
     assertEquals(5000, store.file(id).length())
     assertTrue(temporaryVideos().isEmpty())

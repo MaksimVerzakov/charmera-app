@@ -31,8 +31,8 @@ Charmatic handles personal photos, videos, and removable USB/microSD hardware. E
 ## 3. Least-Privilege Android Permissions
 
 - Use **USB Host attach intents (`ACTION_USB_DEVICE_ATTACHED`)** scoped to the Kodak Charmera (`VID 0x1b3f`, `PID 0x8301`). Never accept USB sticks, card readers or other USB devices.
-- Use scoped **`MediaStore`** APIs (`Pictures/Charmera`, `Movies/Charmera`) to save imported media — never request broad `MANAGE_EXTERNAL_STORAGE`.
-- `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` and, up to Android 12, `READ_EXTERNAL_STORAGE` have one use: finding shots from an earlier installation in the Charmera folders, to show them and not import them again. Never query other folders with them. The app must keep working when they are refused or limited to selected photos.
+- Use scoped **`MediaStore`** APIs (`Pictures/Charmatic`, `Movies/Charmatic`) to save imported media — never request broad `MANAGE_EXTERNAL_STORAGE`.
+- `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` and, up to Android 12, `READ_EXTERNAL_STORAGE` have one use: finding shots from an earlier installation in the Charmatic folders, to show them and not import them again. Never query other folders with them. The app must keep working when they are refused or limited to selected photos.
 - Besides those, the built app has only `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for the sync, `WAKE_LOCK` and `RECEIVE_BOOT_COMPLETED` from WorkManager, and AndroidX's private broadcast permission. A new one needs a change to `MergedManifestTest` and this file.
 - The only content provider of the app itself, `SharedItemsProvider`, is not exported. It lists just the items in the share that Android's share sheet asks about, and access is granted for that one share.
 - Debug builds also have a receiver that plugs in a simulated camera. Only adb can call it (`android.permission.DUMP`), and its code is in `src/debug`, which release builds don't include.

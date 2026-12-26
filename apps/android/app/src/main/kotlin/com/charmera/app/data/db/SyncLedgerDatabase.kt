@@ -126,7 +126,7 @@ class SyncLedgerDatabase internal constructor(
   /**
    * Keeps any existing fingerprint row in `sync_ledger` untouched AND records a fallback tombstone
    * if the deleted phone item was not yet tracked in `sync_ledger` (e.g., pre-existing files in
-   * `DCIM/Charmera`).
+   * `DCIM/Charmatic`).
    */
   suspend fun recordInAppDeletion(
     savedUri: String,
