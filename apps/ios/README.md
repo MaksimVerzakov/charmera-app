@@ -1,4 +1,4 @@
-# Charmera App — iOS (`apps/ios`)
+# Charmatic — iOS (`apps/ios`)
 
 Reserved for the future SwiftUI companion app for USB-C iPhones / iPads.
 

@@ -1,6 +1,6 @@
 # Security & Data-Safety Policy
 
-Charmera App handles personal photos, videos, and removable USB/microSD hardware. Every agent and contributor must uphold these invariants without exception.
+Charmatic handles personal photos, videos, and removable USB/microSD hardware. Every agent and contributor must uphold these invariants without exception.
 
 **Reporting a problem:** tell the repository owner privately. Don't put details of a vulnerability in a public issue or pull request.
 

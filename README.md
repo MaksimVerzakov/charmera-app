@@ -1,8 +1,8 @@
-# Charmera Gallery
+# Charmatic
 
 An unofficial, offline Android app for the **Kodak Charmera** keychain digital camera. It copies photos and videos from the camera to the phone over USB-C, with the right dates.
 
-> **Disclaimer:** Charmera Gallery is an independent, unofficial app. It is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Ltd.
+> **Disclaimer:** Charmatic is an independent, unofficial app. It is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Ltd.
 
 **Status:** in development, not on Google Play yet. iOS and web versions are planned, but no code exists for them.
 

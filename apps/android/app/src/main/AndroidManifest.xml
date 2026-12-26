@@ -33,7 +33,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
-        android:theme="@style/Theme.CharmeraCompanion">
+        android:theme="@style/Theme.Charmatic">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -1,4 +1,4 @@
-# Charmera App — Web (`apps/web`)
+# Charmatic — Web (`apps/web`)
 
 Reserved for the future Web companion utility (File System Access API / WebCodecs for desktop browsers).
 

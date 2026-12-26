@@ -63,7 +63,7 @@ class BlindBoxScreenTest {
     compose.onNodeWithText("Start").performClick()
     compose.waitForIdle()
     compose.onAllNodesWithText("Start").assertCountEquals(0)
-    compose.onNodeWithText("Charmera Gallery").assertIsDisplayed()
+    compose.onNodeWithText("Charmatic").assertIsDisplayed()
   }
 
   @Test
@@ -109,7 +109,7 @@ class BlindBoxScreenTest {
     compose.onNodeWithText("Start").performClick()
     compose.waitForIdle()
     compose.onAllNodesWithText("Settings").assertCountEquals(0)
-    compose.onNodeWithText("Charmera Gallery").assertIsDisplayed()
+    compose.onNodeWithText("Charmatic").assertIsDisplayed()
   }
 
   @Test
@@ -119,7 +119,7 @@ class BlindBoxScreenTest {
     compose.waitForIdle()
     assertEquals(null, opened)
     assertEquals(1, doneCount)
-    compose.onNodeWithText("Charmera Gallery").assertIsDisplayed()
+    compose.onNodeWithText("Charmatic").assertIsDisplayed()
   }
 
   @Test

@@ -55,7 +55,7 @@ android {
   }
   defaultConfig {
     // Permanent once the app exists in Play Console. The code keeps its own namespace above.
-    applicationId = "com.xamvz.photosync"
+    applicationId = "com.xamvz.charmatic"
     minSdk = 29
     targetSdk = 36
     versionCode = resolvedVersionCode

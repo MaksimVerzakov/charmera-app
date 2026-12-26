@@ -1,6 +1,6 @@
 # Publishing & Release Guide (Google Play & GitHub Releases)
 
-This guide walks through building signed release artifacts (`.aab` for Google Play, `.apk` for direct sideloading / GitHub Releases), hosting the Privacy Policy, and completing the Google Play Console submission for **Charmera Gallery** (`com.xamvz.photosync`).
+This guide walks through building signed release artifacts (`.aab` for Google Play, `.apk` for direct sideloading / GitHub Releases), hosting the Privacy Policy, and completing the Google Play Console submission for **Charmatic** (`com.xamvz.charmatic`).
 
 ---
 
@@ -77,11 +77,11 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
 ## 5. Google Play Console Checklist
 
 ### A. Store Listing Copy (Trademark-Safe)
-- **App Name (max 30 chars):** `Charmera Gallery`
+- **App Name (max 30 chars):** `Charmatic: Sync for Charmera`
 - **Short Description (max 80 chars):**  
   `Fix shot dates, play & convert AVI clips to MP4, and auto-sync your Charmera.`
 - **Full Description:**
-  > **Charmera Gallery** is an offline-first Android companion built for owners of the Kodak Charmera keychain digital camera.
+  > **Charmatic** is an offline-first Android companion built for owners of the Kodak Charmera keychain digital camera.
   >
   > **Key Features**
   > • **Accurate Shot Dates (Lossless EXIF Repair):** Fixes malformed camera EXIF timestamps so imported photos keep their true shot date in Google Photos & Gallery instead of saving as "today".
@@ -90,7 +90,7 @@ Google Play requires a publicly accessible HTTPS URL for your Privacy Policy (`d
   > • **7 Colorway Themes:** Match the app header to your camera with 7 retro colorways (Amber, Crimson, Midnight, Cobalt, Silver, Warm Cream, Frosted).
   > • **100% Offline & Private:** Zero internet permission, zero analytics, zero ads.
   >
-  > *Disclaimer: Charmera Gallery is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Limited.*
+  > *Disclaimer: Charmatic is an independent, unofficial companion utility and is not affiliated with, endorsed by, or sponsored by Eastman Kodak Company or RETO Production Limited.*
 
 ### B. Store Graphics (`docs/store-assets/`)
 - **App Icon (512 × 512 PNG):** `docs/store-assets/play-icon-512.png`

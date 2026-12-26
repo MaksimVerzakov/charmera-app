@@ -1,8 +1,8 @@
-# Charmera App — Architecture
+# Charmatic — Architecture
 
 ## 1. Multi-Platform Monorepo Strategy
 
-Charmera App is organized as a single monorepo targeting **Android** (v1.0 active), **iOS** (planned), and **Web** (planned):
+Charmatic is organized as a single monorepo targeting **Android** (v1.0 active), **iOS** (planned), and **Web** (planned):
 
 - **`packages/design-tokens/tokens.json`**: Platform-agnostic visual tokens (colors, typography scale, spacing, radii, Blind-Box colorway themes). Each platform maps/validates against this file.
 - **`packages/charmera-core/`**: **Kotlin Multiplatform (`commonMain`)** shared core containing all hardware-verified binary parsers, date repair, USB classification, path safety, and sync diffing — compiler-verified free of `java.*` and `android.*` imports so iOS (`XCFramework`) and Web (`Wasm/JS`) reuse 100% of the core engine with zero rewrites.

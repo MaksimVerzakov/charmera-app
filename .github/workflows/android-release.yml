@@ -126,8 +126,8 @@ jobs:
           MAP_SRC="apps/android/app/build/outputs/mapping/release/mapping.txt"
 
           SUFFIX=$([ "${{ steps.keystore.outputs.signed }}" = "true" ] && echo "signed" || echo "unsigned")
-          cp "$APK_SRC" "release-artifacts/companion-for-charmera-v${VER}-${SUFFIX}.apk"
-          cp "$AAB_SRC" "release-artifacts/companion-for-charmera-v${VER}-${SUFFIX}.aab"
+          cp "$APK_SRC" "release-artifacts/charmatic-v${VER}-${SUFFIX}.apk"
+          cp "$AAB_SRC" "release-artifacts/charmatic-v${VER}-${SUFFIX}.aab"
           if [ -f "$MAP_SRC" ]; then
             cp "$MAP_SRC" "release-artifacts/mapping-v${VER}.txt"
           fi
@@ -142,7 +142,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           SIGNED="${{ steps.keystore.outputs.signed }}"
           DRAFT_FLAG=$([ "$SIGNED" = "true" ] && echo "" || echo "--draft")
-          NOTES="Automated Android release for Companion for Charmera ${TAG} (versionCode ${{ steps.version.outputs.code }}, R8 minified, signed=${SIGNED})."
+          NOTES="Automated Android release for Charmatic ${TAG} (versionCode ${{ steps.version.outputs.code }}, R8 minified, signed=${SIGNED})."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-artifacts/* --clobber
           else
@@ -152,7 +152,7 @@ jobs:
             LATEST=$([ "$SIGNED" = "true" ] && [ "$NEWEST" = "$TAG" ] && echo true || echo false)
             gh release create "$TAG" release-artifacts/* \
               --latest="$LATEST" \
-              --title "Companion for Charmera ${TAG}" \
+              --title "Charmatic ${TAG}" \
               --notes "$NOTES" \
               $DRAFT_FLAG
           fi

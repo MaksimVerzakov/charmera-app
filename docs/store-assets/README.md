@@ -1,6 +1,6 @@
 # Google Play Store Assets
 
-Trademark-safe store graphics for **Charmera Gallery** (unofficial companion app):
+Trademark-safe store graphics for **Charmatic** (unofficial companion app):
 
 | Asset | File | Dimensions |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-# Companion for Charmera — R8 / ProGuard Keep Rules
+# Charmatic — R8 / ProGuard Keep Rules
 
 # Keep readable source file names & line numbers in Play Console stack traces
 -keepattributes SourceFile,LineNumberTable
