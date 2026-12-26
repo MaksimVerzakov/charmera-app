@@ -24,6 +24,7 @@ class OneWaySyncEngineTest {
   private val videoResults = mutableMapOf<String, () -> VideoImportResult>()
   private val importedNames = mutableListOf<String>()
   private val unreadable = mutableSetOf<String>()
+  private var videoProgress = emptyList<Float>()
 
   private val engine = OneWaySyncEngine(
     ledger = ledger,
@@ -33,8 +34,9 @@ class OneWaySyncEngineTest {
       val result = photoResults[item.displayName]?.invoke() ?: savedPhoto(item)
       result.also { if (it is PhotoImportResult.Saved) onSaved(it) }
     },
-    videoImporter = { item, _, onSaved ->
+    videoImporter = { item, onProgress, onSaved ->
       importedNames += item.displayName
+      videoProgress.forEach(onProgress)
       val result = videoResults[item.displayName]?.invoke() ?: savedVideo(item)
       result.also { if (it is VideoImportResult.Saved) onSaved(it) }
     },
@@ -124,6 +126,16 @@ class OneWaySyncEngineTest {
     assertEquals(listOf("Checking for new items", "2 items left", "1 item left"), updates.map { it.label })
     assertEquals(listOf(null, 0f, 0.5f), updates.map { it.fraction })
     assertEquals(0.75f, SyncRunProgress(SyncPhase.Importing, completed = 1, total = 2, itemPercent = 50).fraction)
+  }
+
+  @Test
+  fun convertingAVideoReportsEachPercentageOnce() = runTest {
+    videoProgress = List(1_801) { frame -> frame / 1_800f }
+    val updates = mutableListOf<SyncRunProgress>()
+
+    engine.syncItemsOneWay(listOf(video("MOVI0001.avi"))) { updates += it }
+
+    assertEquals((0..100).toList(), updates.mapNotNull { it.itemPercent })
   }
 
   @Test

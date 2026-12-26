@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -710,13 +712,15 @@ private fun PhoneMediaTile(
   }
 
   // Avoid allocating selection transition & inset animations on every tile while browsing normally
-  var hasEnteredSelection by remember { mutableStateOf(isSelectionMode || isSelected) }
+  val startedInSelection = remember { isSelectionMode || isSelected }
+  var hasEnteredSelection by remember { mutableStateOf(startedInSelection) }
   if (isSelectionMode || isSelected) hasEnteredSelection = true
   val selectionInset = if (hasEnteredSelection) {
-    val animatedInset by animateDpAsState(
-      targetValue = if (isSelected) CharmeraSpacing.Md else 0.dp,
-      label = "selectionInset",
-    )
+    // Starts unselected, so the tile that starts the selection animates too
+    val selectedState = remember { MutableTransitionState(startedInSelection && isSelected) }
+    selectedState.targetState = isSelected
+    val animatedInset by rememberTransition(selectedState, label = "selection")
+      .animateDp(label = "selectionInset") { selected -> if (selected) CharmeraSpacing.Md else 0.dp }
     animatedInset
   } else {
     0.dp
@@ -846,8 +850,10 @@ private fun PhoneMediaTile(
     }
 
     if (hasEnteredSelection) {
+      val markVisibility = remember { MutableTransitionState(startedInSelection) }
+      markVisibility.targetState = isSelectionMode
       AnimatedVisibility(
-        visible = isSelectionMode,
+        visibleState = markVisibility,
         enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.6f),
         exit = fadeOut(CharmeraMotion.fade()) + scaleOut(CharmeraMotion.spatial(), targetScale = 0.6f),
         modifier = Modifier.align(Alignment.TopStart),

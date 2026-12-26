@@ -97,7 +97,7 @@ class CharmeraAutoSyncWorker(
 
   private fun buildForegroundInfo(text: String, fraction: Float?): ForegroundInfo {
     val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-      .setSmallIcon(R.mipmap.ic_launcher)
+      .setSmallIcon(R.drawable.ic_notification_camera)
       .setContentTitle("Charmera Sync")
       .setContentText(text)
       .setOngoing(true)

@@ -8,7 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import com.charmera.app.data.media.PhoneMediaItem
 import com.charmera.app.data.media.RelativeDateFormatter
 import com.charmera.app.data.media.ThumbnailLoader
@@ -29,10 +33,12 @@ import com.charmera.app.ui.components.GalleryTab
 import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.core.model.MediaType
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -222,6 +228,40 @@ class GalleryMotionTest {
 
     tile(shown).assertIsDisplayed()
   }
+
+  @Test
+  fun selectionMarksFadeInWhenSelectingStarts() {
+    val items = photos(12)
+    var selected by mutableStateOf(emptySet<String>())
+    runBlocking { items.forEach { loader.loadThumbnail(it.contentUriString) } }
+    compose.setContent {
+      CharmeraAppShell(
+        galleryState = PhoneGalleryUiState(isLoadingGallery = false, allMedia = items, selectedIds = selected),
+        thumbnailLoader = loader,
+      )
+    }
+    compose.waitForIdle()
+    val before = markRing(items[1])
+
+    compose.mainClock.autoAdvance = false
+    selected = setOf(items[0].id)
+    val steps = List(20) {
+      compose.mainClock.advanceTimeByFrame()
+      difference(before, markRing(items[1]))
+    }
+    compose.mainClock.advanceTimeBy(1_000)
+    val shown = difference(before, markRing(items[1]))
+
+    assertTrue("the mark is shown in the end", shown > 0.1f)
+    assertTrue("the mark fades in: $steps", steps.any { it > shown * 0.1f && it < shown * 0.9f })
+  }
+
+  /** On the white ring of the selection mark, over the black corner of the photo. */
+  private fun markRing(item: PhoneMediaItem): Color = with(compose.density) {
+    tile(item).captureToImage().toPixelMap()[11.dp.roundToPx(), 20.dp.roundToPx()]
+  }
+
+  private fun difference(a: Color, b: Color) = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
 
   private companion object {
     const val NEWEST = 1797970000000L
