@@ -3,10 +3,14 @@ package com.charmera.app.ui.components
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -26,8 +30,12 @@ import com.charmera.app.ui.gallery.PhoneGalleryUiState
 import com.charmera.core.gallery.BentoGridPlanner
 import com.charmera.core.model.MediaType
 import java.io.File
+import java.time.YearMonth
+import java.time.ZoneOffset
+import java.util.Locale
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -52,6 +60,7 @@ class CharmeraFastScrollerTest {
   val folder = TemporaryFolder()
 
   private var clickedItem by mutableStateOf<PhoneMediaItem?>(null)
+  private val recordedHaptics = mutableListOf<HapticFeedbackType>()
   private val loader = ThumbnailLoader(RuntimeEnvironment.getApplication())
 
   private fun photos(count: Int, stepMs: Long = DAY_MS): List<PhoneMediaItem> {
@@ -75,14 +84,22 @@ class CharmeraFastScrollerTest {
   }
 
   private fun show(items: List<PhoneMediaItem>) {
+    recordedHaptics.clear()
+    val recordingHapticFeedback = object : HapticFeedback {
+      override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+        recordedHaptics += hapticFeedbackType
+      }
+    }
     compose.setContent {
-      CharmeraAppShell(
-        galleryState = PhoneGalleryUiState(isLoadingGallery = false, allMedia = items),
-        thumbnailLoader = loader,
-        viewedItem = null,
-        initialTab = GalleryTab.Photos,
-        onItemClick = { clickedItem = it },
-      )
+      CompositionLocalProvider(LocalHapticFeedback provides recordingHapticFeedback) {
+        CharmeraAppShell(
+          galleryState = PhoneGalleryUiState(isLoadingGallery = false, allMedia = items),
+          thumbnailLoader = loader,
+          viewedItem = null,
+          initialTab = GalleryTab.Photos,
+          onItemClick = { clickedItem = it },
+        )
+      }
     }
   }
 
@@ -155,6 +172,106 @@ class CharmeraFastScrollerTest {
   }
 
   @Test
+  fun timelineBuildsYearAndMonthChaptersAndNonOverlappingRailMarkers() {
+    // 30 months (Dec 2026 down to Jul 2024), 40 photos per month = 1,200 items
+    val months = List(30) { offset -> YearMonth.of(2026, 12).minusMonths(offset.toLong()) }
+    val epochs = months.flatMap { ym ->
+      List(40) { dayIdx ->
+        ym.atDay((28 - (dayIdx % 28)).coerceAtLeast(1))
+          .atStartOfDay(ZoneOffset.UTC)
+          .toInstant()
+          .toEpochMilli()
+      }
+    }
+
+    val timeline = FastScrollTimeline.build(
+      itemCount = epochs.size,
+      epochMsForItemIndex = { epochs[it] },
+      zoneId = ZoneOffset.UTC,
+    )
+    assertEquals(30, timeline.chapters.size)
+    assertEquals(3, timeline.distinctYearCount)
+    assertTrue(timeline.hasMultipleMonths)
+
+    val yearStarts = timeline.chapters.filter { it.isYearStart }.map { it.yearMonth }
+    assertEquals(
+      listOf(YearMonth.of(2026, 12), YearMonth.of(2025, 12), YearMonth.of(2024, 12)),
+      yearStarts,
+    )
+    assertEquals(YearMonth.of(2026, 12), timeline.yearMonthForItemIndex(0))
+    assertEquals(YearMonth.of(2026, 11), timeline.yearMonthForItemIndex(40))
+    assertEquals(YearMonth.of(2025, 12), timeline.yearMonthForItemIndex(12 * 40))
+    assertEquals(YearMonth.of(2024, 7), timeline.yearMonthForItemIndex(epochs.lastIndex))
+
+    val blocks = BentoGridPlanner.partition(itemCount = epochs.size, seed = 0, columns = 3)
+    val mapping = FastScrollMapping(blocks)
+    val trackSpanPx = 1500
+    val minLabelGapPx = 80f
+    val minTickGapPx = 28f
+    val railMarkers = timeline.railMarkers(
+      mapping = mapping,
+      viewportHeightPx = 1800,
+      rowPx = 360,
+      trackSpanPx = trackSpanPx,
+      minLabelGapPx = minLabelGapPx,
+      minTickGapPx = minTickGapPx,
+      locale = Locale.US,
+    )
+
+    val yearLabels = railMarkers.filter { it.kind == FastScrollTimeline.RailMarkerKind.YearLabel }
+    val monthTicks = railMarkers.filter { it.kind == FastScrollTimeline.RailMarkerKind.MonthTick }
+    assertEquals(listOf("2026", "2025", "2024"), yearLabels.map { it.label })
+    assertTrue("Expected month separator ticks between years", monthTicks.size >= 10)
+
+    // Verify collision avoidance between adjacent labels and ticks
+    val labelYs = yearLabels.map { it.fraction * trackSpanPx }
+    for (i in 1 until labelYs.size) {
+      assertTrue("Adjacent year labels overlapped", labelYs[i] - labelYs[i - 1] >= minLabelGapPx - 0.5f)
+    }
+    val allYs = railMarkers.map { it.fraction * trackSpanPx }
+    for (i in 1 until allYs.size) {
+      assertTrue("Adjacent rail markers overlapped", allYs[i] - allYs[i - 1] >= minTickGapPx - 0.5f)
+    }
+  }
+
+  @Test
+  fun singleYearTimelinePromotesSpacedMonthLabelsAlongsideYearHeader() {
+    val months = List(6) { offset -> YearMonth.of(2026, 12).minusMonths(offset.toLong()) }
+    val epochs = months.flatMap { ym ->
+      List(30) { dayIdx ->
+        ym.atDay((28 - (dayIdx % 28)).coerceAtLeast(1))
+          .atStartOfDay(ZoneOffset.UTC)
+          .toInstant()
+          .toEpochMilli()
+      }
+    }
+    val timeline = FastScrollTimeline.build(
+      itemCount = epochs.size,
+      epochMsForItemIndex = { epochs[it] },
+      zoneId = ZoneOffset.UTC,
+    )
+    assertEquals(1, timeline.distinctYearCount)
+    assertTrue(timeline.hasMultipleMonths)
+
+    val blocks = BentoGridPlanner.partition(itemCount = epochs.size, seed = 0, columns = 3)
+    val mapping = FastScrollMapping(blocks)
+    val railMarkers = timeline.railMarkers(
+      mapping = mapping,
+      viewportHeightPx = 1800,
+      rowPx = 360,
+      trackSpanPx = 1500,
+      minLabelGapPx = 80f,
+      minTickGapPx = 28f,
+      locale = Locale.US,
+    )
+    assertEquals(1, railMarkers.count { it.kind == FastScrollTimeline.RailMarkerKind.YearLabel && it.label == "2026" })
+    assertTrue(
+      "Expected short month labels for single-year gallery",
+      railMarkers.any { it.kind == FastScrollTimeline.RailMarkerKind.MonthLabel && it.label == "Sep" },
+    )
+  }
+
+  @Test
   fun fastScrollThumbHiddenOnOpenAndShownOnlyWhileScrolling() {
     show(photos(60, stepMs = HOUR_MS))
     compose.onNodeWithContentDescription("Fast scroll gallery").assertDoesNotExist()
@@ -185,11 +302,11 @@ class CharmeraFastScrollerTest {
   }
 
   @Test
-  fun draggingFastScrollThumbJumpsFarDownGalleryAndShowsSingleAttachedDateBubble() {
+  fun draggingFastScrollThumbShowsMonthYearBubbleAndFiresSegmentTickOnMonthCrossings() {
     val items = photos(180, stepMs = DAY_MS)
     show(items)
-    val newestDate = RelativeDateFormatter.formatEpochMs(items.first().capturedEpochMs)
-    val oldestDate = RelativeDateFormatter.formatEpochMs(items.last().capturedEpochMs)
+    val newestDayLabel = RelativeDateFormatter.formatEpochMs(items.first().capturedEpochMs)
+    val oldestMonthYear = RelativeDateFormatter.formatMonthYear(items.last().capturedEpochMs)
 
     compose.mainClock.autoAdvance = false
     // Slow scroll (no fling) to reveal the fast-scroll thumb cleanly
@@ -203,27 +320,43 @@ class CharmeraFastScrollerTest {
     val thumb = compose.onNodeWithContentDescription("Fast scroll gallery")
     thumb.assertIsDisplayed()
 
-    // Grab the thumb and drag smoothly to the bottom of the gallery
+    // Grab the thumb and drag smoothly across ~6 months to the bottom of the gallery
     thumb.performTouchInput {
       down(center)
       repeat(15) { moveBy(Offset(0f, 55f)) }
     }
     compose.mainClock.advanceTimeBy(1_000)
 
-    // Attached date bubble shows oldest date and top-center date pill is suppressed (no duplicates)
-    compose.onAllNodes(hasText(oldestDate)).assertCountEquals(1)
-    compose.onNode(hasText(oldestDate)).assertIsDisplayed()
-    compose.onNode(hasText(newestDate)).assertDoesNotExist()
+    // Attached date bubble shows Month + Year (e.g. "Jun 2026") and top-center pill is suppressed
+    compose.onAllNodes(hasText(oldestMonthYear)).assertCountEquals(1)
+    compose.onNode(hasText(oldestMonthYear)).assertIsDisplayed()
+    compose.onNode(hasText(newestDayLabel)).assertDoesNotExist()
 
     // Oldest photo tile is now on screen
     compose.onAllNodesWithContentDescription(items.last().spokenDescription()).onFirst().assertIsDisplayed()
 
-    // Release thumb: date bubble disappears and thumb hides after linger timeout
+    // Haptics: grab confirmation + crisp SegmentTick on month crossings (never noisy TextHandleMove)
+    assertTrue(
+      "Expected GestureThresholdActivate on grab, got $recordedHaptics",
+      HapticFeedbackType.GestureThresholdActivate in recordedHaptics,
+    )
+    val segmentTicks = recordedHaptics.count { it == HapticFeedbackType.SegmentTick }
+    assertTrue("Expected SegmentTick on month crossings (got $segmentTicks)", segmentTicks in 3..7)
+    assertFalse(
+      "Should not fire noisy TextHandleMove per-day ticks on multi-month gallery",
+      HapticFeedbackType.TextHandleMove in recordedHaptics,
+    )
+
+    // Release thumb: GestureEnd haptic fires, date bubble & rail disappear, thumb hides after linger
     compose.onRoot().performTouchInput { up() }
     compose.mainClock.autoAdvance = true
     compose.mainClock.advanceTimeBy(4_000)
     compose.waitForIdle()
-    compose.onNode(hasText(oldestDate)).assertDoesNotExist()
+    assertTrue(
+      "Expected GestureEnd haptic on release, got $recordedHaptics",
+      HapticFeedbackType.GestureEnd in recordedHaptics,
+    )
+    compose.onNode(hasText(oldestMonthYear)).assertDoesNotExist()
     compose.onNodeWithContentDescription("Fast scroll gallery").assertDoesNotExist()
   }
 

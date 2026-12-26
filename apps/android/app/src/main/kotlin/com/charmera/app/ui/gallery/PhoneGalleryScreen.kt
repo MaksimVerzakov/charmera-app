@@ -510,9 +510,9 @@ private fun GalleryScrollOverlays(
       listState = listState,
       blocks = blocks,
       rowPx = rowPx,
-      dateLabelForItemIndex = { itemIndex ->
-        tabItems.getOrNull(itemIndex)?.capturedEpochMs?.let(RelativeDateFormatter::formatEpochMs)
-      },
+      itemCount = tabItems.size,
+      timelineKey = tabItems,
+      epochMsForItemIndex = { itemIndex -> tabItems.getOrNull(itemIndex)?.capturedEpochMs },
       isActiveTab = isCurrentTab,
       onDraggingChanged = { isFastScrollingState.value = it },
       modifier = Modifier.fillMaxSize(),
