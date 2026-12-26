@@ -5,7 +5,7 @@
 <!-- Capture with `android preview render` or `adb screencap`, upload via `node scripts/upload-pr-screenshots.mjs <pr-number> ...`, and embed below -->
 | Screen | Before (`main`) | After (PR) |
 | --- | :---: | :---: |
-| Camera | <!-- `<img src="https://github.com/MaksimVerzakov/charmera-app/blob/pr-assets/pr-XX/before-camera.png?raw=true" width="260" />` --> | <!-- `<img src="https://github.com/MaksimVerzakov/charmera-app/blob/pr-assets/pr-XX/after-camera.png?raw=true" width="260" />` --> |
+| Camera | <!-- `<img src="https://github.com/MaksimVerzakov/charmatic/blob/pr-assets/pr-XX/before-camera.png?raw=true" width="260" />` --> | <!-- `<img src="https://github.com/MaksimVerzakov/charmatic/blob/pr-assets/pr-XX/after-camera.png?raw=true" width="260" />` --> |
 
 ## Verification
 <!-- Exact commands run and results -->
