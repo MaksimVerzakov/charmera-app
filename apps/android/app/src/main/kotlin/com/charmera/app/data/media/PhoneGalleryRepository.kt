@@ -96,10 +96,15 @@ class PhoneGalleryRepository(
       videoStoreItems = queryVideos(),
       fileStoreAviItems = queryFallbackAviFiles(),
     )
-    (photos + videos).sortedWith(
-      compareByDescending<PhoneMediaItem> { it.capturedEpochMs }
-        .thenByDescending { it.displayName.lowercase() },
-    )
+    val combined = ArrayList<PhoneMediaItem>(photos.size + videos.size).apply {
+      addAll(photos)
+      addAll(videos)
+    }
+    combined.sortWith { a, b ->
+      val byTime = b.capturedEpochMs.compareTo(a.capturedEpochMs)
+      if (byTime != 0) byTime else b.displayName.compareTo(a.displayName, ignoreCase = true)
+    }
+    combined
   }
 
   data class DirectDeleteResult(

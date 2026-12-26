@@ -5,6 +5,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+private val SpokenDateFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
 /**
  * What TalkBack reads for a photo or video, e.g. "Photo, Tuesday 22 December 2026, 12:35".
@@ -16,5 +19,8 @@ fun PhoneMediaItem.spokenDescription(
 ): String {
   val taken = Instant.ofEpochMilli(capturedEpochMs.coerceAtLeast(0L)).atZone(zoneId)
   val kind = if (type == MediaType.Photo) "Photo" else "Video"
-  return "$kind, ${DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", locale).format(taken)}"
+  val formatter = SpokenDateFormatters.computeIfAbsent(locale) {
+    DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", it)
+  }
+  return "$kind, ${formatter.format(taken)}"
 }

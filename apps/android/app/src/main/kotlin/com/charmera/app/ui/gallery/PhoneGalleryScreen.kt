@@ -64,7 +64,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -303,130 +304,210 @@ private fun GalleryModeContent(
     }
 
     else -> {
-      val tileGap = CharmeraSizes.GridGap
-      val blocks = remember(tabItems.size, tab, columns) {
-        BentoGridPlanner.partition(tabItems.size, seed = tab.ordinal, columns = columns)
-      }
-      val rowPx = with(LocalDensity.current) {
-        val gapPx = tileGap.roundToPx()
-        bentoCellSize(gridWidthPx, gapPx, columns) + gapPx
-      }
-      val topItemIndex by remember(blocks, rowPx) {
-        derivedStateOf {
-          val row = (listState.firstVisibleItemScrollOffset + rowPx / 2) / rowPx
-          val cells = blocks.getOrNull(listState.firstVisibleItemIndex)?.cells.orEmpty()
-          (cells.firstOrNull { row < it.row + it.rowSpan } ?: cells.lastOrNull())?.itemIndex ?: 0
-        }
-      }
-
-      // Runs before the new columns are laid out, so the old photos stay on screen
-      SideEffect {
-        if (anchor.columns != columns) {
-          val block = blocks.indexOfFirst { block -> block.cells.any { it.itemIndex == anchor.itemIndex } }
-          if (anchor.columns != 0 && block >= 0) {
-            val row = blocks[block].cells.first { it.itemIndex == anchor.itemIndex }.row
-            listState.requestScrollToItem(block, row * rowPx)
-          }
-          anchor.columns = columns
-        }
-      }
-      LaunchedEffect(blocks, rowPx) {
-        snapshotFlow { topItemIndex }.collect { anchor.itemIndex = it }
-      }
-
-      val hasMoreThanOneScreen by remember(listState) {
-        derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-      }
-
-      val activeDateLabel by remember(tabItems, blocks) {
-        derivedStateOf {
-          val epochMs = tabItems.getOrNull(topItemIndex)?.capturedEpochMs ?: return@derivedStateOf null
-          RelativeDateFormatter.formatEpochMs(epochMs)
-        }
-      }
-
-      // The date shows only while scrolling, then fades so photos stay unobstructed
-      var showFloatingDate by remember { mutableStateOf(false) }
-      LaunchedEffect(listState.isScrollInProgress, hasMoreThanOneScreen) {
-        if (listState.isScrollInProgress && hasMoreThanOneScreen) {
-          showFloatingDate = true
-        } else if (showFloatingDate) {
-          delay(DATE_LINGER_MS)
-          showFloatingDate = false
-        }
-      }
-
-      // Swiping in the viewer can reach an item whose tile is off screen. Bring the tile into view
-      // while the viewer covers the gallery, so the picture has a place to return to.
-      LaunchedEffect(viewedItemId, isViewerOpen, columns) {
-        if (viewedItemId == null || !isViewerOpen || !isCurrentTab) return@LaunchedEffect
-        val itemIndex = tabItems.indexOfFirst { it.id == viewedItemId }
-        val blockIdx = blocks.indexOfFirst { block -> block.cells.any { it.itemIndex == itemIndex } }
-        if (blockIdx < 0) return@LaunchedEffect
-        val cell = blocks[blockIdx].cells.first { it.itemIndex == itemIndex }
-        val layout = listState.layoutInfo
-        val blockTop = layout.visibleItemsInfo.firstOrNull { it.index == blockIdx }?.offset
-        // By tile, not by block: in landscape a block can be taller than the screen
-        val isFullyVisible = blockTop != null && blockTop + cell.row * rowPx >= 0 &&
-          blockTop + (cell.row + cell.rowSpan) * rowPx <= layout.viewportEndOffset - layout.afterContentPadding
-        if (!isFullyVisible) listState.scrollToItem(blockIdx, cell.row * rowPx)
-      }
-
-      Box(
-        modifier = Modifier.fillMaxSize(),
-      ) {
-        LazyColumn(
-          state = listState,
-          modifier = Modifier.fillMaxSize(),
-          contentPadding = PaddingValues(
-            top = tileGap,
-            bottom = CharmeraSizes.BottomBarClearance,
-          ),
-          verticalArrangement = Arrangement.spacedBy(tileGap),
-        ) {
-          itemsIndexed(
-            items = blocks,
-            key = { blockIdx, block -> "bento_${tab.name}_${blockIdx}_${block.pattern}" },
-          ) { _, block ->
-            BentoBlockGrid(
-              block = block,
-              gap = tileGap,
-              modifier = Modifier.fillMaxWidth(),
-            ) { cell ->
-              val item = tabItems[cell.itemIndex]
-              val isSelected = item.id in uiState.selectedIds
-              val isHero = cell.colSpan > 1 || cell.rowSpan > 1
-              PhoneMediaTile(
-                item = item,
-                thumbnailLoader = thumbnailLoader,
-                isHero = isHero,
-                isSelectionMode = uiState.isSelectionMode,
-                isSelected = isSelected,
-                isInViewer = item.id == viewedItemId,
-                tilePositions = tilePositions,
-                onClick = {
-                  if (uiState.isSelectionMode) {
-                    onToggleSelection(item.id)
-                  } else {
-                    onItemClick(item)
-                  }
-                },
-                onLongClick = { onToggleSelection(item.id) },
-              )
-            }
-          }
-        }
-
-        FloatingDatePillOverlay(
-          visible = showFloatingDate && isCurrentTab && activeDateLabel != null,
-          label = activeDateLabel.orEmpty(),
-          modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = CharmeraSpacing.Md),
-        )
-      }
+      GalleryGridContent(
+        tab = tab,
+        tabItems = tabItems,
+        isCurrentTab = isCurrentTab,
+        listState = listState,
+        anchor = anchor,
+        columns = columns,
+        gridWidthPx = gridWidthPx,
+        thumbnailLoader = thumbnailLoader,
+        isSelectionMode = uiState.isSelectionMode,
+        selectedIds = uiState.selectedIds,
+        tilePositions = tilePositions,
+        viewedItemId = viewedItemId,
+        isViewerOpen = isViewerOpen,
+        onItemClick = onItemClick,
+        onToggleSelection = onToggleSelection,
+      )
     }
   }
+}
+
+@Composable
+private fun GalleryGridContent(
+  tab: GalleryTab,
+  tabItems: List<PhoneMediaItem>,
+  isCurrentTab: Boolean,
+  listState: LazyListState,
+  anchor: GalleryAnchor,
+  columns: Int,
+  gridWidthPx: Int,
+  thumbnailLoader: ThumbnailLoader?,
+  isSelectionMode: Boolean,
+  selectedIds: Set<String>,
+  tilePositions: MediaTilePositions,
+  viewedItemId: String?,
+  isViewerOpen: Boolean,
+  onItemClick: (PhoneMediaItem) -> Unit,
+  onToggleSelection: (String) -> Unit,
+) {
+  val tileGap = CharmeraSizes.GridGap
+  val blocks = remember(tabItems.size, tab, columns) {
+    BentoGridPlanner.partition(tabItems.size, seed = tab.ordinal, columns = columns)
+  }
+  val rowPx = with(LocalDensity.current) {
+    val gapPx = tileGap.roundToPx()
+    bentoCellSize(gridWidthPx, gapPx, columns) + gapPx
+  }
+
+  // Runs before the new columns are laid out, so the old photos stay on screen
+  SideEffect {
+    if (anchor.columns != columns) {
+      val block = blockIndexForItem(blocks, anchor.itemIndex)
+      if (anchor.columns != 0 && block >= 0) {
+        val row = blocks[block].cells.first { it.itemIndex == anchor.itemIndex }.row
+        listState.requestScrollToItem(block, row * rowPx)
+      }
+      anchor.columns = columns
+    }
+  }
+
+  // Swiping in the viewer can reach an item whose tile is off screen. Bring the tile into view
+  // while the viewer covers the gallery, so the picture has a place to return to.
+  LaunchedEffect(viewedItemId, isViewerOpen, columns) {
+    if (viewedItemId == null || !isViewerOpen || !isCurrentTab) return@LaunchedEffect
+    val itemIndex = tabItems.indexOfFirst { it.id == viewedItemId }
+    val blockIdx = blockIndexForItem(blocks, itemIndex)
+    if (blockIdx < 0) return@LaunchedEffect
+    val cell = blocks[blockIdx].cells.first { it.itemIndex == itemIndex }
+    val layout = listState.layoutInfo
+    val blockTop = layout.visibleItemsInfo.firstOrNull { it.index == blockIdx }?.offset
+    // By tile, not by block: in landscape a block can be taller than the screen
+    val isFullyVisible = blockTop != null && blockTop + cell.row * rowPx >= 0 &&
+      blockTop + (cell.row + cell.rowSpan) * rowPx <= layout.viewportEndOffset - layout.afterContentPadding
+    if (!isFullyVisible) listState.scrollToItem(blockIdx, cell.row * rowPx)
+  }
+
+  Box(
+    modifier = Modifier.fillMaxSize(),
+  ) {
+    LazyColumn(
+      state = listState,
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(
+        top = tileGap,
+        bottom = CharmeraSizes.BottomBarClearance,
+      ),
+      verticalArrangement = Arrangement.spacedBy(tileGap),
+    ) {
+      itemsIndexed(
+        items = blocks,
+        key = { blockIdx, block -> "bento_${tab.name}_${blockIdx}_${block.pattern}" },
+        contentType = { _, block -> block.cells.size },
+      ) { _, block ->
+        BentoBlockGrid(
+          block = block,
+          gap = tileGap,
+          modifier = Modifier.fillMaxWidth(),
+        ) { cell ->
+          val item = tabItems[cell.itemIndex]
+          val isSelected = isSelectionMode && item.id in selectedIds
+          val isHero = cell.colSpan > 1 || cell.rowSpan > 1
+          PhoneMediaTile(
+            item = item,
+            thumbnailLoader = thumbnailLoader,
+            isHero = isHero,
+            isSelectionMode = isSelectionMode,
+            isSelected = isSelected,
+            isInViewer = item.id == viewedItemId,
+            tilePositions = tilePositions,
+            onItemClick = onItemClick,
+            onToggleSelection = onToggleSelection,
+          )
+        }
+      }
+    }
+
+    GalleryFloatingDateOverlay(
+      listState = listState,
+      blocks = blocks,
+      tabItems = tabItems,
+      rowPx = rowPx,
+      isCurrentTab = isCurrentTab,
+      anchor = anchor,
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = CharmeraSpacing.Md),
+    )
+  }
+}
+
+/**
+ * Isolated scroll-position observer for the floating date pill and rotation anchor so reading
+ * `firstVisibleItemIndex`, `isScrollInProgress`, and day-boundary changes never recomposes the
+ * gallery grid or its visible tiles.
+ */
+@Composable
+private fun GalleryFloatingDateOverlay(
+  listState: LazyListState,
+  blocks: List<BentoBlock>,
+  tabItems: List<PhoneMediaItem>,
+  rowPx: Int,
+  isCurrentTab: Boolean,
+  anchor: GalleryAnchor,
+  modifier: Modifier = Modifier,
+) {
+  val topItemIndex by remember(blocks, rowPx) {
+    derivedStateOf {
+      val row = (listState.firstVisibleItemScrollOffset + rowPx / 2) / rowPx
+      val cells = blocks.getOrNull(listState.firstVisibleItemIndex)?.cells.orEmpty()
+      (cells.firstOrNull { row < it.row + it.rowSpan } ?: cells.lastOrNull())?.itemIndex ?: 0
+    }
+  }
+
+  LaunchedEffect(blocks, rowPx) {
+    snapshotFlow { topItemIndex }.collect { anchor.itemIndex = it }
+  }
+
+  val hasMoreThanOneScreen by remember(listState) {
+    derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+  }
+
+  val activeDateLabel by remember(tabItems, blocks) {
+    derivedStateOf {
+      val epochMs = tabItems.getOrNull(topItemIndex)?.capturedEpochMs ?: return@derivedStateOf null
+      RelativeDateFormatter.formatEpochMs(epochMs)
+    }
+  }
+
+  // The date shows only while scrolling, then fades so photos stay unobstructed
+  var showFloatingDate by remember { mutableStateOf(false) }
+  LaunchedEffect(listState.isScrollInProgress, hasMoreThanOneScreen) {
+    if (listState.isScrollInProgress && hasMoreThanOneScreen) {
+      showFloatingDate = true
+    } else if (showFloatingDate) {
+      delay(DATE_LINGER_MS)
+      showFloatingDate = false
+    }
+  }
+
+  FloatingDatePillOverlay(
+    visible = showFloatingDate && isCurrentTab && activeDateLabel != null,
+    label = activeDateLabel.orEmpty(),
+    modifier = modifier,
+  )
+}
+
+/** Binary search over monotonically ordered bento blocks to locate [itemIndex] in O(log B). */
+internal fun blockIndexForItem(blocks: List<BentoBlock>, itemIndex: Int): Int {
+  if (itemIndex < 0 || blocks.isEmpty()) return -1
+  var low = 0
+  var high = blocks.lastIndex
+  while (low <= high) {
+    val mid = (low + high) ushr 1
+    val cells = blocks[mid].cells
+    if (cells.isEmpty()) return -1
+    val first = cells.first().itemIndex
+    val last = cells.last().itemIndex
+    when {
+      itemIndex < first -> high = mid - 1
+      itemIndex > last -> low = mid + 1
+      else -> return mid
+    }
+  }
+  return -1
 }
 
 @Composable
@@ -482,6 +563,33 @@ private fun BentoBlockGrid(
   modifier: Modifier = Modifier,
   cellContent: @Composable (com.charmera.core.gallery.BentoCell) -> Unit,
 ) {
+  val measurePolicy = remember(block, gap) {
+    MeasurePolicy { measurables, constraints ->
+      val gapPx = gap.roundToPx()
+      val totalWidth = constraints.maxWidth
+      val cellSize = bentoCellSize(totalWidth, gapPx, block.columns)
+      // Give any remainder of a few pixels to the last column so right edge stays flush
+      val extraRightPx = (totalWidth - (cellSize * block.columns + gapPx * (block.columns - 1))).coerceAtLeast(0)
+
+      val placeables = measurables.mapIndexed { idx, measurable ->
+        val cell = block.cells[idx]
+        val touchesRightEdge = (cell.col + cell.colSpan) == block.columns
+        val w = cellSize * cell.colSpan + gapPx * (cell.colSpan - 1) + if (touchesRightEdge) extraRightPx else 0
+        val h = cellSize * cell.rowSpan + gapPx * (cell.rowSpan - 1)
+        measurable.measure(Constraints.fixed(w.coerceAtLeast(1), h.coerceAtLeast(1)))
+      }
+
+      val totalHeight = (cellSize * block.rowCount + gapPx * (block.rowCount - 1)).coerceAtLeast(1)
+      layout(totalWidth, totalHeight) {
+        placeables.forEachIndexed { idx, placeable ->
+          val cell = block.cells[idx]
+          val x = cell.col * (cellSize + gapPx)
+          val y = cell.row * (cellSize + gapPx)
+          placeable.placeRelative(x, y)
+        }
+      }
+    }
+  }
   Layout(
     content = {
       for (cell in block.cells) {
@@ -489,31 +597,8 @@ private fun BentoBlockGrid(
       }
     },
     modifier = modifier,
-  ) { measurables, constraints ->
-    val gapPx = gap.roundToPx()
-    val totalWidth = constraints.maxWidth
-    val cellSize = bentoCellSize(totalWidth, gapPx, block.columns)
-    // Give any remainder of a few pixels to the last column so right edge stays flush
-    val extraRightPx = (totalWidth - (cellSize * block.columns + gapPx * (block.columns - 1))).coerceAtLeast(0)
-
-    val placeables = measurables.mapIndexed { idx, measurable ->
-      val cell = block.cells[idx]
-      val touchesRightEdge = (cell.col + cell.colSpan) == block.columns
-      val w = cellSize * cell.colSpan + gapPx * (cell.colSpan - 1) + if (touchesRightEdge) extraRightPx else 0
-      val h = cellSize * cell.rowSpan + gapPx * (cell.rowSpan - 1)
-      measurable.measure(Constraints.fixed(w.coerceAtLeast(1), h.coerceAtLeast(1)))
-    }
-
-    val totalHeight = (cellSize * block.rowCount + gapPx * (block.rowCount - 1)).coerceAtLeast(1)
-    layout(totalWidth, totalHeight) {
-      placeables.forEachIndexed { idx, placeable ->
-        val cell = block.cells[idx]
-        val x = cell.col * (cellSize + gapPx)
-        val y = cell.row * (cellSize + gapPx)
-        placeable.placeRelative(x, y)
-      }
-    }
-  }
+    measurePolicy = measurePolicy,
+  )
 }
 
 private fun bentoCellSize(totalWidth: Int, gapPx: Int, columns: Int): Int =
@@ -529,8 +614,8 @@ private fun PhoneMediaTile(
   isSelected: Boolean,
   isInViewer: Boolean,
   tilePositions: MediaTilePositions,
-  onClick: () -> Unit,
-  onLongClick: () -> Unit,
+  onItemClick: (PhoneMediaItem) -> Unit,
+  onToggleSelection: (String) -> Unit,
 ) {
   val colors = CharmeraTheme.colors
   val revision = thumbnailLoader?.revisionOf(item.contentUriString) ?: 0
@@ -561,18 +646,23 @@ private fun PhoneMediaTile(
     onDispose { tilePositions.remove(item.id) }
   }
 
-  // Pictures that were not in memory fade in, instead of popping up one by one
-  val thumbnailAlpha = remember(item.contentUriString) { Animatable(if (thumbnail != null) 1f else 0f) }
-  LaunchedEffect(item.contentUriString, thumbnail != null) {
-    if (thumbnail != null) thumbnailAlpha.animateTo(1f, CharmeraMotion.fade())
+  // Pictures that were not in memory fade in, instead of popping up one by one.
+  // Cache hits skip creating an Animatable entirely to keep fast-fling composition lean.
+  val hasThumbnail = thumbnail != null
+  val needsFadeIn = remember(item.contentUriString, revision) { !hasThumbnail }
+  val thumbnailAlpha = if (needsFadeIn) {
+    val anim = remember(item.contentUriString, revision) { Animatable(0f) }
+    if (hasThumbnail && anim.value < 1f) {
+      LaunchedEffect(item.contentUriString, revision) {
+        anim.animateTo(1f, CharmeraMotion.fade())
+      }
+    }
+    anim
+  } else {
+    null
   }
-  val badgeAlpha by animateFloatAsState(
-    targetValue = if (isInViewer) 0f else 1f,
-    animationSpec = CharmeraMotion.fade(),
-    label = "tileBadge",
-  )
 
-  val description = remember(item) { item.spokenDescription() }
+  val description = remember(item.type, item.capturedEpochMs) { item.spokenDescription() }
   val focalAlignment = remember(focalPoint) {
     BiasAlignment(
       horizontalBias = focalPoint.horizontalBias,
@@ -580,10 +670,18 @@ private fun PhoneMediaTile(
     )
   }
 
-  val selectionInset by animateDpAsState(
-    targetValue = if (isSelected) CharmeraSpacing.Md else 0.dp,
-    label = "selectionInset",
-  )
+  // Avoid allocating selection transition & inset animations on every tile while browsing normally
+  var hasEnteredSelection by remember { mutableStateOf(isSelectionMode || isSelected) }
+  if (isSelectionMode || isSelected) hasEnteredSelection = true
+  val selectionInset = if (hasEnteredSelection) {
+    val animatedInset by animateDpAsState(
+      targetValue = if (isSelected) CharmeraSpacing.Md else 0.dp,
+      label = "selectionInset",
+    )
+    animatedInset
+  } else {
+    0.dp
+  }
   val mediaShape = if (isSelected) CharmeraShapes.Card else CharmeraShapes.Xs
   val cellBackdrop = if (isSelected) {
     colors.surfaceSpec
@@ -603,7 +701,7 @@ private fun PhoneMediaTile(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .onGloballyPositioned { tilePositions.update(item.id, it) }
+      .onPlaced { tilePositions.update(item.id, it) }
       // The viewer draws the picture while it is away from the grid
       .graphicsLayer { alpha = if (isInViewer) 0f else 1f }
       .clip(CharmeraShapes.Xs)
@@ -614,8 +712,10 @@ private fun PhoneMediaTile(
       }
       .combinedClickable(
         role = Role.Button,
-        onClick = onClick,
-        onLongClick = onLongClick,
+        onClick = {
+          if (isSelectionMode) onToggleSelection(item.id) else onItemClick(item)
+        },
+        onLongClick = { onToggleSelection(item.id) },
       ),
   ) {
     Box(
@@ -633,7 +733,13 @@ private fun PhoneMediaTile(
           alignment = focalAlignment,
           modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = thumbnailAlpha.value },
+            .then(
+              if (thumbnailAlpha != null) {
+                Modifier.graphicsLayer { alpha = thumbnailAlpha.value }
+              } else {
+                Modifier
+              },
+            ),
         )
       } else if (item.type == MediaType.Video) {
         Box(
@@ -666,7 +772,12 @@ private fun PhoneMediaTile(
       }
 
       if (item.type == MediaType.Video) {
-        val durationLabel = PhoneMediaGrouper.formatDuration(item.durationMs)
+        val badgeAlpha by animateFloatAsState(
+          targetValue = if (isInViewer) 0f else 1f,
+          animationSpec = CharmeraMotion.fade(),
+          label = "tileBadge",
+        )
+        val durationLabel = remember(item.durationMs) { PhoneMediaGrouper.formatDuration(item.durationMs) }
         Row(
           modifier = Modifier
             .align(Alignment.BottomEnd)
@@ -695,29 +806,31 @@ private fun PhoneMediaTile(
       }
     }
 
-    AnimatedVisibility(
-      visible = isSelectionMode,
-      enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.6f),
-      exit = fadeOut(CharmeraMotion.fade()) + scaleOut(CharmeraMotion.spatial(), targetScale = 0.6f),
-      modifier = Modifier.align(Alignment.TopStart),
-    ) {
-      val markColor by animateColorAsState(
-        targetValue = if (isSelected) colors.accent else colors.surfaceTicker.copy(alpha = 0.35f),
-        animationSpec = CharmeraMotion.fade(),
-        label = "selectionMark",
-      )
-      Box(
-        modifier = Modifier
-          .padding(CharmeraSpacing.Sm)
-          .clip(CharmeraShapes.Full)
-          .background(markColor),
+    if (hasEnteredSelection) {
+      AnimatedVisibility(
+        visible = isSelectionMode,
+        enter = fadeIn(CharmeraMotion.fade()) + scaleIn(CharmeraMotion.spatial(), initialScale = 0.6f),
+        exit = fadeOut(CharmeraMotion.fade()) + scaleOut(CharmeraMotion.spatial(), targetScale = 0.6f),
+        modifier = Modifier.align(Alignment.TopStart),
       ) {
-        Icon(
-          imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-          contentDescription = null,
-          tint = if (isSelected) colors.accentContent else colors.inkInverse,
-          modifier = Modifier.size(CharmeraSpacing.Xl),
+        val markColor by animateColorAsState(
+          targetValue = if (isSelected) colors.accent else colors.surfaceTicker.copy(alpha = 0.35f),
+          animationSpec = CharmeraMotion.fade(),
+          label = "selectionMark",
         )
+        Box(
+          modifier = Modifier
+            .padding(CharmeraSpacing.Sm)
+            .clip(CharmeraShapes.Full)
+            .background(markColor),
+        ) {
+          Icon(
+            imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (isSelected) colors.accentContent else colors.inkInverse,
+            modifier = Modifier.size(CharmeraSpacing.Xl),
+          )
+        }
       }
     }
   }

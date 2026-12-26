@@ -88,6 +88,26 @@ class SyncLedgerDatabaseTest {
     }
   }
 
+  @Test
+  fun batchedBulkDeletionsWriteTombstonesAndPendingCameraDeletesAtomically() = runTest {
+    SyncLedgerDatabase(context).use { ledger ->
+      ledger.recordSynced(entry("tracked"))
+      ledger.recordInAppDeletions(
+        items = listOf(
+          SyncLedgerDatabase.DeletionInput("content://media/tracked", "PICT0000.jpg", MediaType.Photo, 10L),
+          SyncLedgerDatabase.DeletionInput("content://media/untracked", "PICT0009.jpg", MediaType.Photo, 20L),
+        ),
+        alsoDeleteFromCharmera = true,
+      )
+
+      assertEquals(listOf("pict0009"), ledger.getDeletedTombstones().map { it.nameStem })
+      val pending = ledger.getPendingCameraDeletes()
+      assertEquals(2, pending.size)
+      assertEquals("tracked", pending[0].fingerprint)
+      assertNull(pending[1].fingerprint)
+    }
+  }
+
   private fun entry(id: String) = SyncHistoryEntry(
     fingerprint = id,
     displayName = "PICT0000.jpg",
