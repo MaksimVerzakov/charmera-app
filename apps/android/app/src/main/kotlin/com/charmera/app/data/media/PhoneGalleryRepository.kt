@@ -77,8 +77,8 @@ object PhoneMediaGrouper {
 }
 
 /**
- * Reads photos from `Pictures/Charmera` and videos (including unconverted `.avi` clips) from
- * `Movies/Charmera`, `Pictures/Charmera`, and legacy `DCIM/Charmera` via Android `MediaStore`,
+ * Reads photos from `Pictures/Charmatic` and videos (including unconverted `.avi` clips) from
+ * `Movies/Charmatic`, `Pictures/Charmatic`, and legacy `DCIM/Charmatic` via Android `MediaStore`,
  * observing external changes (including deletions from Google Photos or the Files app).
  *
  * Without [PhotoAccess], `MediaStore` returns only what this installation saved. Imports from before a

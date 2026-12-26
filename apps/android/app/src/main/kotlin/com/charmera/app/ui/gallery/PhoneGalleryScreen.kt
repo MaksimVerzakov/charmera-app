@@ -105,7 +105,7 @@ import kotlinx.coroutines.delay
 private const val DATE_LINGER_MS = 1_000L
 
 /**
- * Main gallery screen always displaying photos or videos from the phone's Charmera folders
+ * Main gallery screen always displaying photos or videos from the phone's Charmatic folders
  * as a continuous edge-to-edge Google Photos-style bento stream, three columns wide or six on a wide
  * screen, with a floating date pill and deterministic smart focal-point cropping.
  */

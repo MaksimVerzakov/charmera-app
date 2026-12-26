@@ -35,7 +35,7 @@ sealed interface VideoImportResult {
 
 /**
  * Transcodes Kodak Charmera `.avi` clips to standard `.mp4` (H.264 + AAC) via [AviToMp4Transcoder]
- * and commits them atomically into `Movies/Charmera` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
+ * and commits them atomically into `Movies/Charmatic` via Android `MediaStore` (`IS_PENDING` + `DATE_TAKEN`).
  *
  * Enforces SECURITY.md §1 (camera source is read-only) and §5 (atomic commits + temp/pending cleanup).
  */
@@ -179,6 +179,6 @@ class MediaStoreVideoImporter(
   }
 
   companion object {
-    const val ALBUM_FOLDER = "Charmera"
+    const val ALBUM_FOLDER = "Charmatic"
   }
 }

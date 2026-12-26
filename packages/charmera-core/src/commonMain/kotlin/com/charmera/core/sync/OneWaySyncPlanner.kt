@@ -16,7 +16,7 @@ data class SyncedLedgerRecord(
 )
 
 /**
- * Fallback tombstone recorded when a user deletes a pre-existing `DCIM/Charmera` file inside the
+ * Fallback tombstone recorded when a user deletes a pre-existing `DCIM/Charmatic` file inside the
  * app that did not yet have a SHA-256 entry in `sync_ledger`. Matching requires the same filename
  * stem, media type, and capture timestamp within 24 hours so re-used filenames after formatting an
  * SD card later still import normally.

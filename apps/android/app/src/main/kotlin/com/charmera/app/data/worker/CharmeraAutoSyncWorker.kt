@@ -23,7 +23,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Expedited foreground [CoroutineWorker] running non-destructive One-Way Auto-Sync directly from
- * the connected Kodak Charmera USB Mass Storage session into `Pictures/Charmera` & `Movies/Charmera`.
+ * the connected Kodak Charmera USB Mass Storage session into `Pictures/Charmatic` & `Movies/Charmatic`.
  */
 class CharmeraAutoSyncWorker(
   appContext: Context,
